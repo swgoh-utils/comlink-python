@@ -8,8 +8,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-import httpx
-
+from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
 from ..helpers._stat_data import STATS as _CANONICAL_STATS
 from ._datacron import STAT_PERCENT_OF_BASE as _MOD_STAT_PERCENT_OF_BASE

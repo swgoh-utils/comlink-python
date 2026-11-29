@@ -4,8 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
-import httpx
-
+from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
 from .calculator import _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
 

@@ -10,8 +10,6 @@ import logging
 import threading
 from typing import Any, cast
 
-import httpx
-
 from . import retry as _retry
 from ._base import (
     DEFAULT_TIMEOUT,
@@ -24,6 +22,7 @@ from ._base import (
     _PreparedRequest,
     param_alias,
 )
+from ._http import httpx
 from .exceptions import (
     SwgohComlinkException,
     SwgohComlinkHTTPError,

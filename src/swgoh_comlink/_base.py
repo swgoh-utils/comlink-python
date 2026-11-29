@@ -21,8 +21,7 @@ from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Self, TypedDict
 from urllib.parse import urlencode, urlparse, urlunparse
 
-import httpx
-
+from ._http import httpx
 from .exceptions import (
     SwgohComlinkDecodeError,
     SwgohComlinkException,
