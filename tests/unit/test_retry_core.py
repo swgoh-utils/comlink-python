@@ -6,11 +6,11 @@ import json
 import logging
 from collections.abc import Callable
 
-import httpx
 import pytest
 
 from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink import retry as retry_module
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
     SwgohComlinkClientError,
     SwgohComlinkDecodeError,

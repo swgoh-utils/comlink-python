@@ -57,20 +57,20 @@ def test_invalid_limits(value):
         LocalizationLimits(max_line_bytes=value)
 
 
-async def test_public_helpers_forward_limits(comlink, httpx_mock):
-    httpx_mock.add_response(url="http://localhost:3000/metadata", json={"latestLocalizationBundleVersion": "v1"})
-    httpx_mock.add_response(url="http://localhost:3000/localization", json=bundle("A|long value"))
+async def test_public_helpers_forward_limits(comlink, http_mock):
+    http_mock.add_response(url="http://localhost:3000/metadata", json={"latestLocalizationBundleVersion": "v1"})
+    http_mock.add_response(url="http://localhost:3000/localization", json=bundle("A|long value"))
     with pytest.raises(SwgohComlinkValueError, match="max_line_bytes"):
         result = get_localization_dictionary(comlink, limits=LocalizationLimits(max_line_bytes=3))
         if isinstance(comlink, SwgohComlinkAsync):
             await result
 
 
-async def test_async_parsing_runs_off_event_loop(httpx_mock, monkeypatch):
+async def test_async_parsing_runs_off_event_loop(http_mock, monkeypatch):
     caller = threading.get_ident()
     worker = []
-    httpx_mock.add_response(url="http://localhost:3000/metadata", json={"latestLocalizationBundleVersion": "v1"})
-    httpx_mock.add_response(url="http://localhost:3000/localization", json=bundle("A|B"))
+    http_mock.add_response(url="http://localhost:3000/metadata", json={"latestLocalizationBundleVersion": "v1"})
+    http_mock.add_response(url="http://localhost:3000/localization", json=bundle("A|B"))
     original = module._parse_localization_bundle
 
     def parse(*args):

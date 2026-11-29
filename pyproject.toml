@@ -80,6 +80,7 @@ markers = [
     "cat_errors: error handling and edge case tests",
     "cat_schemas: response structure contract validation",
     "cat_stress: load endurance and connection pool tests",
+    "http_mock(*, assert_all_responses_were_requested=True): configure the http_mock fixture (tests/http_mock.py)",
 ]
 
 # Version is derived from the Git tag (e.g. v2.1.0) at build time.
@@ -115,7 +116,6 @@ swgoh-comlink = { workspace = true }
 test = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
-    "pytest-httpx>=0.35",
     "pytest-asyncio>=0.24",
 ]
 typecheck = [
@@ -173,7 +173,7 @@ ignore = [
 "examples/**" = ["F841"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["swgoh_comlink"]
+known-first-party = ["swgoh_comlink", "tests"]
 
 [tool.ruff.format]
 quote-style = "double"

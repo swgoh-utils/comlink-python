@@ -301,7 +301,7 @@ def get_player(
 
 ### Writing Tests
 
-Tests live in the `tests/` directory and use `pytest` (configured in `pyproject.toml`), with [pytest-httpx](https://colin-b.github.io/pytest_httpx/) for mocking HTTP and `pytest-asyncio` (in `auto` mode) for async tests. Run tests with:
+Tests live in the `tests/` directory and use `pytest` (configured in `pyproject.toml`), with the in-repo `http_mock` fixture (`tests/http_mock.py`) for mocking HTTP and `pytest-asyncio` (in `auto` mode) for async tests. Run tests with:
 
 ```bash
 # Run the default (mocked) suite
@@ -326,26 +326,43 @@ All new code should have unit tests. Opt-in categories are skipped automatically
 
 **Writing a unit test (preferred):**
 
-Mock the HTTP layer with the `httpx_mock` fixture so tests run anywhere without a comlink service. The `comlink` and `call` fixtures in `tests/unit/conftest.py` are parametrized over both `SwgohComlink` and `SwgohComlinkAsync`, so one test body covers both clients:
+Mock the HTTP layer with the `http_mock` fixture so tests run anywhere without a comlink service. The `comlink` and `call` fixtures in `tests/unit/conftest.py` are parametrized over both `SwgohComlink` and `SwgohComlinkAsync`, so one test body covers both clients:
 
 ```python
 import json
 
-from pytest_httpx import HTTPXMock
+from tests.http_mock import HTTPMock
 
 
-async def test_get_player_by_allycode(comlink, call, httpx_mock: HTTPXMock) -> None:
+async def test_get_player_by_allycode(comlink, call, http_mock: HTTPMock) -> None:
     """get_player() builds the correct payload for an allycode lookup."""
-    httpx_mock.add_response(json={"name": "TestPlayer"})
+    http_mock.add_response(json={"name": "TestPlayer"})
 
     result = await call(comlink, "get_player", allycode=123456789)
 
-    request = httpx_mock.get_request()
+    request = http_mock.get_request()
     assert request is not None
     assert str(request.url) == "http://localhost:3000/player"
     assert json.loads(request.content) == {"payload": {"allyCode": "123456789"}, "enums": False}
     assert result == {"name": "TestPlayer"}
 ```
+
+**The `http_mock` fixture:**
+
+It intercepts requests at the transport of the HTTP package the clients use, so base URLs, headers, redirects, content decoding and streaming still run for real.
+
+| Method | What it does |
+|--------|--------------|
+| `add_response(status_code=200, *, json=, content=, text=, headers=, stream=, url=, method=, is_reusable=, is_optional=)` | Answer a matching request with this response. `url` may be a `str`, an `httpx.URL` or a compiled regex; query parameter order is ignored. |
+| `add_callback(callback, *, url=, method=, ...)` | Answer with `callback(request)`, which may be a coroutine function. |
+| `add_exception(exception, *, url=, method=, ...)` | Raise `exception`, for example `httpx.ConnectError`. |
+| `get_requests(*, url=, method=)` / `get_request(...)` | The requests sent so far, or the single matching one (`None` if none). |
+
+- A response is sent once. Responses matching the same request are sent in the order they were registered, and one registered with `is_reusable=True` keeps being sent once the others are used up.
+- A request with no matching response fails the test. So does a registered response that was never requested, unless it has `is_optional=True` or the test is marked `@pytest.mark.http_mock(assert_all_responses_were_requested=False)`.
+- Use `IteratorStream([...chunks])` from `tests.http_mock` as `stream=` to send a body in chunks.
+- Import `httpx` in tests as `from swgoh_comlink._http import httpx`, so exception and response types always match the ones the clients use.
+- Only the matchers above are supported, and any other keyword raises `TypeError`. If a test needs a new one, add it to `tests/http_mock.py` with a test in `tests/unit/test_http_mock.py`.
 
 **Test file naming:** `test_<feature_or_module>.py`
 

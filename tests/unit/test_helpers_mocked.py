@@ -18,12 +18,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-import httpx
 import pytest
-from pytest_httpx import HTTPXMock
 
 import swgoh_comlink.helpers as helpers
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkValueError
 from swgoh_comlink.helpers import (
     DataItems,
@@ -33,6 +32,7 @@ from swgoh_comlink.helpers import (
     get_game_config_int,
     get_guild_activity,
 )
+from tests.http_mock import HTTPMock
 
 URL = "http://localhost:3000"
 LEADERBOARD_URL = f"{URL}/getLeaderboard"
@@ -68,15 +68,15 @@ async def run(request: pytest.FixtureRequest) -> AsyncIterator[Run]:
         client.close()
 
 
-def _payloads(httpx_mock: HTTPXMock, url: str) -> list[dict[str, Any]]:
-    return [json.loads(request.content)["payload"] for request in httpx_mock.get_requests(url=url)]
+def _payloads(http_mock: HTTPMock, url: str) -> list[dict[str, Any]]:
+    return [json.loads(request.content)["payload"] for request in http_mock.get_requests(url=url)]
 
 
 # ── _gac ─────────────────────────────────────────────────────────────────
 
 
-async def test_get_current_gac_event_picks_the_gac_event(run: Run, httpx_mock: HTTPXMock):
-    httpx_mock.add_response(json={"gameEvent": [{"type": 5}, _GAC_EVENT]})
+async def test_get_current_gac_event_picks_the_gac_event(run: Run, http_mock: HTTPMock):
+    http_mock.add_response(json={"gameEvent": [{"type": 5}, _GAC_EVENT]})
 
     assert await run("get_current_gac_event") == _GAC_EVENT
 
@@ -89,9 +89,9 @@ async def test_get_current_gac_event_picks_the_gac_event(run: Run, httpx_mock: H
     ],
 )
 async def test_gac_helpers_without_a_gac_event_raise(
-    run: Run, httpx_mock: HTTPXMock, helper: str, kwargs: dict[str, str]
+    run: Run, http_mock: HTTPMock, helper: str, kwargs: dict[str, str]
 ):
-    httpx_mock.add_response(json={"gameEvent": [{"type": 5}]})
+    http_mock.add_response(json={"gameEvent": [{"type": 5}]})
 
     with pytest.raises(SwgohComlinkValueError, match="No active GAC"):
         await run(helper, **kwargs)
@@ -112,19 +112,19 @@ def _players(index: int) -> list[dict[str, str]]:
     ],
 )
 async def test_get_gac_brackets(
-    run: Run, httpx_mock: HTTPXMock, last_bracket: int, limit: int, expected_brackets: list[int]
+    run: Run, http_mock: HTTPMock, last_bracket: int, limit: int, expected_brackets: list[int]
 ):
     def leaderboard(request: httpx.Request) -> httpx.Response:
         index = int(json.loads(request.content)["payload"]["groupId"].rsplit(":", 1)[1])
         return httpx.Response(200, json={"player": _players(index) if index <= last_bracket else []})
 
-    httpx_mock.add_response(url=f"{URL}/getEvents", json={"gameEvent": [_GAC_EVENT]})
-    httpx_mock.add_callback(leaderboard, url=LEADERBOARD_URL, is_reusable=True)
+    http_mock.add_response(url=f"{URL}/getEvents", json={"gameEvent": [_GAC_EVENT]})
+    http_mock.add_callback(leaderboard, url=LEADERBOARD_URL, is_reusable=True)
 
     result = await run("get_gac_brackets", league="kyber", limit=limit)
 
     assert result == {index: _players(index) for index in expected_brackets}
-    payloads = _payloads(httpx_mock, LEADERBOARD_URL)
+    payloads = _payloads(http_mock, LEADERBOARD_URL)
     assert {(p["leaderboardType"], p["eventInstanceId"]) for p in payloads} == {(4, _EVENT_INSTANCE)}
     assert all(re.fullmatch(rf"{_EVENT_INSTANCE}:kyber:\d+", p["groupId"]) for p in payloads)
 
@@ -140,15 +140,15 @@ async def test_get_gac_brackets(
     ],
 )
 async def test_get_guild_members(
-    run: Run, httpx_mock: HTTPXMock, identifier: dict[str, Any], player_payload: dict[str, str]
+    run: Run, http_mock: HTTPMock, identifier: dict[str, Any], player_payload: dict[str, str]
 ):
-    httpx_mock.add_response(url=f"{URL}/player", json={"guildId": "guild_abc"})
-    httpx_mock.add_response(url=f"{URL}/guild", json={"member": [{"id": "m1"}, {"id": "m2"}]})
+    http_mock.add_response(url=f"{URL}/player", json={"guildId": "guild_abc"})
+    http_mock.add_response(url=f"{URL}/guild", json={"member": [{"id": "m1"}, {"id": "m2"}]})
 
     assert await run("get_guild_members", **identifier) == [{"id": "m1"}, {"id": "m2"}]
 
-    assert _payloads(httpx_mock, f"{URL}/player") == [player_payload]
-    assert _payloads(httpx_mock, f"{URL}/guild") == [{"guildId": "guild_abc", "includeRecentGuildActivityInfo": True}]
+    assert _payloads(http_mock, f"{URL}/player") == [player_payload]
+    assert _payloads(http_mock, f"{URL}/guild") == [{"guildId": "guild_abc", "includeRecentGuildActivityInfo": True}]
 
 
 # ── _game_data: get_localization_dictionary ──────────────────────────────
@@ -176,10 +176,10 @@ _ENG_BUNDLE = _loc_bundle(("Loc_ENG_US.txt", "UNIT_A|Vader\n#comment line\nUNIT_
     ],
 )
 async def test_get_localization_dictionary(
-    run: Run, httpx_mock: HTTPXMock, kwargs: dict[str, str], bundle: dict[str, str], expected: dict[str, str]
+    run: Run, http_mock: HTTPMock, kwargs: dict[str, str], bundle: dict[str, str], expected: dict[str, str]
 ):
-    httpx_mock.add_response(url=f"{URL}/metadata", json=_METADATA)
-    httpx_mock.add_response(url=f"{URL}/localization", json=bundle)
+    http_mock.add_response(url=f"{URL}/metadata", json=_METADATA)
+    http_mock.add_response(url=f"{URL}/localization", json=bundle)
 
     assert await run("get_localization_dictionary", **kwargs) == expected
 
@@ -192,10 +192,10 @@ async def test_get_localization_dictionary(
     ],
 )
 async def test_get_localization_dictionary_bad_bundle_raises(
-    run: Run, httpx_mock: HTTPXMock, kwargs: dict[str, str], bundle: dict[str, str], match: str
+    run: Run, http_mock: HTTPMock, kwargs: dict[str, str], bundle: dict[str, str], match: str
 ):
-    httpx_mock.add_response(url=f"{URL}/metadata", json=_METADATA)
-    httpx_mock.add_response(url=f"{URL}/localization", json=bundle)
+    http_mock.add_response(url=f"{URL}/metadata", json=_METADATA)
+    http_mock.add_response(url=f"{URL}/localization", json=bundle)
 
     with pytest.raises(SwgohComlinkValueError, match=match):
         await run("get_localization_dictionary", **kwargs)
@@ -237,12 +237,12 @@ def test_every_client_backed_helper_is_covered():
     ],
 )
 async def test_invalid_arguments_raise_before_any_request(
-    run: Run, httpx_mock: HTTPXMock, name: str, kwargs: dict[str, Any], match: str
+    run: Run, http_mock: HTTPMock, name: str, kwargs: dict[str, Any], match: str
 ):
     with pytest.raises(SwgohComlinkValueError, match=match):
         await run(name, **kwargs)
 
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []
 
 
 async def test_async_dispatch_defers_argument_errors_to_await():
@@ -291,8 +291,8 @@ class _ExtendedComlinkAsync(SwgohComlinkAsync):
         pytest.param(_ExtendedComlinkAsync, "async_get_current_gac_event", id="async-subclass-twin"),
     ],
 )
-async def test_client_subclasses_are_accepted(httpx_mock: HTTPXMock, client_class: type, helper: str):
-    httpx_mock.add_response(json={"gameEvent": [_GAC_EVENT]})
+async def test_client_subclasses_are_accepted(http_mock: HTTPMock, client_class: type, helper: str):
+    http_mock.add_response(json={"gameEvent": [_GAC_EVENT]})
     client = client_class(url=URL)
 
     result = getattr(helpers, helper)(client)
@@ -426,13 +426,13 @@ def _config_summary(metadata: dict[str, Any]) -> tuple[Any, ...]:
 async def test_pure_helpers_accept_client_responses(
     comlink: SwgohComlink | SwgohComlinkAsync,
     call: Callable[..., Awaitable[Any]],
-    httpx_mock: HTTPXMock,
+    http_mock: HTTPMock,
     method: str,
     kwargs: dict[str, Any],
     response: dict[str, Any],
     summarize: Callable[[Any], Any],
     expected: Any,
 ):
-    httpx_mock.add_response(json=response)
+    http_mock.add_response(json=response)
 
     assert summarize(await call(comlink, method, **kwargs)) == expected
