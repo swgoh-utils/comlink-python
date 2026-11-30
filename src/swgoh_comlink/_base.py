@@ -21,9 +21,10 @@ from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Self, TypedDict
 from urllib.parse import urlencode, urlparse, urlunparse
 
-from ._http import httpx
+from ._http import BACKEND, LEGACY_REASON, httpx
 from .exceptions import (
     SwgohComlinkDecodeError,
+    SwgohComlinkDeprecationWarning,
     SwgohComlinkException,
     SwgohComlinkHTTPError,
     SwgohComlinkTypeError,
@@ -64,7 +65,7 @@ _now: Callable[[], float] = time.monotonic
 
 
 class _PoolLimits(TypedDict, total=False):
-    """Connection pool keyword for ``httpx.Client`` / ``httpx.AsyncClient``; empty keeps the httpx defaults."""
+    """Connection pool keyword for ``httpx2.Client`` / ``httpx2.AsyncClient``; empty keeps the httpx2 defaults."""
 
     limits: httpx.Limits
 
@@ -156,6 +157,40 @@ def _stacklevel_outside_package() -> int:
         frame = frame.f_back
         level += 1
     return level
+
+
+def _warn_legacy_backend() -> None:
+    """Warn, at the caller's frame, that the deprecated legacy ``httpx`` package is in use."""
+    if BACKEND == "httpx":
+        warnings.warn(
+            f"swgoh_comlink is using the legacy 'httpx' package ({LEGACY_REASON}). This is deprecated and will be "
+            "removed in v3; install httpx2 (the default dependency) and unset SWGOH_COMLINK_HTTP_BACKEND.",
+            SwgohComlinkDeprecationWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
+
+
+_LIMITS_FIELDS = ("max_connections", "max_keepalive_connections", "keepalive_expiry")
+
+
+def _coerce_limits(limits: object) -> httpx.Limits | None:
+    """*limits* as the active backend's ``Limits``; a legacy ``httpx.Limits`` on httpx2 is converted with a warning."""
+    if limits is None or isinstance(limits, httpx.Limits):
+        return limits
+    package = type(limits).__module__.partition(".")[0]
+    if (
+        type(limits).__name__ == "Limits"
+        and package in ("httpx", "httpx2")
+        and all(hasattr(limits, name) for name in _LIMITS_FIELDS)
+    ):
+        if package == "httpx":
+            warnings.warn(
+                "Passing an httpx.Limits is deprecated and will stop working in v3; pass httpx2.Limits instead.",
+                SwgohComlinkDeprecationWarning,
+                stacklevel=_stacklevel_outside_package(),
+            )
+        return httpx.Limits(**{name: getattr(limits, name) for name in _LIMITS_FIELDS})
+    raise SwgohComlinkTypeError(f"limits must be an httpx2.Limits or None, got {type(limits).__name__}.")
 
 
 def _is_plain_http_remote(url: str) -> bool:
@@ -311,11 +346,11 @@ class SwgohComlinkBase:
         self._pacer = _Pacer(retry.min_interval, retry.unpaced_endpoints) if retry is not None else None
         self.max_response_bytes = _check_size_limit("max_response_bytes", max_response_bytes)
         self.max_game_data_bytes = _check_size_limit("max_game_data_bytes", max_game_data_bytes)
-        if limits is not None and not isinstance(limits, httpx.Limits):
-            raise SwgohComlinkTypeError(f"limits must be an httpx.Limits or None, got {type(limits).__name__}.")
+        _warn_legacy_backend()
+        limits = _coerce_limits(limits)
         self.limits = limits
-        # Both clients splat this into every httpx client they build, so their pools always match.
-        # Empty when limits is None, which leaves the httpx defaults (5 s idle keep-alive) in place.
+        # Both clients splat this into every HTTP client they build, so their pools always match.
+        # Empty when limits is None, which leaves the httpx2 defaults (5 s idle keep-alive) in place.
         self._pool_limits: _PoolLimits = {} if limits is None else {"limits": limits}
 
         # host replaces url and stats_url outright; port and stats_port alone replace only their ports

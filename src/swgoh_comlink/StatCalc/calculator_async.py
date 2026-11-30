@@ -4,6 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
+from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
 from .calculator import _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
@@ -12,8 +13,8 @@ from .calculator import _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _Game
 class StatCalcAsync(StatCalc):
     """Async-capable SWGOH stat calculator.
 
-    Game data is fetched with ``httpx.AsyncClient`` instead of the blocking
-    ``httpx.Client``. Both apply the same size cap and SHA-256 check.
+    Game data is fetched with ``httpx2.AsyncClient`` instead of the blocking
+    ``httpx2.Client``. Both apply the same size cap and SHA-256 check.
 
     Stat calculation is CPU-bound: a full roster takes tens of milliseconds.
     Use the ``acalc_*`` methods (:meth:`acalc_char_stats`,
@@ -161,7 +162,8 @@ class StatCalcAsync(StatCalc):
     async def _async_fetch_game_data_from_github(
         cls, url: str | None = None, expected_sha256: str | None = None
     ) -> dict[str, Any]:
-        """Fetch game data from GitHub asynchronously using httpx."""
+        """Fetch game data from GitHub asynchronously using httpx2."""
+        _warn_legacy_backend()
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
         download = _GameDataDownload(url, expected_sha256)
         try:

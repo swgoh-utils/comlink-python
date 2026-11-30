@@ -84,8 +84,8 @@ def test_limits_is_keyword_only() -> None:
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
 @pytest.mark.parametrize("bad", [{"max_connections": 5}, 5, "limits"])
-def test_limits_must_be_httpx_limits(cls: type[SwgohComlink] | type[SwgohComlinkAsync], bad: Any) -> None:
-    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx.Limits or None"):
+def test_limits_must_be_httpx2_limits(cls: type[SwgohComlink] | type[SwgohComlinkAsync], bad: Any) -> None:
+    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx2.Limits or None"):
         cls(limits=bad)
 
 
