@@ -47,7 +47,11 @@ def scan_file(file_path: Path) -> list[Finding]:
     except (OSError, UnicodeDecodeError):
         return findings
 
-    compiled = [(re.compile(rule.pattern), rule) for rule in RULES]
+    compiled = [
+        (re.compile(rule.pattern), rule)
+        for rule in RULES
+        if rule.requires is None or re.search(rule.requires, text, re.MULTILINE)
+    ]
 
     for line_no, line in enumerate(text.splitlines(), start=1):
         for pattern, rule in compiled:
