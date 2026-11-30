@@ -100,6 +100,33 @@ jobs:
           name: coverage-report
           path: coverage.xml
 
+  # The deprecated fallback onto the legacy httpx package (removed in v3).
+  test-legacy-httpx:
+    name: Test (legacy httpx)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --locked --group test
+
+      - name: Run unit and StatCalc tests on legacy httpx
+        env:
+          SWGOH_COMLINK_HTTP_BACKEND: httpx
+        # Every client construction warns on this backend; the warning itself is tested in test_http_backend.py.
+        run: |
+          uv run --no-sync python -c "from swgoh_comlink import _http; assert _http.BACKEND == 'httpx', _http.BACKEND"
+          uv run --no-sync python -m pytest tests/unit tests/statcalc \
+            -W "ignore::swgoh_comlink.SwgohComlinkDeprecationWarning"
+
   # ── Docs build ────────────────────────────────────────────────────────
   docs:
     name: Docs
@@ -152,6 +179,50 @@ jobs:
         run: |
           uv pip install --system dist/*.whl
           python -c "from swgoh_comlink import SwgohComlink; print('Import OK')"
+
+      - name: Verify the wheel runs on httpx2 alone
+        # The default install must not pull in or import the legacy httpx package or certifi.
+        run: |
+          python -W error::FutureWarning - <<'EOF'
+          import importlib.util, sys
+          from swgoh_comlink import SwgohComlink, _http
+          SwgohComlink().close()
+          assert _http.BACKEND == "httpx2", _http.BACKEND
+          assert importlib.util.find_spec("httpx") is None, "httpx is installed"
+          assert importlib.util.find_spec("certifi") is None, "certifi is installed"
+          assert "httpx" not in sys.modules and "certifi" not in sys.modules
+          print("httpx2 only: OK")
+          EOF
+
+  # StatCalc downloads game data from GitHub. httpx2 verifies TLS against each OS's own trust store
+  # (truststore on macOS and Windows, OpenSSL's system CA paths on Linux), so check the download on all three.
+  tls-trust:
+    name: StatCalc download (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Download game data through the OS trust store
+        shell: bash
+        run: |
+          uv run --isolated --no-project --with . python -W error::FutureWarning - <<'EOF'
+          from swgoh_comlink import StatCalc, _http
+          assert _http.BACKEND == "httpx2", _http.BACKEND
+          calc = StatCalc()
+          print(f"OK: {len(calc._unit_data or {})} units downloaded over httpx2")
+          EOF
 
   parity:
     name: Offline StatCalc parity

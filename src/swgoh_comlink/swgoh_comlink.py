@@ -63,9 +63,10 @@ class SwgohComlink(SwgohComlinkBase):
             to this size. [Default: None, no limit]
         max_game_data_bytes (int | None): Keyword-only. The same limit for /data (``get_game_data``), whose
             responses are far larger than any other endpoint's. [Default: None, no limit]
-        limits (httpx.Limits | None): Keyword-only. Connection pool limits for both underlying httpx clients,
-            such as ``httpx.Limits(keepalive_expiry=30)``. Timeouts are not affected.
-            [Default: None, the httpx defaults: 100 connections, 20 kept alive, idle ones closed after 5 s]
+        limits (httpx2.Limits | None): Keyword-only. Connection pool limits for both underlying httpx2 clients,
+            such as ``httpx2.Limits(keepalive_expiry=30)``. Timeouts are not affected. A legacy ``httpx.Limits``
+            is converted with a ``SwgohComlinkDeprecationWarning`` until v3.
+            [Default: None, the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s]
 
     Notes:
         If the 'host' parameter is provided, the 'url' and 'stats_url' parameters are ignored.

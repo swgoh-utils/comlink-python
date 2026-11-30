@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning
 from swgoh_comlink.retry import RetryPolicy
 from swgoh_comlink.StatCalc import GameDataBuilder, GameDataBuilderAsync, StatCalc, StatCalcAsync
 from swgoh_comlink.swgoh_comlink import SwgohComlink
@@ -17,6 +18,7 @@ __all__ = [
     "StatCalcAsync",
     "SwgohComlink",
     "SwgohComlinkAsync",
+    "SwgohComlinkDeprecationWarning",
     "version",
 ]
 

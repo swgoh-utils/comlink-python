@@ -59,11 +59,18 @@ class SwgohComlinkTypeError(SwgohComlinkException, TypeError):
     """Raised when an argument type is invalid."""
 
 
+class SwgohComlinkDeprecationWarning(FutureWarning):
+    """Warns about deprecated behaviour that will be removed in the next major release.
+
+    A ``FutureWarning`` subclass, so it is shown by default and can be filtered on its own.
+    """
+
+
 class SwgohComlinkHTTPError(SwgohComlinkException):
     """Raised when the comlink service answers with an HTTP error status.
 
     ``str(exc)`` is ``"HTTP {status}: {body}"``, and the exception is raised
-    from the originating ``httpx.HTTPStatusError``, so code that matched on the
+    from the originating ``httpx2.HTTPStatusError``, so code that matched on the
     message or on ``SwgohComlinkException`` keeps working. A body longer than
     512 characters is cut to its first 512 characters in the message and
     followed by ``"… (N bytes total)"``; the full body stays available through
@@ -81,7 +88,7 @@ class SwgohComlinkHTTPError(SwgohComlinkException):
         retry_after: Seconds the server asked the caller to wait, parsed from the
             ``Retry-After`` header (delta-seconds or HTTP-date form). ``None``
             when the header is absent or unreadable. The value is not clamped.
-        response: The ``httpx.Response`` that carried the error, if available.
+        response: The ``httpx2.Response`` that carried the error, if available.
     """
 
     def __init__(
@@ -127,15 +134,15 @@ class SwgohComlinkHTTPError(SwgohComlinkException):
         body; only the message is truncated (see the class docstring).
 
         Args:
-            response: The error response returned by ``httpx``.
+            response: The error response returned by ``httpx2``.
 
         Returns:
             An instance of the matching exception class. It is not raised.
 
         Examples:
-            >>> import httpx
+            >>> import httpx2
             >>> err = SwgohComlinkHTTPError.from_response(
-            ...     httpx.Response(502, json={"code": "GAME_6", "message": "Rate exceeded!"})
+            ...     httpx2.Response(502, json={"code": "GAME_6", "message": "Rate exceeded!"})
             ... )
             >>> type(err).__name__, err.status, err.code, err.detail
             ('SwgohComlinkRateLimitError', 502, 'GAME_6', 'Rate exceeded!')

@@ -153,9 +153,9 @@ class RetryPolicy:
             not retryable or no attempts remain.
 
         Examples:
-            >>> import httpx
+            >>> import httpx2
             >>> from swgoh_comlink.exceptions import SwgohComlinkHTTPError
-            >>> error = SwgohComlinkHTTPError.from_response(httpx.Response(429))
+            >>> error = SwgohComlinkHTTPError.from_response(httpx2.Response(429))
             >>> RetryPolicy().retry_delay(error, attempt=1)
             5.0
             >>> RetryPolicy(attempts=1).retry_delay(error, attempt=1) is None

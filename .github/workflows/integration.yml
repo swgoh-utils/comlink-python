@@ -16,8 +16,13 @@ concurrency:
 
 jobs:
   integration:
-    name: Integration Tests
+    # The default httpx2 job keeps its original name.
+    name: Integration Tests${{ matrix.backend == 'httpx' && ' (legacy httpx)' || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [httpx2, httpx]
     services:
       # Pinned deliberately: on `latest`, an upstream Comlink release lands in CI with no
       # commit of ours, so a red suite carries no information about the change under test.
@@ -75,4 +80,5 @@ jobs:
           RUN_INTEGRATION_TESTS: "1"
           HMAC_ACCESS_KEY: ${{ secrets.COMLINK_ACCESS_KEY }}
           HMAC_SECRET_KEY: ${{ secrets.COMLINK_SECRET_KEY }}
-        run: uv run python -m pytest tests/integration/ -v
+          SWGOH_COMLINK_HTTP_BACKEND: ${{ matrix.backend }}
+        run: uv run python -m pytest tests/integration/ -v -W "ignore::swgoh_comlink.SwgohComlinkDeprecationWarning"

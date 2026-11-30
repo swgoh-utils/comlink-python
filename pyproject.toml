@@ -21,7 +21,7 @@ keywords = [
     "comlink",
     "api-client",
     "async",
-    "httpx",
+    "httpx2",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -41,11 +41,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Not imported directly: httpx verifies TLS against certifi's CA bundle. The floor
-    # drops the emSign roots with compromised intermediates (GHSA-6q48-6c7w-9gw2) and
-    # makes upgrading this package upgrade an older certifi along with it.
+    "httpx2>=2.16.2,<3",
+]
+
+[project.optional-dependencies]
+# Deprecated: run on the legacy httpx package (set SWGOH_COMLINK_HTTP_BACKEND=httpx). Removed in v3.
+httpx = [
+    "httpx>=0.28,<0.30",
+    # httpx verifies TLS against certifi's CA bundle. The floor drops the emSign roots with compromised
+    # intermediates (GHSA-6q48-6c7w-9gw2).
     "certifi>=2026.10.19",
-    "httpx>=0.28",
 ]
 
 [project.scripts]
@@ -117,6 +122,9 @@ test = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
     "pytest-asyncio>=0.24",
+    # The legacy package too, so the fallback and limits conversion are tested in every run, and the legacy CI job
+    # needs only SWGOH_COMLINK_HTTP_BACKEND=httpx. The clean-install check proves the wheel itself pulls in neither.
+    "swgoh_comlink[httpx]",
 ]
 typecheck = [
     "ty>=0.0.34",

@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
 from ..helpers._stat_data import STATS as _CANONICAL_STATS
@@ -464,6 +465,7 @@ class StatCalc:
     @classmethod
     def _fetch_game_data_from_github(cls, url: str | None = None, expected_sha256: str | None = None) -> dict[str, Any]:
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
+        _warn_legacy_backend()
         download = _GameDataDownload(url, expected_sha256)
         try:
             cls._LOGGER.info("Fetching game data from %s", url)
