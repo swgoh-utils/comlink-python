@@ -39,7 +39,10 @@ The `game_data` parameter accepts the JSON payload from the
 [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata) repository.
 
 When `game_data` is omitted, the calculator downloads the latest `gameData.json`
-from the `main` branch of that repository over `httpx` (sync and async alike).
+from the `main` branch of that repository over `httpx2` (sync and async alike). HTTPS certificates are checked
+against the operating system's trust store; see
+[TLS: the OS trust store replaces certifi](../migration.md#tls-the-os-trust-store-replaces-certifi) for images
+without CA certificates.
 The download is capped at 64 MiB, counted after any gzip decoding; a larger body
 raises `SwgohComlinkValueError`. The keyword-only options apply only to that download:
 

@@ -34,7 +34,7 @@ also a `ValueError`, so handlers written against the earlier
 
 When comlink answers with an HTTP error status, the clients raise a
 `SwgohComlinkHTTPError` (or one of its subclasses) from the original
-`httpx.HTTPStatusError`. `str(exc)` is `"HTTP {status}: {body}"`, as it has
+`httpx2.HTTPStatusError`. `str(exc)` is `"HTTP {status}: {body}"`, as it has
 always been, so existing handlers that catch `SwgohComlinkException` keep
 working. Since v2.9 a body longer than 512 characters is cut in the message and
 followed by `… (N bytes total)`; classification, `code` and `detail` still use
@@ -53,7 +53,9 @@ Each one has these attributes:
 - `code` and `detail`: the `code` and `message` fields of comlink's JSON error
   body (`detail` is the raw body text when the body is not JSON).
 - `retry_after`: the `Retry-After` header in seconds, or `None`.
-- `response`: the `httpx.Response`.
+- `response`: the `httpx2.Response`. It is an `httpx.Response` only on the deprecated legacy
+  `httpx` package, so an `isinstance` check against one package's `Response` fails for
+  the other's (see the [migration guide](../migration.md#if-you-use-the-http-objects-directly)).
 
 Game error codes look like `GAME_<n>`, and the number can differ between calls
 that fail for the same reason. Match on the exception class, not on `code`.
