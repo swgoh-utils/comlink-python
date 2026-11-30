@@ -14,13 +14,13 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx
 import pytest
-from pytest_httpx import HTTPXMock
 
+from swgoh_comlink._http import httpx
 from swgoh_comlink.StatCalc.calculator import StatCalc
 from swgoh_comlink.StatCalc.calculator_async import StatCalcAsync
 from swgoh_comlink.StatCalc.data_builder import builder, builder_async
+from tests.http_mock import HTTPMock
 
 # ── StatCalcAsync ──────────────────────────────────────────────────────
 
@@ -257,14 +257,14 @@ async def test_builder_fetches_required_items_and_transforms_them(
 _GITHUB_URL = StatCalcAsync._DEFAULT_GAMEDATA_URL
 
 
-async def test_fetch_unwraps_the_data_key(httpx_mock: HTTPXMock):
-    httpx_mock.add_response(url=_GITHUB_URL, json={"data": {"unitData": {"X": {}}}})
+async def test_fetch_unwraps_the_data_key(http_mock: HTTPMock):
+    http_mock.add_response(url=_GITHUB_URL, json={"data": {"unitData": {"X": {}}}})
 
     assert await StatCalcAsync._async_fetch_game_data_from_github() == {"unitData": {"X": {}}}
 
 
-async def test_fetch_rejects_an_unsupported_payload(httpx_mock: HTTPXMock):
-    httpx_mock.add_response(url=_GITHUB_URL, json={"bad": 1})
+async def test_fetch_rejects_an_unsupported_payload(http_mock: HTTPMock):
+    http_mock.add_response(url=_GITHUB_URL, json={"bad": 1})
 
     with pytest.raises(RuntimeError, match="Unsupported"):
         await StatCalcAsync._async_fetch_game_data_from_github()
@@ -279,8 +279,8 @@ async def test_fetch_rejects_an_unsupported_payload(httpx_mock: HTTPXMock):
         pytest.param(lambda m: m.add_response(text="not json"), ValueError, id="not-json"),
     ],
 )
-async def test_fetch_failures_raise_runtime_error(httpx_mock: HTTPXMock, mock_response, cause: type[Exception]):
-    mock_response(httpx_mock)
+async def test_fetch_failures_raise_runtime_error(http_mock: HTTPMock, mock_response, cause: type[Exception]):
+    mock_response(http_mock)
 
     with pytest.raises(RuntimeError, match="Unable to retrieve game data") as excinfo:
         await StatCalcAsync._async_fetch_game_data_from_github()

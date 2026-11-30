@@ -5,11 +5,11 @@ from __future__ import annotations
 import inspect
 from typing import Any
 
-import httpx
 import pytest
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink._base import DEFAULT_TIMEOUT, SwgohComlinkBase
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkTypeError
 
 _MISSING = object()
