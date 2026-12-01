@@ -357,7 +357,7 @@ async def test_get_player_by_allycode(comlink, call, http_mock: HTTPMock) -> Non
 
 **The `http_mock` fixture:**
 
-It intercepts requests at the transport of the HTTP package the clients use, so base URLs, headers, redirects, content decoding and streaming still run for real.
+It intercepts requests at the transport of the HTTP package the clients use, so base URLs, headers, redirects, content decoding and streaming still run for real. In the table, `httpx` is the name tests import from `swgoh_comlink._http` (see the import note below), which is `httpx2` by default.
 
 | Method | What it does |
 |--------|--------------|
