@@ -1,0 +1,75 @@
+# Threads and Event Loops
+
+This page lists which objects you can share between threads, and what you must
+not do while sharing them. It applies to every supported Python version,
+including the free-threaded builds (3.13t and 3.14t): the shared state is
+guarded by locks, not by the GIL.
+
+| Object | Share between threads? |
+|--------|------------------------|
+| `SwgohComlink` | Yes |
+| `SwgohComlinkAsync` | No: one instance per event loop |
+| `StatCalc` / `StatCalcAsync` | Yes, but not the same unit or player at once |
+| The dict from `get_enums()` | Read it only; copy it before changing it |
+
+## SwgohComlink
+
+One `SwgohComlink` can serve many threads, for example the workers of a
+`ThreadPoolExecutor`:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+from swgoh_comlink import SwgohComlink
+
+with SwgohComlink() as comlink, ThreadPoolExecutor(max_workers=8) as pool:
+    players = list(pool.map(lambda code: comlink.get_player(allycode=code), allycodes))
+```
+
+The client's own state is guarded by locks:
+
+- The game data version cache and the `get_enums()` cache each have a
+  `threading.Lock`. Threads that find the cache empty at the same time wait
+  for one request rather than each sending their own.
+- The [retry pacer](api/comlink.md#retries-and-pacing) reserves each call's
+  slot under a `threading.Lock`, so pacing and the hold after a rate refusal
+  apply across all threads using the client.
+
+Share one client rather than creating one per thread, so the threads share
+its connection pool and its pacing.
+
+## SwgohComlinkAsync
+
+A `SwgohComlinkAsync` belongs to one event loop. Its caches are guarded by
+`asyncio.Lock`, and its HTTP connections are tied to the loop that opened
+them, so do not use one instance from another loop or another thread. Many
+tasks on the same loop can share it; see
+[Retries and Pacing](api/async.md#retries-and-pacing). If you run several
+event loops, create a client in each.
+
+## get_enums()
+
+`get_enums()` caches its response on the client as `enums` and returns that
+same dict to every caller until the game data version changes. Treat it as
+read-only. If you need to change it, copy it first:
+
+```python
+import copy
+
+enums = copy.deepcopy(comlink.get_enums())
+```
+
+## StatCalc and StatCalcAsync
+
+One calculator can be shared between threads, and its `calc_*` methods can run
+in parallel: they read the game data tables but do not change them. The same
+holds for the `acalc_*` methods of `StatCalcAsync`, which run `calc_*` in a
+worker thread.
+
+The `calc_*` methods write their results (`stats` and `gp`) into the unit,
+crew or player dicts you pass in. Two threads must not calculate the same unit
+or player dict at the same time, and nothing else should read or change a dict
+while its calculation runs. Give each thread its own units and players.
+
+For replacing a calculator's game data while it is in use, see the
+[StatCalc API](api/statcalc.md#async-usage-statcalcasync).

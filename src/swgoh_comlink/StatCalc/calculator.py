@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import contextvars
+import functools
 import hashlib
 import json
 import logging
 import math
 import re
 from collections.abc import Callable, Iterable
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
@@ -98,6 +101,103 @@ def _is_int_key(key: str) -> bool:
         return False
 
 
+@dataclass(frozen=True, slots=True)
+class _GameData:
+    """One loaded set of game data: the tables a calculation reads and the indexes built from them.
+
+    :meth:`StatCalc.set_game_data` builds a whole instance and then replaces the previous one with a
+    single assignment, so no reader ever sees tables from two different game data payloads. Neither an
+    instance nor the tables it holds are modified after it is built.
+    """
+
+    unit_data: dict[str, Any]
+    gear_data: dict[str, Any]
+    mod_set_data: dict[str, Any]
+    cr_tables: dict[str, Any]
+    gp_tables: dict[str, Any]
+    relic_data: dict[str, Any]
+    # Per-unit {skill id: skill definition}.
+    skill_index: dict[str, dict[Any, dict[str, Any]]]
+    # ``modRarityLevelTierGP`` flattened to {(pips, level, tier): GP}.
+    mod_gp_index: dict[tuple[int, int, int], Any]
+
+    @classmethod
+    def build(cls, game_data: dict[str, Any]) -> _GameData:
+        """Build the tables and indexes from a validated *game_data* payload, without modifying it."""
+        # Lookups use str keys only, so tables with int keys are rebuilt (not modified).
+        unit_data = _str_keyed(game_data["unitData"])
+        gp_tables = _str_keyed(game_data["gpTables"])
+        return cls(
+            unit_data=unit_data,
+            gear_data=_str_keyed(game_data["gearData"]),
+            mod_set_data=_str_keyed(game_data["modSetData"]),
+            cr_tables=_str_keyed(game_data["crTables"]),
+            gp_tables=gp_tables,
+            relic_data=_str_keyed(game_data["relicData"]),
+            # Reversed so the first definition of an id wins.
+            skill_index={
+                unit_id: {skill["id"]: skill for skill in reversed(meta["skills"]) if "id" in skill}
+                for unit_id, meta in unit_data.items()
+                if isinstance(meta, dict) and isinstance(meta.get("skills"), list)
+            },
+            mod_gp_index=_int_keyed_mod_gp(gp_tables.get("modRarityLevelTierGP")),
+        )
+
+    def skill_def(self, unit_id: str, skill_id: Any) -> dict[str, Any] | None:
+        """Return the unit's first skill definition with *skill_id*, or None.
+
+        Raises:
+            KeyError: *unit_id* is not in the game data, or its entry has no skill list.
+        """
+        index = self.skill_index.get(unit_id)
+        if index is not None:
+            return index.get(skill_id)
+        return next((s for s in self.unit_data[unit_id]["skills"] if s["id"] == skill_id), None)
+
+
+# The calculator whose public ``calc_*`` method is running in the current thread or task, with the game
+# data that call started with. Module level rather than an attribute, so calculators stay picklable.
+_ACTIVE_CALL: contextvars.ContextVar[tuple[StatCalc, _GameData | None] | None] = contextvars.ContextVar(
+    "swgoh_comlink_statcalc_active_call", default=None
+)
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+_Calc = TypeVar("_Calc", bound="StatCalc")
+
+
+def _one_game_data(method: Callable[Concatenate[_Calc, _P], _R]) -> Callable[Concatenate[_Calc, _P], _R]:
+    """Make a public calculation read one set of game data from start to finish.
+
+    The game data loaded when the outermost call starts is kept for the whole call, including the
+    ``calc_*`` methods it calls on the same calculator. :meth:`StatCalc.set_game_data` called meanwhile,
+    from another thread or from the calculation itself, takes effect for calls that start afterwards.
+    """
+
+    @functools.wraps(method)
+    def wrapper(self: _Calc, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        active = _ACTIVE_CALL.get()
+        if active is not None and active[0] is self:
+            return method(self, *args, **kwargs)
+        token = _ACTIVE_CALL.set((self, self._data))
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            _ACTIVE_CALL.reset(token)
+
+    return wrapper
+
+
+def _table_view(field: str) -> property:
+    """Read-only view of one field of the loaded game data, or ``None`` before any is loaded."""
+
+    def view(self: StatCalc) -> Any:
+        data = self._data
+        return None if data is None else getattr(data, field)
+
+    return property(view)
+
+
 class _GameDataDownload:
     """Collect a streamed game data body, enforcing the size cap and optional SHA-256 check.
 
@@ -159,6 +259,17 @@ class StatCalc:
     # Tables set_game_data requires; each must be present and not None.
     _REQUIRED_TABLES: tuple[str, ...] = ("unitData", "gearData", "modSetData", "crTables", "gpTables", "relicData")
 
+    # The loaded tables under the attribute names they had before they moved into ``_GameData``. They
+    # show the latest game data and cannot be assigned; calculations read ``_tables()`` instead.
+    _unit_data = _table_view("unit_data")
+    _gear_data = _table_view("gear_data")
+    _mod_set_data = _table_view("mod_set_data")
+    _cr_tables = _table_view("cr_tables")
+    _gp_tables = _table_view("gp_tables")
+    _relic_data = _table_view("relic_data")
+    _skill_index = _table_view("skill_index")
+    _mod_gp_index = _table_view("mod_gp_index")
+
     def __init__(
         self,
         game_data: dict[str, Any] | None = None,
@@ -181,14 +292,7 @@ class StatCalc:
             RuntimeError: The game data could not be fetched or parsed.
         """
         expected_sha256 = _check_fetch_options(game_data, game_data_url, expected_sha256)
-        self._unit_data: dict[str, Any] | None = None
-        self._mod_set_data: dict[str, Any] | None = None
-        self._gear_data: dict[str, Any] | None = None
-        self._cr_tables: dict[str, Any] | None = None
-        self._gp_tables: dict[str, Any] | None = None
-        self._relic_data: dict[str, Any] | None = None
-        self._skill_index: dict[str, dict[Any, dict[str, Any]]] = {}
-        self._mod_gp_index: dict[tuple[int, int, int], Any] = {}
+        self._data: _GameData | None = None
 
         if game_data is None:
             self._LOGGER.info("No game data provided, loading from GitHub")
@@ -199,6 +303,10 @@ class StatCalc:
 
     def set_game_data(self, game_data: dict[str, Any]) -> None:
         """Set or replace the game data used by this calculator.
+
+        Safe to call while other threads are calculating: a calculation that has
+        already started finishes with the game data it started with, and
+        calculations that start afterwards use the new game data.
 
         Args:
             game_data: Game data payload containing unit, gear, CR, GP, relic,
@@ -211,27 +319,18 @@ class StatCalc:
         missing = [key for key in self._REQUIRED_TABLES if game_data.get(key) is None]
         if missing:
             raise SwgohComlinkValueError(f"Game data is missing required table(s): {', '.join(missing)}")
-        # Lookups use str keys only, so tables with int keys are rebuilt (not modified).
-        self._unit_data = _str_keyed(game_data["unitData"])
-        self._gear_data = _str_keyed(game_data["gearData"])
-        self._mod_set_data = _str_keyed(game_data["modSetData"])
-        self._cr_tables = _str_keyed(game_data["crTables"])
-        self._gp_tables = _str_keyed(game_data["gpTables"])
-        self._relic_data = _str_keyed(game_data["relicData"])
-        # Per-unit {skill id: skill definition}; reversed so the first definition of an id wins.
-        self._skill_index = {
-            unit_id: {skill["id"]: skill for skill in reversed(meta["skills"]) if "id" in skill}
-            for unit_id, meta in self._unit_data.items()
-            if isinstance(meta, dict) and isinstance(meta.get("skills"), list)
-        }
-        self._mod_gp_index = _int_keyed_mod_gp(self._gp_tables.get("modRarityLevelTierGP"))
+        data = _GameData.build(game_data)
+        # Every table is replaced by this one assignment, so a calculation in another thread never reads
+        # some tables from the previous game data and some from this one.
+        self._data = data
         self._LOGGER.info(
             "Game data loaded: units=%d gear=%d mod_sets=%d",
-            len(self._unit_data),
-            len(self._gear_data),
-            len(self._mod_set_data),
+            len(data.unit_data),
+            len(data.gear_data),
+            len(data.mod_set_data),
         )
 
+    @_one_game_data
     def calc_char_stats(self, unit: dict[str, Any], datacron: dict[str, Any] | None = None) -> dict[str, Any]:
         """Calculate stats and GP for a character unit.
 
@@ -268,6 +367,7 @@ class StatCalc:
 
         return unit
 
+    @_one_game_data
     def calc_ship_stats(self, unit: dict[str, Any], crew_member: list[dict[str, Any]]) -> dict[str, Any]:
         """Calculate stats and GP for a ship unit.
 
@@ -294,6 +394,7 @@ class StatCalc:
 
         return unit
 
+    @_one_game_data
     def calc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
         """Calculate stats for all units in a roster-like payload.
 
@@ -309,8 +410,7 @@ class StatCalc:
             whose crew is not fully present in a list-format roster are skipped
             (no `stats` or `gp` added) and a warning is logged.
         """
-        self._require_game_data()
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         self._LOGGER.debug("Calculating roster stats")
 
         if isinstance(units, list):
@@ -321,7 +421,7 @@ class StatCalc:
                 def_id = self._get_def_id(unit)
                 if not def_id:
                     continue
-                meta = self._unit_data.get(def_id)
+                meta = data.unit_data.get(def_id)
                 if not meta:
                     continue
                 if meta["combatType"] == 2:
@@ -345,7 +445,7 @@ class StatCalc:
 
         elif isinstance(units, dict):
             for unit_id, unit_list in units.items():
-                is_char = self._unit_data.get(unit_id, {}).get("combatType") == 1
+                is_char = data.unit_data.get(unit_id, {}).get("combatType") == 1
                 if not is_char:
                     continue
                 for unit in unit_list:
@@ -366,6 +466,7 @@ class StatCalc:
 
         return units
 
+    @_one_game_data
     def calc_player_stats(
         self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
     ) -> dict[str, Any] | list[dict[str, Any]]:
@@ -430,6 +531,7 @@ class StatCalc:
             total[stat_id] = total.get(stat_id, 0) + value
         return total
 
+    @_one_game_data
     def calc_char_gp(self, char: dict[str, Any]) -> int:
         """Calculate GP for a character.
 
@@ -442,6 +544,7 @@ class StatCalc:
         self._require_game_data()
         return self._calc_char_gp(self._normalize_char(char))
 
+    @_one_game_data
     def calc_ship_gp(self, ship: dict[str, Any], crew: list[dict[str, Any]]) -> int:
         """Calculate GP for a ship.
 
@@ -459,8 +562,22 @@ class StatCalc:
         return self._calc_ship_gp(normalized_ship, normalized_crew)
 
     def _require_game_data(self) -> None:
-        if self._unit_data is None:
+        self._tables()
+
+    def _tables(self) -> _GameData:
+        """Return the game data to calculate with.
+
+        Inside a public ``calc_*`` call this is the game data that call started with, even if
+        :meth:`set_game_data` has replaced it since; anywhere else it is the latest loaded.
+
+        Raises:
+            RuntimeError: No game data has been loaded.
+        """
+        active = _ACTIVE_CALL.get()
+        data = active[1] if active is not None and active[0] is self else self._data
+        if data is None:
             raise RuntimeError("set_game_data(game_data) must be called first")
+        return data
 
     @classmethod
     def _fetch_game_data_from_github(cls, url: str | None = None, expected_sha256: str | None = None) -> dict[str, Any]:
@@ -592,11 +709,9 @@ class StatCalc:
         return normalized_ship, normalized_crew
 
     def _get_char_raw_stats(self, char: dict[str, Any]) -> dict[str, Any]:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._gear_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._relic_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         def_id = char["defId"]
-        meta = self._unit_data.get(def_id)
+        meta = data.unit_data.get(def_id)
         if meta is None:
             raise KeyError(
                 f"Unit '{def_id}' not found in game data. "
@@ -615,7 +730,7 @@ class StatCalc:
         for gear_piece in char.get("equipped", []):
             gear_id = gear_piece.get("equipmentId") if isinstance(gear_piece, dict) else gear_piece
             gear_id_str = str(gear_id)
-            gear_entry = self._gear_data.get(gear_id_str) or self._gear_data.get(gear_id_str)
+            gear_entry = data.gear_data.get(gear_id_str) or data.gear_data.get(gear_id_str)
             if not gear_entry:
                 continue
             for stat_id, value in gear_entry.get("stats", {}).items():
@@ -629,7 +744,7 @@ class StatCalc:
             relic_def = self._table_get(meta.get("relic", []), relic["currentTier"], None)
             if relic_def:
                 relic_def_str = str(relic_def)
-                relic_entry = self._relic_data.get(relic_def_str) or self._relic_data.get(relic_def_str)
+                relic_entry = data.relic_data.get(relic_def_str) or data.relic_data.get(relic_def_str)
                 if relic_entry:
                     for stat_id, value in relic_entry.get("stats", {}).items():
                         self._add_stat(base, stat_id, value)
@@ -639,10 +754,9 @@ class StatCalc:
         return stats
 
     def _get_ship_raw_stats(self, ship: dict[str, Any], crew: list[dict[str, Any]]) -> dict[str, Any]:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         def_id = ship["defId"]
-        meta = self._unit_data.get(def_id)
+        meta = data.unit_data.get(def_id)
         if meta is None:
             raise KeyError(
                 f"Ship '{def_id}' not found in game data. "
@@ -664,7 +778,7 @@ class StatCalc:
             "growthModifiers": dict(self._table_get(meta["growthModifiers"], ship["rarity"], {})),
         }
 
-        stat_multiplier = self._table_get(self._cr_tables["shipRarityFactor"], ship["rarity"]) * crew_rating
+        stat_multiplier = self._table_get(data.cr_tables["shipRarityFactor"], ship["rarity"]) * crew_rating
         for stat_id, stat_value in meta.get("crewStats", {}).items():
             sid = int(stat_id)
             precision = 8 if (sid < 16 or sid == 28) else 0
@@ -673,14 +787,14 @@ class StatCalc:
         return stats
 
     def _get_crew_rating(self, crew: list[dict[str, Any]]) -> float:
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         total_cr: float = 0
         for char in crew:
-            total_cr += self._table_get(self._cr_tables["unitLevelCR"], char["level"])
-            total_cr += self._table_get(self._cr_tables["crewRarityCR"], char["rarity"])
-            total_cr += self._table_get(self._cr_tables["gearLevelCR"], char["gear"])
+            total_cr += self._table_get(data.cr_tables["unitLevelCR"], char["level"])
+            total_cr += self._table_get(data.cr_tables["crewRarityCR"], char["rarity"])
+            total_cr += self._table_get(data.cr_tables["gearLevelCR"], char["gear"])
 
-            piece_cr = self._table_get(self._cr_tables["gearPieceCR"], char["gear"])
+            piece_cr = self._table_get(data.cr_tables["gearPieceCR"], char["gear"])
             total_cr += piece_cr * len(char.get("equipped", []))
 
             for skill in char.get("skills", []):
@@ -689,14 +803,14 @@ class StatCalc:
             if char.get("mods"):
                 for mod in char["mods"]:
                     total_cr += self._table_get(
-                        self._table_get(self._cr_tables["modRarityLevelCR"], mod["pips"]),
+                        self._table_get(data.cr_tables["modRarityLevelCR"], mod["pips"]),
                         mod["level"],
                     )
             elif char.get("equippedStatMod"):
                 for mod in char["equippedStatMod"]:
                     total_cr += self._table_get(
                         self._table_get(
-                            self._cr_tables["modRarityLevelCR"],
+                            data.cr_tables["modRarityLevelCR"],
                             int(mod["definitionId"][1]),
                         ),
                         mod["level"],
@@ -705,35 +819,34 @@ class StatCalc:
             relic = char.get("relic")
             if relic and relic.get("currentTier", 0) > 2:
                 tier = relic["currentTier"]
-                total_cr += self._table_get(self._cr_tables["relicTierCR"], tier)
-                total_cr += char["level"] * self._table_get(self._cr_tables["relicTierLevelFactor"], tier)
+                total_cr += self._table_get(data.cr_tables["relicTierCR"], tier)
+                total_cr += char["level"] * self._table_get(data.cr_tables["relicTierLevelFactor"], tier)
 
         return total_cr
 
     def _get_skill_crew_rating(self, skill: dict[str, Any]) -> float:
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        value: float = self._table_get(self._cr_tables["abilityLevelCR"], skill["tier"])
+        data = self._tables()
+        value: float = self._table_get(data.cr_tables["abilityLevelCR"], skill["tier"])
         return value
 
     def _get_crewless_crew_rating(self, ship: dict[str, Any]) -> float:
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         return self._floor(
-            self._table_get(self._cr_tables["crewRarityCR"], ship["rarity"])
-            + 3.5 * self._table_get(self._cr_tables["unitLevelCR"], ship["level"])
+            self._table_get(data.cr_tables["crewRarityCR"], ship["rarity"])
+            + 3.5 * self._table_get(data.cr_tables["unitLevelCR"], ship["level"])
             + self._get_crewless_skills_crew_rating(ship.get("skills", []))
         )
 
     def _get_crewless_skills_crew_rating(self, skills: list[dict[str, Any]]) -> float:
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         cr = 0.0
         for skill in skills:
             mult = 0.696 if str(skill["id"]).startswith("hardware") else 2.46
-            cr += mult * self._table_get(self._cr_tables["abilityLevelCR"], skill["tier"])
+            cr += mult * self._table_get(data.cr_tables["abilityLevelCR"], skill["tier"])
         return cr
 
     def _calculate_base_stats(self, stats: dict[str, Any], level: int, base_id: str) -> dict[str, Any]:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._cr_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         base = stats["base"]
         gms = stats["growthModifiers"]
 
@@ -741,10 +854,10 @@ class StatCalc:
         self._add_stat(base, 3, self._floor(gms.get("3", 0) * level, 8))
         self._add_stat(base, 4, self._floor(gms.get("4", 0) * level, 8))
 
-        ud = self._unit_data[base_id]
+        ud = data.unit_data[base_id]
 
         if base.get("61", 0):
-            mms = self._cr_tables.get(ud["masteryModifierID"], {})
+            mms = data.cr_tables.get(ud["masteryModifierID"], {})
             for stat_id, value in mms.items():
                 self._add_stat(base, stat_id, base.get("61", 0) * value)
 
@@ -858,8 +971,9 @@ class StatCalc:
                     stat = secondary[i].get("stat")
                     i += 1
 
+        mod_set_data = self._tables().mod_set_data
         for set_id, bonus in set_bonuses.items():
-            set_def = self._table_get(self._mod_set_data, set_id, None)
+            set_def = self._table_get(mod_set_data, set_id, None)
             if not set_def:
                 continue
             multiplier = (bonus["count"] // set_def["count"]) + (bonus["maxLevel"] // set_def["count"])
@@ -1038,19 +1152,19 @@ class StatCalc:
                 datacron[sid] = convert_func(flat) - last
 
     def _calc_char_gp(self, char: dict[str, Any]) -> int:
-        assert self._gp_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        gp = self._table_get(self._gp_tables["unitLevelGP"], char["level"])
-        gp += self._table_get(self._gp_tables["unitRarityGP"], char["rarity"])
-        gp += self._table_get(self._gp_tables["gearLevelGP"], char["gear"])
+        data = self._tables()
+        gp = self._table_get(data.gp_tables["unitLevelGP"], char["level"])
+        gp += self._table_get(data.gp_tables["unitRarityGP"], char["rarity"])
+        gp += self._table_get(data.gp_tables["gearLevelGP"], char["gear"])
 
-        piece_gp = self._table_get(self._gp_tables["gearPieceGP"], char["gear"])
+        piece_gp = self._table_get(data.gp_tables["gearPieceGP"], char["gear"])
         gp += sum(self._table_get(piece_gp, slot) for slot in self._resolve_gear_slots(char) if slot is not None)
 
         for skill in char.get("skills", []):
             gp += self._get_skill_gp(char["defId"], skill)
 
         if char.get("purchasedAbilityId"):
-            gp += len(char["purchasedAbilityId"]) * self._table_get(self._gp_tables["abilitySpecialGP"], "ultimate")
+            gp += len(char["purchasedAbilityId"]) * self._table_get(data.gp_tables["abilitySpecialGP"], "ultimate")
 
         mod_keys: list[tuple[Any, Any, Any]] = []
         if char.get("mods"):
@@ -1058,19 +1172,19 @@ class StatCalc:
         elif char.get("equippedStatMod"):
             mod_keys = [(int(mod["definitionId"][1]), mod["level"], mod["tier"]) for mod in char["equippedStatMod"]]
         for key in mod_keys:
-            mod_gp = self._mod_gp_index.get(key)
+            mod_gp = data.mod_gp_index.get(key)
             if mod_gp is None:
                 pips, level, tier = key
                 mod_gp = self._table_get(
-                    self._table_get(self._table_get(self._gp_tables["modRarityLevelTierGP"], pips), level), tier
+                    self._table_get(self._table_get(data.gp_tables["modRarityLevelTierGP"], pips), level), tier
                 )
             gp += mod_gp
 
         relic = char.get("relic")
         if relic and relic.get("currentTier", 0) > 2:
             tier = relic["currentTier"]
-            gp += self._table_get(self._gp_tables["relicTierGP"], tier)
-            gp += char["level"] * self._table_get(self._gp_tables["relicTierLevelFactor"], tier)
+            gp += self._table_get(data.gp_tables["relicTierGP"], tier)
+            gp += char["level"] * self._table_get(data.gp_tables["relicTierLevelFactor"], tier)
 
         return int(self._floor(gp * 1.5))
 
@@ -1082,14 +1196,14 @@ class StatCalc:
         for its current tier, taking the first unclaimed matching slot so duplicate pieces
         map to distinct slots. Unmatched pieces resolve to None and add no GP.
         """
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
         pieces = char.get("equipped", [])
         slots = [piece.get("slot") if isinstance(piece, dict) else None for piece in pieces]
         if None not in slots:
             return slots
 
+        unit_data = self._tables().unit_data
         gear_set = [
-            str(g) for g in self._table_get(self._unit_data[char["defId"]]["gearLvl"], char["gear"], {}).get("gear", [])
+            str(g) for g in self._table_get(unit_data[char["defId"]]["gearLvl"], char["gear"], {}).get("gear", [])
         ]
         claimed = {int(slot) for slot in slots if slot is not None}
         for idx, piece in enumerate(pieces):
@@ -1107,16 +1221,15 @@ class StatCalc:
         return slots
 
     def _get_skill_gp(self, unit_id: str, skill: dict[str, Any]) -> float:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._gp_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        skill_def = self._find_skill_def(unit_id, skill["id"])
+        data = self._tables()
+        skill_def = data.skill_def(unit_id, skill["id"])
         if not skill_def:
             return 0
         power_override = self._table_get(skill_def.get("powerOverrideTags", {}), skill["tier"], None)
         if power_override:
-            gp_value: float = self._table_get(self._gp_tables["abilitySpecialGP"], power_override)
+            gp_value: float = self._table_get(data.gp_tables["abilitySpecialGP"], power_override)
             return gp_value
-        gp_value = self._table_get(self._gp_tables["abilityLevelGP"], skill["tier"], 0)
+        gp_value = self._table_get(data.gp_tables["abilityLevelGP"], skill["tier"], 0)
         return gp_value
 
     def _find_skill_def(self, unit_id: str, skill_id: Any) -> dict[str, Any] | None:
@@ -1125,19 +1238,14 @@ class StatCalc:
         Raises:
             KeyError: *unit_id* is not in the game data, or its entry has no skill list.
         """
-        index = self._skill_index.get(unit_id)
-        if index is not None:
-            return index.get(skill_id)
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        return next((s for s in self._unit_data[unit_id]["skills"] if s["id"] == skill_id), None)
+        return self._tables().skill_def(unit_id, skill_id)
 
     def _calc_ship_gp(self, ship: dict[str, Any], crew: list[dict[str, Any]] | None = None) -> int:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._gp_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         if crew is None:
             crew = []
 
-        expected = self._unit_data[ship["defId"]]["crew"]
+        expected = data.unit_data[ship["defId"]]["crew"]
         if len(crew) != len(expected):
             raise ValueError(f"Incorrect number of crew members for ship {ship['defId']}")
 
@@ -1147,40 +1255,39 @@ class StatCalc:
 
         if len(crew) == 0:
             gps = self._get_crewless_skills_gp(ship["defId"], ship.get("skills", []))
-            gps["level"] = self._table_get(self._gp_tables["unitLevelGP"], ship["level"])
+            gps["level"] = self._table_get(data.gp_tables["unitLevelGP"], ship["level"])
             gp = (gps["level"] * 3.5 + gps["ability"] * 5.74 + gps["reinforcement"] * 1.61) * self._table_get(
-                self._gp_tables["shipRarityFactor"], ship["rarity"]
+                data.gp_tables["shipRarityFactor"], ship["rarity"]
             )
             gp += gps["level"] + gps["ability"] + gps["reinforcement"]
         else:
             gp = sum(c["gp"] for c in crew)
-            gp *= self._table_get(self._gp_tables["shipRarityFactor"], ship["rarity"]) * self._table_get(
-                self._gp_tables["crewSizeFactor"], len(crew)
+            gp *= self._table_get(data.gp_tables["shipRarityFactor"], ship["rarity"]) * self._table_get(
+                data.gp_tables["crewSizeFactor"], len(crew)
             )
-            gp += self._table_get(self._gp_tables["unitLevelGP"], ship["level"])
+            gp += self._table_get(data.gp_tables["unitLevelGP"], ship["level"])
             for skill in ship.get("skills", []):
                 gp += self._get_skill_gp(ship["defId"], skill)
 
         return int(self._floor(gp * 1.5))
 
     def _get_crewless_skills_gp(self, unit_id: str, skills: list[dict[str, Any]]) -> dict[str, float]:
-        assert self._unit_data is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
-        assert self._gp_tables is not None  # type narrowing: set_game_data() set it; _require_game_data() ran
+        data = self._tables()
         ability = 0.0
         reinforcement = 0.0
 
         for skill in skills:
-            skill_def = self._find_skill_def(unit_id, skill["id"])
+            skill_def = data.skill_def(unit_id, skill["id"])
             if not skill_def:
                 continue
             o_tag = self._table_get(skill_def.get("powerOverrideTags", {}), skill["tier"], None)
             if o_tag and str(o_tag).startswith("reinforcement"):
-                reinforcement += self._table_get(self._gp_tables["abilitySpecialGP"], o_tag)
+                reinforcement += self._table_get(data.gp_tables["abilitySpecialGP"], o_tag)
             else:
                 ability += (
-                    self._table_get(self._gp_tables["abilitySpecialGP"], o_tag)
+                    self._table_get(data.gp_tables["abilitySpecialGP"], o_tag)
                     if o_tag
-                    else self._table_get(self._gp_tables["abilityLevelGP"], skill["tier"])
+                    else self._table_get(data.gp_tables["abilityLevelGP"], skill["tier"])
                 )
 
         return {"ability": ability, "reinforcement": reinforcement}

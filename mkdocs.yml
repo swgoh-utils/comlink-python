@@ -27,6 +27,7 @@ nav:
   - "Guides":
       - "Migration Guide": migration.md
       - "Logging": logging.md
+      - "Threads and Event Loops": thread-safety.md
       - "Examples": examples.md
   - "API":
       - "SwgohComlink": api/comlink.md
