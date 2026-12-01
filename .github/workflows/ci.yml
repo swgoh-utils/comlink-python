@@ -70,7 +70,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.14t"]
+    env:
+      # Pin uv to the matrix interpreter so the 3.14t job really runs on the free-threaded build.
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -84,6 +87,11 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --group test
+
+      - name: Check the GIL stays disabled after import
+        # Fails if a dependency loads a C extension that is not marked free-threading safe.
+        if: endsWith(matrix.python-version, 't')
+        run: uv run python -c "import sys, swgoh_comlink; assert not sys._is_gil_enabled(), 'GIL re-enabled'"
 
       - name: Run tests with coverage
         run: |
