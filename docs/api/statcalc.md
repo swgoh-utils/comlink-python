@@ -184,10 +184,15 @@ The inherited synchronous `calc_*` methods still work, but they block the event
 loop while they run.
 
 The game data tables are only read during calculation, so concurrent `acalc_*`
-calls on one instance are safe. Do not call `set_game_data()` while a
-calculation is running, and do not touch a unit or player while its `acalc_*`
-call is in progress: the worker thread updates it in place. Cancelling the
-awaiting task does not stop the worker thread.
+calls on one instance are safe. `set_game_data()` may be called while
+calculations are running: a calculation that has already started finishes with
+the game data it started with, and later calculations use the new game data.
+Do not touch a unit or player while its `acalc_*` call is in progress: the
+worker thread updates it in place. Cancelling the awaiting task does not stop
+the worker thread.
+
+The same holds for the synchronous `StatCalc` shared between threads,
+including on a free-threaded Python build.
 
 With pre-loaded data (no async fetch):
 

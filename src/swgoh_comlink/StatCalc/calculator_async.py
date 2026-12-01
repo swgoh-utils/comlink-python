@@ -25,8 +25,9 @@ class StatCalcAsync(StatCalc):
     still work but block the loop while they run.
 
     The game data tables are only read during calculation, so concurrent
-    ``acalc_*`` calls on one instance are safe. Do not call
-    :meth:`set_game_data` while a calculation is running. Each call updates its
+    ``acalc_*`` calls on one instance are safe. :meth:`set_game_data` may be
+    called while calculations are running: a calculation that has already
+    started finishes with the game data it started with. Each call updates its
     input in place from the worker thread: do not read or change that input
     until the call returns. Cancelling the awaiting task does not stop the
     thread, which still finishes updating the input.

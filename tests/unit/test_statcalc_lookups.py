@@ -8,6 +8,7 @@ caller's game data and units are never modified.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -176,7 +177,7 @@ class TestModGpIndex:
     def test_index_gives_the_nested_lookup_result(self, calc, game_data, player):
         unit = self._modded_unit(player)
         unindexed = StatCalc(game_data=game_data)
-        unindexed._mod_gp_index = {}
+        unindexed._data = dataclasses.replace(unindexed._tables(), mod_gp_index={})
         assert calc._mod_gp_index
         assert calc.calc_char_gp(unit) == unindexed.calc_char_gp(unit)
 
