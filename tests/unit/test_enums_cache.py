@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import CachedEnums, SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink._http import httpx
 from tests.http_mock import HTTPMock
 
@@ -143,6 +143,73 @@ async def test_unknown_version_fetches_without_caching(
     # Without a version to key it on, nothing is cached and each call fetches the enums.
     assert comlink.enums is None and comlink.enums_version is None
     assert _requests(http_mock, ENUMS_URL) == 2
+
+
+# ── One record for the response and its version (both clients) ───────────
+
+
+async def test_enums_cache_holds_the_response_with_its_version(comlink: Client, call: Call, http_mock: HTTPMock):
+    http_mock.add_response(url=METADATA_URL, json=_metadata("game-v1"))
+    http_mock.add_response(url=ENUMS_URL, json=ENUMS)
+    assert comlink.enums_cache == CachedEnums()
+
+    result = await call(comlink, "get_enums")
+
+    assert comlink.enums_cache == CachedEnums(enums=result, version="game-v1")
+    assert comlink.enums_cache.enums is result is comlink.enums
+
+
+async def test_a_refetch_never_shows_the_new_response_with_the_old_version(
+    make_comlink: Callable[..., Client],
+    call: Call,
+    http_mock: HTTPMock,
+    clock: dict[str, float],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    new_enums = {**ENUMS, "NewEnum": {"NewEnum_DEFAULT": 0}}
+    http_mock.add_response(url=METADATA_URL, json=_metadata("game-v1"))
+    http_mock.add_response(url=METADATA_URL, json=_metadata("game-v2"))
+    http_mock.add_response(url=ENUMS_URL, json=ENUMS)
+    http_mock.add_response(url=ENUMS_URL, json=new_enums)
+    client = make_comlink(version_cache_ttl=60)
+    await call(client, "get_enums")
+    clock["t"] += 61
+
+    # Every state a reader could catch: the public pair right after each attribute write.
+    seen: list[tuple[Any, Any]] = []
+    cls = type(client)
+
+    def recording_setattr(self: Client, name: str, value: Any) -> None:
+        object.__setattr__(self, name, value)
+        if self is client:
+            seen.append((self.enums, self.enums_version))
+
+    monkeypatch.setattr(cls, "__setattr__", recording_setattr)
+    await call(client, "get_enums")
+    monkeypatch.undo()
+
+    assert (new_enums, "game-v2") in seen
+    assert all(pair in [(ENUMS, "game-v1"), (new_enums, "game-v2")] for pair in seen), seen
+
+
+async def test_enums_and_enums_version_can_still_be_assigned(comlink: Client):
+    replacement = {"CombatType": {"CHARACTER": 1}}
+
+    comlink.enums = replacement
+    comlink.enums_version = "game-v9"
+    assert comlink.enums_cache == CachedEnums(enums=replacement, version="game-v9")
+
+    comlink.enums = None
+    assert comlink.enums_cache == CachedEnums(enums=None, version="game-v9")
+
+
+@pytest.mark.parametrize(
+    ("owner", "attribute"), [("client", "enums_cache"), ("record", "enums"), ("record", "version")]
+)
+async def test_the_enums_record_cannot_be_changed_in_place(comlink: Client, owner: str, attribute: str):
+    target = comlink if owner == "client" else comlink.enums_cache
+    with pytest.raises(AttributeError):
+        setattr(target, attribute, None)
 
 
 # ── Concurrency (per client) ─────────────────────────────────────────────

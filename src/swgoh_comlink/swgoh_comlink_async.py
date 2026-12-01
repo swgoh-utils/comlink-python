@@ -13,6 +13,7 @@ from . import retry as _retry
 from ._base import (
     DEFAULT_TIMEOUT,
     GAME_DATA_TIMEOUT,
+    CachedEnums,
     SwgohComlinkBase,
     _bounded_error_response,
     _CachedVersions,
@@ -271,9 +272,10 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         Unlike most endpoints, ``/enums`` uses a GET request.
 
         The response is cached on the instance as ``enums``, with the game data version it was fetched
-        under as ``enums_version``. Later calls return the cached response while the game data version is
-        unchanged and fetch it again once it changes. The version is read through the instance version
-        cache (see ``version_cache_ttl``), so a check usually makes no request. When the version cannot be
+        under as ``enums_version``; ``enums_cache`` holds both in one record, published by one assignment.
+        Later calls return the cached response while the game data version is unchanged and fetch it
+        again once it changes. The version is read through the instance version cache (see
+        ``version_cache_ttl``), so a check usually makes no request. When the version cannot be
         determined, the enums are fetched and returned without being cached.
 
         Args:
@@ -288,10 +290,12 @@ class SwgohComlinkAsync(SwgohComlinkBase):
                 version = (await self._get_versions(refresh=refresh)).require_game()
             except SwgohComlinkException:
                 return cast(dict[str, Any], await self._request(method="GET", endpoint="enums"))
-            if not refresh and self.enums is not None and self.enums_version == version:
-                return self.enums
+            cached = self._enums_cache
+            if not refresh and cached.enums is not None and cached.version == version:
+                return cached.enums
             enums = cast(dict[str, Any], await self._request(method="GET", endpoint="enums"))
-            self.enums, self.enums_version = enums, version
+            # One assignment, so a reader of enums_cache never sees this response with another version.
+            self._enums_cache = CachedEnums(enums=enums, version=version)
             return enums
 
     # alias for non PEP usage of direct endpoint calls

@@ -16,7 +16,7 @@ import sys
 import time
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Self, TypedDict
 from urllib.parse import urlencode, urlparse, urlunparse
@@ -91,6 +91,25 @@ class _CachedVersions:
         if self.language is None:
             raise SwgohComlinkException("'latestLocalizationBundleVersion' was missing from the /metadata response.")
         return self.language
+
+
+@dataclass(frozen=True, slots=True)
+class CachedEnums:
+    """The ``get_enums()`` response cached on a client, with the game data version it was fetched under.
+
+    ``get_enums()`` publishes a new record with a single assignment, so one record always holds an
+    ``enums`` and a ``version`` from the same fetch. Read ``client.enums_cache`` once when both values
+    must match: reading ``client.enums`` and then ``client.enums_version`` is two reads, and a refresh
+    in another thread between them gives values from two different fetches.
+
+    Attributes:
+        enums: The cached response, or None before the first cached ``get_enums()`` call. It is shared
+            with every caller that received it: copy it before changing it.
+        version: The game data version ``enums`` was fetched under, or None.
+    """
+
+    enums: dict[str, Any] | None = None
+    version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,9 +356,9 @@ class SwgohComlinkBase:
             raise SwgohComlinkValueError("version_cache_ttl must be a non-negative number of seconds.")
         self.version_cache_ttl = version_cache_ttl
         self._version_cache: _CachedVersions | None = None
-        # The last get_enums() response and the game data version it was fetched under.
-        self.enums: dict[str, Any] | None = None
-        self.enums_version: str | None = None
+        # The last get_enums() response and the game data version it was fetched under, in one record
+        # (see enums_cache).
+        self._enums_cache = CachedEnums()
         if retry is not None and not isinstance(retry, RetryPolicy):
             raise SwgohComlinkTypeError(f"retry must be a RetryPolicy or None, got {type(retry).__name__}.")
         self.retry_policy = retry
@@ -749,6 +768,35 @@ class SwgohComlinkBase:
             query["language"] = language
 
         return f"api?{urlencode(query, safe=',')}" if query else "api"
+
+    # ── Enums cache ──────────────────────────────────────────────────────
+
+    @property
+    def enums_cache(self) -> CachedEnums:
+        """The cached ``get_enums()`` response and its game data version, read together in one step.
+
+        Use this rather than reading ``enums`` and ``enums_version`` one after the other when the two
+        must belong together, for example when another thread may call ``get_enums()`` meanwhile.
+        """
+        return self._enums_cache
+
+    @property
+    def enums(self) -> dict[str, Any] | None:
+        """The last ``get_enums()`` response cached on this client, or None; ``enums_cache.enums``."""
+        return self._enums_cache.enums
+
+    @enums.setter
+    def enums(self, value: dict[str, Any] | None) -> None:
+        self._enums_cache = replace(self._enums_cache, enums=value)
+
+    @property
+    def enums_version(self) -> str | None:
+        """The game data version ``enums`` was fetched under, or None; ``enums_cache.version``."""
+        return self._enums_cache.version
+
+    @enums_version.setter
+    def enums_version(self, value: str | None) -> None:
+        self._enums_cache = replace(self._enums_cache, version=value)
 
     @property
     def version(self) -> str:
