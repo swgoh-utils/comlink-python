@@ -8,7 +8,7 @@ import logging
 import math
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Concatenate, ParamSpec, TypeVar
 
 from .._base import _warn_legacy_backend
@@ -32,6 +32,12 @@ _FLAT_STAT_IDS: dict[str, str] = {"21": "14", "22": "15", "35": "39", "36": "40"
 
 # Stand-in for a stat id missing from StatCalc.STATS_NAME_MAP; only ever read.
 _NO_STAT_INFO: dict[str, Any] = {}
+
+# Strength, Agility and Tactics: gear adds these to the base stats rather than the gear stats.
+_PRIMARY_ATTRIBUTE_IDS = frozenset({"2", "3", "4"})
+
+# 10 ** digits for the precisions StatCalc._floor is called with.
+_POWERS_OF_TEN: tuple[int, ...] = tuple(10**digits for digits in range(9))
 
 
 def _check_fetch_options(
@@ -107,7 +113,8 @@ class _GameData:
 
     :meth:`StatCalc.set_game_data` builds a whole instance and then replaces the previous one with a
     single assignment, so no reader ever sees tables from two different game data payloads. Neither an
-    instance nor the tables it holds are modified after it is built.
+    instance nor the tables it holds are modified after it is built, apart from ``skill_gp_memo``, which
+    only ever gains entries derived from the tables.
     """
 
     unit_data: dict[str, Any]
@@ -120,6 +127,10 @@ class _GameData:
     skill_index: dict[str, dict[Any, dict[str, Any]]]
     # ``modRarityLevelTierGP`` flattened to {(pips, level, tier): GP}.
     mod_gp_index: dict[tuple[int, int, int], Any]
+    # {(unit id, skill id, int tier): GP}, filled in as skills are first calculated. Each entry is a
+    # pure function of the tables above, so threads that fill the same entry store the same value.
+    # Not an init field, so ``dataclasses.replace`` starts a new, empty memo.
+    skill_gp_memo: dict[tuple[str, Any, int], Any] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @classmethod
     def build(cls, game_data: dict[str, Any]) -> _GameData:
@@ -727,29 +738,29 @@ class StatCalc:
         base = stats["base"]
         gear_agg = stats["gear"]
 
+        # Game data tables are str-keyed all the way down (set_game_data), so their stat ids are
+        # used as keys directly.
+        gear_data = data.gear_data
         for gear_piece in char.get("equipped", []):
             gear_id = gear_piece.get("equipmentId") if isinstance(gear_piece, dict) else gear_piece
-            gear_id_str = str(gear_id)
-            gear_entry = data.gear_data.get(gear_id_str) or data.gear_data.get(gear_id_str)
+            gear_entry = gear_data.get(str(gear_id))
             if not gear_entry:
                 continue
             for stat_id, value in gear_entry.get("stats", {}).items():
-                if str(stat_id) in {"2", "3", "4"}:
-                    self._add_stat(base, stat_id, value)
-                else:
-                    self._add_stat(gear_agg, stat_id, value)
+                target = base if stat_id in _PRIMARY_ATTRIBUTE_IDS else gear_agg
+                target[stat_id] = target.get(stat_id, 0) + value
 
         relic = char.get("relic")
         if relic and relic.get("currentTier", 0) > 2:
             relic_def = self._table_get(meta.get("relic", []), relic["currentTier"], None)
             if relic_def:
-                relic_def_str = str(relic_def)
-                relic_entry = data.relic_data.get(relic_def_str) or data.relic_data.get(relic_def_str)
+                relic_entry = data.relic_data.get(str(relic_def))
                 if relic_entry:
                     for stat_id, value in relic_entry.get("stats", {}).items():
-                        self._add_stat(base, stat_id, value)
+                        base[stat_id] = base.get(stat_id, 0) + value
+                    gms = stats["growthModifiers"]
                     for stat_id, value in relic_entry.get("gms", {}).items():
-                        self._add_stat(stats["growthModifiers"], stat_id, value)
+                        gms[stat_id] = gms.get(stat_id, 0) + value
 
         return stats
 
@@ -849,58 +860,33 @@ class StatCalc:
         data = self._tables()
         base = stats["base"]
         gms = stats["growthModifiers"]
+        floor = self._floor
+        get = base.get
 
-        self._add_stat(base, 2, self._floor(gms.get("2", 0) * level, 8))
-        self._add_stat(base, 3, self._floor(gms.get("3", 0) * level, 8))
-        self._add_stat(base, 4, self._floor(gms.get("4", 0) * level, 8))
+        # Each line is `base[id] += amount`, written out to avoid a method call per stat.
+        base["2"] = get("2", 0) + floor(gms.get("2", 0) * level, 8)
+        base["3"] = get("3", 0) + floor(gms.get("3", 0) * level, 8)
+        base["4"] = get("4", 0) + floor(gms.get("4", 0) * level, 8)
 
         ud = data.unit_data[base_id]
 
-        if base.get("61", 0):
+        if get("61", 0):
             mms = data.cr_tables.get(ud["masteryModifierID"], {})
             for stat_id, value in mms.items():
-                self._add_stat(base, stat_id, base.get("61", 0) * value)
+                base[stat_id] = get(stat_id, 0) + get("61", 0) * value
 
-        self._add_stat(base, 1, base.get("2", 0) * 18)
-        self._add_stat(
-            base,
-            6,
-            self._floor(
-                base.get("6", 0) + (base.get(str(ud["primaryStat"]), 0) * 1.4),
-                8,
-            )
-            - base.get("6", 0),
-        )
-        self._add_stat(
-            base,
-            7,
-            self._floor(base.get("7", 0) + (base.get("4", 0) * 2.4), 8) - base.get("7", 0),
-        )
-        self._add_stat(
-            base,
-            8,
-            self._floor(
-                base.get("8", 0) + (base.get("2", 0) * 0.14) + (base.get("3", 0) * 0.07),
-                8,
-            )
-            - base.get("8", 0),
-        )
-        self._add_stat(
-            base,
-            9,
-            self._floor(base.get("9", 0) + (base.get("4", 0) * 0.1), 8) - base.get("9", 0),
-        )
-        self._add_stat(
-            base,
-            14,
-            self._floor(base.get("14", 0) + (base.get("3", 0) * 0.4), 8) - base.get("14", 0),
-        )
+        base["1"] = get("1", 0) + get("2", 0) * 18
+        base["6"] = get("6", 0) + (floor(get("6", 0) + (get(str(ud["primaryStat"]), 0) * 1.4), 8) - get("6", 0))
+        base["7"] = get("7", 0) + (floor(get("7", 0) + (get("4", 0) * 2.4), 8) - get("7", 0))
+        base["8"] = get("8", 0) + (floor(get("8", 0) + (get("2", 0) * 0.14) + (get("3", 0) * 0.07), 8) - get("8", 0))
+        base["9"] = get("9", 0) + (floor(get("9", 0) + (get("4", 0) * 0.1), 8) - get("9", 0))
+        base["14"] = get("14", 0) + (floor(get("14", 0) + (get("3", 0) * 0.4), 8) - get("14", 0))
 
-        self._add_stat(base, 12, 24 * 1e8)
-        self._add_stat(base, 13, 24 * 1e8)
-        self._add_stat(base, 15, 0)
-        self._add_stat(base, 16, 150 * 1e6)
-        self._add_stat(base, 18, 15 * 1e6)
+        base["12"] = get("12", 0) + 24 * 1e8
+        base["13"] = get("13", 0) + 24 * 1e8
+        base["15"] = get("15", 0) + 0
+        base["16"] = get("16", 0) + 150 * 1e6
+        base["18"] = get("18", 0) + 15 * 1e6
 
         return stats
 
@@ -1222,14 +1208,24 @@ class StatCalc:
 
     def _get_skill_gp(self, unit_id: str, skill: dict[str, Any]) -> float:
         data = self._tables()
-        skill_def = data.skill_def(unit_id, skill["id"])
+        skill_id = skill["id"]
+        tier = skill.get("tier")
+        # Only int tiers are memoized: the tables are read with str(tier), and 8 and 8.0 are one
+        # dict key but two different table keys.
+        memo_key = (unit_id, skill_id, tier) if type(tier) is int else None
+        if memo_key is not None and (memoized := data.skill_gp_memo.get(memo_key)) is not None:
+            return memoized
+
+        skill_def = data.skill_def(unit_id, skill_id)
         if not skill_def:
-            return 0
-        power_override = self._table_get(skill_def.get("powerOverrideTags", {}), skill["tier"], None)
-        if power_override:
-            gp_value: float = self._table_get(data.gp_tables["abilitySpecialGP"], power_override)
-            return gp_value
-        gp_value = self._table_get(data.gp_tables["abilityLevelGP"], skill["tier"], 0)
+            gp_value: float = 0
+        elif power_override := self._table_get(skill_def.get("powerOverrideTags", {}), skill["tier"], None):
+            gp_value = self._table_get(data.gp_tables["abilitySpecialGP"], power_override)
+        else:
+            gp_value = self._table_get(data.gp_tables["abilityLevelGP"], skill["tier"], 0)
+
+        if memo_key is not None:
+            data.skill_gp_memo[memo_key] = gp_value
         return gp_value
 
     def _find_skill_def(self, unit_id: str, skill_id: Any) -> dict[str, Any] | None:
@@ -1294,7 +1290,7 @@ class StatCalc:
 
     @staticmethod
     def _floor(value: float, digits: int = 0) -> float:
-        factor = 10**digits
+        factor = _POWERS_OF_TEN[digits] if 0 <= digits < len(_POWERS_OF_TEN) else 10**digits
         result: float = math.floor(value / factor) * factor
         return result
 
