@@ -272,7 +272,11 @@ def test_set_game_data_while_other_threads_calculate(
 
     calc = StatCalc(game_data=game_data)
     swaps = 6
-    readers = _THREADS - 1
+    # Three readers and the swapping thread fit the cores of a CI runner. With more busy threads
+    # than cores, a build with the GIL spends nearly all its time handing the GIL over at the short
+    # switch interval: under coverage tracing on 3.11, seven readers made each swap 80 to 100 times
+    # slower and the test ran past its timeout.
+    readers = 3
     calculating = threading.Semaphore(0)
     finished = threading.Event()
 
