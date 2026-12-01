@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 
+from swgoh_comlink._base import CachedEnums
 from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning
 from swgoh_comlink.retry import RetryPolicy
 from swgoh_comlink.StatCalc import GameDataBuilder, GameDataBuilderAsync, StatCalc, StatCalcAsync
@@ -11,6 +12,7 @@ from swgoh_comlink.swgoh_comlink_async import SwgohComlinkAsync
 from swgoh_comlink.version import __version__ as version
 
 __all__ = [
+    "CachedEnums",
     "GameDataBuilder",
     "GameDataBuilderAsync",
     "RetryPolicy",

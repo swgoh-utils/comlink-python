@@ -249,6 +249,8 @@ is unchanged, and fetch the enums again once it changes. The version check goes 
 cache above, so it usually makes no request.
 
 - `get_enums(refresh=True)` fetches the version and the enums again.
+- `enums_cache` returns both as one `CachedEnums` record (`.enums`, `.version`). Read it instead of
+  the two attributes when they must match while another thread may be refreshing them.
 - When the version cannot be determined (for example `/metadata` fails), the enums are fetched and
   returned without being cached.
 - The cached response is shared: copy it before changing it.

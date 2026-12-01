@@ -59,6 +59,18 @@ import copy
 enums = copy.deepcopy(comlink.get_enums())
 ```
 
+The client also keeps the game data version the enums were fetched under, as
+`enums_version`. Reading `comlink.enums` and then `comlink.enums_version` is two
+reads, so a refresh in another thread between them can give you the new enums
+with the old version. When the two must match, read them together from
+`enums_cache`, which `get_enums()` replaces in a single step:
+
+```python
+cached = comlink.enums_cache  # a CachedEnums record
+if cached.enums is not None:
+    print(cached.version, len(cached.enums))
+```
+
 ## StatCalc and StatCalcAsync
 
 One calculator can be shared between threads, and its `calc_*` methods can run

@@ -172,6 +172,15 @@ See the [StatCalc API](statcalc.md) for full details.
 One `SwgohComlink` can be shared between threads. See
 [Threads and Event Loops](../thread-safety.md) for what is safe to share.
 
+`comlink.enums_cache` returns the cached `get_enums()` response and its game
+data version as one record, so the two always belong to the same fetch:
+
+::: swgoh_comlink._base.CachedEnums
+    options:
+      show_root_heading: true
+      show_root_full_path: false
+      show_if_no_docstring: false
+
 ## API Reference
 
 ::: swgoh_comlink.swgoh_comlink.SwgohComlink
