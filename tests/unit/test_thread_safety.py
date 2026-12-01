@@ -14,6 +14,7 @@ import json
 import pickle
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -271,38 +272,45 @@ def test_set_game_data_while_other_threads_calculate(
     allowed = [(_result(old, unit), _result(new, unit)) for unit in units]
 
     calc = StatCalc(game_data=game_data)
-    swaps = 6
-    # Three readers and the swapping thread fit the cores of a CI runner. With more busy threads
-    # than cores, a build with the GIL spends nearly all its time handing the GIL over at the short
-    # switch interval: under coverage tracing on 3.11, seven readers made each swap 80 to 100 times
-    # slower and the test ran past its timeout.
     readers = 3
-    calculating = threading.Semaphore(0)
+    seconds = 0.5
+    still_calculating = readers
+    count_lock = threading.Lock()
     finished = threading.Event()
 
+    # The readers calculate for a fixed time and the swapping thread swaps until they stop, so the
+    # test's length does not depend on which thread the scheduler favours. (With the GIL and coverage
+    # tracing, a swapping thread that had to finish a fixed number of swaps while the readers kept
+    # calculating was starved for minutes.)
     def calculate() -> int:
-        """Calculate until the swaps are done; return how many results matched neither game data."""
-        mixed = rounds = 0
-        while not finished.is_set():
-            for unit, results in zip(units, allowed, strict=True):
-                mixed += _result(calc, unit) not in results
-            rounds += 1
-            if rounds == 1:
-                calculating.release()
+        """Return how many results matched neither game data."""
+        nonlocal still_calculating
+        mixed = 0
+        deadline = time.monotonic() + seconds
+        try:
+            while True:
+                for unit, results in zip(units, allowed, strict=True):
+                    mixed += _result(calc, unit) not in results
+                if time.monotonic() >= deadline:
+                    break
+        finally:
+            with count_lock:
+                still_calculating -= 1
+                if still_calculating == 0:
+                    finished.set()
         return mixed
 
     def swap() -> int:
-        try:
-            for _ in range(readers):
-                assert calculating.acquire(timeout=_TIMEOUT), "a calculating thread never got going"
-            for count in range(swaps):
-                calc.set_game_data(other_game_data if count % 2 == 0 else game_data)
-        finally:
-            finished.set()
-        return 0
+        """Swap the game data back and forth until every reader is done; return how many swaps ran."""
+        swaps = 0
+        while not finished.is_set():
+            calc.set_game_data(other_game_data if swaps % 2 == 0 else game_data)
+            swaps += 1
+        return swaps
 
-    mixed = _in_threads(readers + 1, lambda index: swap() if index == 0 else calculate())
+    swaps, *mixed = _in_threads(readers + 1, lambda index: swap() if index == 0 else calculate())
 
+    assert swaps > 0
     assert sum(mixed) == 0
 
 
