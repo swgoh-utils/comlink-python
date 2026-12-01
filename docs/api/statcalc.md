@@ -200,6 +200,13 @@ With pre-loaded data (no async fetch):
 calc = StatCalcAsync(game_data=my_game_data_dict)
 ```
 
+## Sharing Between Threads
+
+One calculator can be shared between threads, and its `calc_*` methods can run
+in parallel. They write results into the dicts you pass in, so two threads must
+not calculate the same unit or player at the same time. See
+[Threads and Event Loops](../thread-safety.md).
+
 ## GameDataBuilder / GameDataBuilderAsync
 
 Instead of fetching game data from a static GitHub file, you can build it

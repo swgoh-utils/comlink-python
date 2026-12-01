@@ -81,6 +81,11 @@ async with SwgohComlinkAsync() as comlink:
 
 See the [StatCalc API](statcalc.md) for full details.
 
+## Event Loops and Threads
+
+Use one `SwgohComlinkAsync` from one event loop only; tasks on that loop can
+share it. See [Threads and Event Loops](../thread-safety.md).
+
 ## API Reference
 
 ::: swgoh_comlink.swgoh_comlink_async.SwgohComlinkAsync
