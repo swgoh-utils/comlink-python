@@ -231,7 +231,7 @@ def test_rename_stats(calc):
 
 def test_require_game_data_raises_without_data():
     sc = StatCalc.__new__(StatCalc)
-    sc._unit_data = None
+    sc._data = None
     with pytest.raises(RuntimeError, match="set_game_data"):
         sc._require_game_data()
 
