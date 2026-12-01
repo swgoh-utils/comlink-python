@@ -167,6 +167,11 @@ with SwgohComlink() as comlink:
 
 See the [StatCalc API](statcalc.md) for full details.
 
+## Sharing Between Threads
+
+One `SwgohComlink` can be shared between threads. See
+[Threads and Event Loops](../thread-safety.md) for what is safe to share.
+
 ## API Reference
 
 ::: swgoh_comlink.swgoh_comlink.SwgohComlink
