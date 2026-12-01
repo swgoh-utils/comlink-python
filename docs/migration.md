@@ -1,11 +1,12 @@
 # Migration Guide
 
 This guide covers the changes needed when upgrading from `swgoh_comlink` **v1.x** (the `requests`-based release)
-to the new version that introduces async support, `StatCalc`, and `httpx`.
+to v2, which introduces async support and `StatCalc`, followed by the changes in later v2 releases. v2.0 to v2.9
+ran on `httpx`; v2.10 moved to `httpx2` (see [section 11](#11-v210-httpx2-replaces-httpx)).
 
 ## 1. Update dependencies
 
-The HTTP library changed from `requests` to `httpx`.
+The HTTP library changed from `requests` to `httpx2` (`httpx` before v2.10).
 
 ```bash
 # Remove the old dependency
@@ -19,19 +20,19 @@ If your project pins dependencies, update your `requirements.txt` or `pyproject.
 
 ```diff
 - requests>=2.32.4
-+ httpx>=0.28
++ httpx2>=2.16.2
 ```
 
-`httpx` is installed automatically as a dependency of `swgoh_comlink`, so in most cases
+`httpx2` is installed automatically as a dependency of `swgoh_comlink`, so in most cases
 you only need to upgrade the package itself.
 
 ## 2. Update exception handling
 
 v1.x let `requests.RequestException` escape on network failures. The client now
-catches the transport errors raised by `httpx` (`httpx.RequestError`: connection
+catches the transport errors raised by the HTTP library (`httpx2.RequestError`: connection
 refused, timeouts, DNS failures) and re-raises them as `SwgohComlinkException`, so
 code that caught the `requests` exception must catch `SwgohComlinkException`
-instead. Do not switch it to `httpx.RequestError`; that exception never reaches
+instead. Do not switch it to `httpx2.RequestError`; that exception never reaches
 your code.
 
 ```diff
@@ -117,7 +118,7 @@ and rotating file handlers.
 
 ## 4. Close the client when done
 
-The new version uses persistent `httpx` connection pools for better performance.
+The new version uses persistent HTTP connection pools for better performance.
 This means the client should be closed when you are finished with it.
 
 **Context manager (recommended):**
@@ -329,10 +330,11 @@ Upgrading from v2.8 to v2.9.
   memory. Both default to `None`, so nothing changes unless you set them. See
   [Limiting Response Size](api/comlink.md#limiting-response-size).
 - **`SwgohComlinkAsync` closes idle connections after 5 s.** It no longer keeps idle
-  pooled connections open forever; both clients now use the httpx default pool limits.
-  A new keyword-only `limits=httpx.Limits(...)` argument on both clients sets other
-  limits, e.g. `limits=httpx.Limits(keepalive_expiry=None)` restores the old async
-  behaviour. Request timeouts are unchanged.
+  pooled connections open forever; both clients now use the HTTP library's default pool
+  limits. A new keyword-only `limits=` argument on both clients sets other limits, e.g.
+  `limits=httpx2.Limits(keepalive_expiry=None)` restores the old async behaviour (v2.9
+  took an `httpx.Limits`; see [section 11](#if-you-pass-limits)). Request timeouts are
+  unchanged.
 - **HTTP error messages are truncated.** `str(exc)` for `SwgohComlinkHTTPError` cuts a
   body longer than 512 characters and appends `… (N bytes total)`. Read the full body
   from `exc.response.text`; `exc.code`, `exc.detail` and the exception class still come
@@ -345,8 +347,9 @@ Upgrading from v2.8 to v2.9.
   `modSetData`, `crTables`, `gpTables` or `relicData` table, or one set to `None`, raises
   `SwgohComlinkValueError` naming it, instead of `KeyError` or `AssertionError`. The
   previously loaded data is kept.
-- **StatCalc game data download is capped and uses httpx.** `StatCalc()` fetches through
-  `httpx` (certifi CA bundle, not the system store) and follows redirects in both the sync
+- **StatCalc game data download is capped.** `StatCalc()` fetches through the HTTP
+  library (in v2.9, `httpx` with the certifi CA bundle; from v2.10, `httpx2` with the
+  [OS trust store](#tls-the-os-trust-store-replaces-certifi)) and follows redirects in both the sync
   and async paths. A body over 64 MiB raises `SwgohComlinkValueError`. New keyword-only
   `game_data_url` and `expected_sha256` on `StatCalc()` and `StatCalcAsync.create()` pick
   the source and verify its SHA-256; the default stays the latest `main` of
@@ -371,12 +374,177 @@ Upgrading from v2.8 to v2.9.
   `7881024469991424`, and `items` accepts 1 to 2<sup>53</sup> − 1. A Comlink release
   older than 4.6.0 rejects both values with an HTTP 400.
 
+## 11. v2.10: httpx2 replaces httpx
+
+Upgrading from v2.9 to v2.10.
+
+### What changed
+
+Both clients and `StatCalc` now run on [httpx2](https://github.com/pydantic/httpx2),
+Pydantic's maintained fork of `httpx`. It keeps the `httpx` API under a new import name.
+`httpx2` replaces `httpx` and `certifi` as the package's only dependency, so a fresh
+install no longer includes either of them.
+
+The legacy `httpx` package still works until v3, as a deprecated fallback. See
+[Staying on httpx for now](#staying-on-httpx-for-now).
+
+### Do I need to do anything?
+
+**Not if you only call client methods and catch `SwgohComlink*` exceptions.** Requests,
+responses, retries, timeouts and the exceptions this package raises are unchanged.
+
+Read on if your code does any of the following:
+
+- passes `limits=` to a client;
+- uses `comlink.client` or `comlink.stats_client` directly, or inspects `exc.response`
+  or `exc.__cause__`;
+- configures the `httpx` or `httpcore` loggers;
+- runs where the operating system has no CA certificates, such as some minimal
+  container images.
+
+`swgoh-migrate` flags most of these:
+
+```bash
+swgoh-migrate /path/to/your/project
+```
+
+### If you pass `limits=`
+
+Build the limits from `httpx2`:
+
+```diff
+- import httpx
++ import httpx2
+
+- comlink = SwgohComlink(limits=httpx.Limits(keepalive_expiry=30))
++ comlink = SwgohComlink(limits=httpx2.Limits(keepalive_expiry=30))
+```
+
+An `httpx.Limits` still works until v3. It is converted to `httpx2.Limits` with a
+`SwgohComlinkDeprecationWarning`, and `comlink.limits` holds the converted object.
+
+### If you use the HTTP objects directly
+
+Objects from the HTTP library now come from `httpx2`, and `httpx` types do not match
+them in `isinstance` checks or `except` clauses:
+
+| Where | v2.9 | v2.10 |
+|---|---|---|
+| `comlink.client`, `comlink.stats_client` | `httpx.Client` / `httpx.AsyncClient` | `httpx2.Client` / `httpx2.AsyncClient` |
+| Transports or event hooks you add to them | `httpx.HTTPTransport`, … | `httpx2.HTTPTransport`, … |
+| `SwgohComlinkHTTPError.response` | `httpx.Response` | `httpx2.Response` |
+| `SwgohComlinkHTTPError.__cause__` | `httpx.HTTPStatusError` | `httpx2.HTTPStatusError` |
+| `SwgohComlinkException` for a network error: `args[0]`, `__cause__` | `httpx.RequestError` | `httpx2.RequestError` |
+
+```diff
+- import httpx
++ import httpx2
+
+  try:
+      comlink.get_player(allycode=245866537)
+  except SwgohComlinkHTTPError as e:
+-     assert isinstance(e.response, httpx.Response)
++     assert isinstance(e.response, httpx2.Response)
+```
+
+Prefer the `SwgohComlink*` exceptions and their attributes (`status`, `code`, `detail`,
+`retry_after`) where you can: they do not depend on the HTTP library.
+
+### Logging
+
+The HTTP library's loggers are renamed. Settings on the old names still work but no
+longer affect anything, so the per-request `INFO` lines come back:
+
+| v2.9 | v2.10 |
+|---|---|
+| `httpx` (one `HTTP Request: …` line per request at `INFO`) | `httpx2` |
+| `httpcore`, `httpcore.connection`, `httpcore.http11` | `httpcore2`, `httpcore2.connection`, `httpcore2.http11` |
+
+```diff
+- logging.getLogger("httpx").setLevel(logging.WARNING)
++ logging.getLogger("httpx2").setLevel(logging.WARNING)
+```
+
+The default `User-Agent` header is now `python-httpx2/<version>`. HMAC signatures do
+not cover it, so HMAC authentication is unaffected.
+
+### TLS: the OS trust store replaces certifi
+
+`httpx2` checks HTTPS certificates against the operating system's trust store instead of
+the `certifi` bundle. This applies to the `StatCalc` game data download and to `https://`
+comlink URLs:
+
+- **macOS and Windows:** the system keychain or certificate store, through `truststore`.
+- **Linux:** the system CA files, such as `/etc/ssl/certs/ca-certificates.crt` from the
+  `ca-certificates` package.
+
+Certificates your organisation installs in the OS, such as a corporate proxy's root CA,
+are now trusted without extra configuration. Images without any CA certificates now fail
+with `CERTIFICATE_VERIFY_FAILED`. `StatCalc` reports this as a `RuntimeError`, with the
+TLS error in its cause chain. The official `python:*-slim` images include
+`ca-certificates` and work unchanged. To fix an image without CA certificates, either
+install `ca-certificates`, or point `SSL_CERT_FILE` at a CA bundle:
+
+```bash
+pip install certifi
+export SSL_CERT_FILE="$(python -m certifi)"
+```
+
+`SSL_CERT_FILE` and `SSL_CERT_DIR` override the default on every OS. `verify_ssl=False`
+still turns verification off.
+
+### Staying on httpx for now
+
+If you need time to migrate, install the deprecated `httpx` extra and select the legacy
+package before `swgoh_comlink` is imported:
+
+```bash
+pip install "swgoh_comlink[httpx]"
+export SWGOH_COMLINK_HTTP_BACKEND=httpx
+```
+
+- The package is chosen once, when `swgoh_comlink` is first imported. Setting the
+  variable after that has no effect.
+- The extra on its own does not switch packages: without the variable, `httpx2` is used.
+- The legacy package is also used if `httpx2` cannot be imported at all.
+- An empty value means the default. Any value other than `httpx` or `httpx2` raises
+  `ImportError` on import.
+
+On the legacy package, building a client and downloading `StatCalc` game data emit a
+`SwgohComlinkDeprecationWarning` that points at your code. It is a `FutureWarning`, so
+Python shows it by default. To hide it while you migrate:
+
+```python
+import warnings
+
+from swgoh_comlink import SwgohComlinkDeprecationWarning
+
+warnings.filterwarnings("ignore", category=SwgohComlinkDeprecationWarning)
+```
+
+In a test suite, filter it in your pytest settings instead:
+
+```toml
+[tool.pytest.ini_options]
+filterwarnings = ["ignore::swgoh_comlink.SwgohComlinkDeprecationWarning"]
+```
+
+Python's own `-W` option and `PYTHONWARNINGS` cannot name this category, because they are
+read before `swgoh_comlink` can be imported. v3 removes the extra, the variable and the
+warning, and runs on `httpx2` only.
+
+### Applications that call `httpx2.alias_httpx()`
+
+`httpx2.alias_httpx()` makes `import httpx` return `httpx2` for the whole process.
+`swgoh_comlink` detects this and treats it as `httpx2`, even when
+`SWGOH_COMLINK_HTTP_BACKEND=httpx` is set, and it does not warn.
+
 ## Summary of changes
 
 | Area | Before (v1.x) | After |
 |------|---------------|-------|
-| HTTP library | `requests` | `httpx` |
-| Transport exception | `requests.RequestException` | `SwgohComlinkException` (wraps `httpx.RequestError`) |
+| HTTP library | `requests` | `httpx` (v2.0–v2.9), `httpx2` (v2.10+) |
+| Transport exception | `requests.RequestException` | `SwgohComlinkException` (wraps `httpx2.RequestError`) |
 | Exception hierarchy | `SwgohComlinkException`, `SwgohComlinkValueError` | Added `SwgohComlinkTypeError` |
 | `get_logger(log_level=)` | Accepted `log_level`, auto-configured handlers | No `log_level` param, no auto-configuration |
 | Default log output | Console output at INFO level | Silent (NullHandler only) |

@@ -227,3 +227,69 @@ class TestMain:
         out = capsys.readouterr().out
         assert "DEP002" in out
         assert ("\033[" in out) is not no_color
+
+
+# ── httpx -> httpx2 rules (v2.10) ──────────────────────────────────────
+
+_USES_COMLINK = "from swgoh_comlink import SwgohComlink\n"
+
+
+def _rule_ids(tmp_path: Path, source: str) -> set[str]:
+    from swgoh_comlink.migrate._scanner import scan_file
+
+    f = tmp_path / "code.py"
+    f.write_text(source)
+    return {finding.rule.id for finding in scan_file(f)}
+
+
+class TestHttpx2Rules:
+    @pytest.mark.parametrize(
+        ("line", "rule_id"),
+        [
+            ("import httpx", "DEP040"),
+            ("import httpx as h", "DEP040"),
+            ("from httpx import Limits", "DEP040"),
+            ("comlink = SwgohComlink(limits=httpx.Limits(keepalive_expiry=30))", "DEP041"),
+            ("except httpx.HTTPStatusError:", "DEP041"),
+            ("assert isinstance(e.response, httpx.Response)", "DEP041"),
+            ("client.mount('http://', httpx.HTTPTransport(retries=2))", "DEP041"),
+            ('logging.getLogger("httpx").setLevel(logging.WARNING)', "DEP042"),
+            ("logging.getLogger('httpcore.http11').setLevel(logging.WARNING)", "DEP042"),
+        ],
+    )
+    def test_flags_httpx_usage_next_to_swgoh_comlink(self, tmp_path: Path, line: str, rule_id: str):
+        assert rule_id in _rule_ids(tmp_path, _USES_COMLINK + line + "\n")
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "import httpx2",
+            "from httpx2 import Limits",
+            "comlink = SwgohComlink(limits=httpx2.Limits(keepalive_expiry=30))",
+            "except httpx2.HTTPStatusError:",
+            'logging.getLogger("httpx2").setLevel(logging.WARNING)',
+            'logging.getLogger("httpcore2").setLevel(logging.WARNING)',
+        ],
+    )
+    def test_httpx2_usage_is_not_flagged(self, tmp_path: Path, line: str):
+        assert not {"DEP040", "DEP041", "DEP042"} & _rule_ids(tmp_path, _USES_COMLINK + line + "\n")
+
+    def test_httpx_in_a_file_without_swgoh_comlink_is_not_flagged(self, tmp_path: Path):
+        source = "import httpx\n\nresponse = httpx.Client().get('https://example.org')\nassert isinstance(response, httpx.Response)\n"
+        assert not {"DEP040", "DEP041"} & _rule_ids(tmp_path, source)
+
+    @pytest.mark.parametrize("import_line", ["import swgoh_comlink", "    from swgoh_comlink.exceptions import X"])
+    def test_any_swgoh_comlink_import_enables_the_rules(self, tmp_path: Path, import_line: str):
+        assert "DEP040" in _rule_ids(tmp_path, f"{import_line}\nimport httpx\n")
+
+    def test_logger_rule_needs_no_swgoh_comlink_import(self, tmp_path: Path):
+        # Logging is often configured in its own module.
+        assert "DEP042" in _rule_ids(tmp_path, 'logging.getLogger("httpx").setLevel(logging.WARNING)\n')
+
+    def test_requests_rules_no_longer_suggest_httpx(self):
+        from swgoh_comlink.migrate._rules import RULES
+
+        by_id = {rule.id: rule for rule in RULES}
+        assert "httpx2" in by_id["DEP002"].suggestion
+        assert "SwgohComlinkException" in by_id["DEP003"].suggestion
+        assert "httpx." not in by_id["DEP003"].suggestion

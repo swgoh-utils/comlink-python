@@ -112,7 +112,7 @@ finally:
     await comlink.aclose()
 ```
 
-Both clients accept the same constructor parameters and support connection pooling via persistent `httpx` clients.
+Both clients accept the same constructor parameters and support connection pooling via persistent `httpx2` clients.
 
 ## StatCalc / StatCalcAsync (Local Stat Calculator)
 
@@ -222,6 +222,7 @@ Constructor parameters for `SwgohComlink` and `SwgohComlinkAsync`:
 | `port` | `int` | `None` | Comlink TCP port. With `host` it defaults to `3000`; without `host` it replaces the port in `url` |
 | `stats_port` | `int` | `None` | Stats service TCP port. With `host` it defaults to `3223`; without `host` it replaces the port in `stats_url` |
 | `verify_ssl` | `bool` | `True` | Enable TLS certificate verification |
+| `limits` | `httpx2.Limits` | `None` | Keyword-only. Connection pool limits for both underlying clients, e.g. `limits=httpx2.Limits(keepalive_expiry=30)`. `None` keeps the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s |
 | `version_cache_ttl` | `float` | `3600` | Seconds to cache game/localization versions from `/metadata` (see below) |
 
 ### Version caching
@@ -313,11 +314,15 @@ Logging is handled by the [python logging module](https://docs.python.org/3/libr
 
 For details on enabling and customizing log output, see [docs/logging.md](https://github.com/swgoh-utils/comlink-python/blob/main/docs/logging.md).
 
+## Upgrading to v2.10
+
+v2.10 runs on [httpx2](https://github.com/pydantic/httpx2), Pydantic's maintained fork of `httpx`, instead of `httpx`. Most code needs no changes. If you pass `limits=`, use the HTTP objects directly, configure the `httpx` loggers, or run without OS CA certificates, see [v2.10: httpx2 replaces httpx](https://github.com/swgoh-utils/comlink-python/blob/main/docs/migration.md#11-v210-httpx2-replaces-httpx). The legacy `httpx` package still works until v3 through the deprecated `swgoh_comlink[httpx]` extra.
+
 ## Migrating from v1.x
 
-This release replaces `requests` with `httpx` and changes how logging is configured. If you are upgrading from a previous version, see the [Migration Guide](https://github.com/swgoh-utils/comlink-python/blob/main/docs/migration.md) for a walkthrough of required changes:
+v2 replaced `requests` with `httpx` (`httpx2` since v2.10) and changed how logging is configured. If you are upgrading from a previous version, see the [Migration Guide](https://github.com/swgoh-utils/comlink-python/blob/main/docs/migration.md) for a walkthrough of required changes:
 
-- Replace `requests` with `httpx` in your dependencies
+- Replace `requests` with `httpx2` in your dependencies
 - Update `except requests.RequestException` to `except SwgohComlinkException` (network errors are wrapped in it)
 - Update any `get_logger(log_level=...)` calls — configure logging via the standard `logging` module instead
 - Use a context manager (`with SwgohComlink() ...`) or call `close()` to release connections

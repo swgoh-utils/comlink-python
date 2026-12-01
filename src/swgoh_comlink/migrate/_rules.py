@@ -8,13 +8,22 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class MigrationRule:
-    """A single migration check rule."""
+    """A single migration check rule.
+
+    ``pattern`` is matched against each line. When ``requires`` is set, the rule only applies to files in which
+    ``requires`` matches somewhere (multiline mode), e.g. files that also import ``swgoh_comlink``.
+    """
 
     id: str
     pattern: str
     severity: str  # "ERROR", "WARNING", "INFO"
     message: str
     suggestion: str
+    requires: str | None = None
+
+
+# Files that use this package: the httpx rules only apply there, so a project's unrelated httpx code is not flagged.
+_IMPORTS_SWGOH_COMLINK = r"^\s*(?:from|import)\s+swgoh_comlink\b"
 
 
 RULES: list[MigrationRule] = [
@@ -35,7 +44,8 @@ RULES: list[MigrationRule] = [
         severity="WARNING",
         message="Import of 'requests' library detected.",
         suggestion=(
-            "swgoh_comlink v2.x uses httpx instead of requests. Replace 'import requests' with 'import httpx'."
+            "swgoh_comlink v2.x uses httpx2 instead of requests. Remove 'import requests' if it was only used "
+            "for swgoh_comlink."
         ),
     ),
     MigrationRule(
@@ -43,7 +53,10 @@ RULES: list[MigrationRule] = [
         pattern=r"requests\.RequestException",
         severity="WARNING",
         message="Use of requests.RequestException detected.",
-        suggestion=("Replace with httpx.RequestError or catch SwgohComlinkException."),
+        suggestion=(
+            "Catch SwgohComlinkException instead: the clients wrap network errors in it, so the HTTP library's "
+            "own exception never reaches your code."
+        ),
     ),
     MigrationRule(
         id="DEP004",
@@ -161,5 +174,42 @@ RULES: list[MigrationRule] = [
         severity="INFO",
         message="SwgohComlink instantiation without context manager.",
         suggestion=("Consider using 'with SwgohComlink() as comlink:' for automatic connection cleanup."),
+    ),
+    # ── HTTP library: httpx -> httpx2 (v2.10) ─────────────────────────
+    MigrationRule(
+        id="DEP040",
+        pattern=r"^\s*(?:import\s+httpx\b|from\s+httpx\s+import\b)",
+        severity="INFO",
+        message="Import of 'httpx' in a file that uses swgoh_comlink.",
+        suggestion=(
+            "swgoh_comlink v2.10+ runs on httpx2. If this import is for objects you pass to or get from "
+            "swgoh_comlink, import httpx2 instead. See the migration guide, section 'v2.10: httpx2 replaces httpx'."
+        ),
+        requires=_IMPORTS_SWGOH_COMLINK,
+    ),
+    MigrationRule(
+        id="DEP041",
+        pattern=(
+            r"\bhttpx\.(?:Limits|Response|HTTPStatusError|RequestError|Client|AsyncClient|HTTPTransport|"
+            r"AsyncHTTPTransport)\b"
+        ),
+        severity="WARNING",
+        message="httpx type used in a file that uses swgoh_comlink.",
+        suggestion=(
+            "swgoh_comlink v2.10+ creates and accepts httpx2 objects: use httpx2.Limits for limits=, and "
+            "httpx2 types for isinstance checks, except clauses and transports. httpx types never match httpx2 "
+            "objects. Better still, catch SwgohComlink* exceptions and use their attributes."
+        ),
+        requires=_IMPORTS_SWGOH_COMLINK,
+    ),
+    MigrationRule(
+        id="DEP042",
+        pattern=r"""getLogger\(\s*["']http(?:x|core)(?:\.[\w.]*)?["']""",
+        severity="INFO",
+        message="Configuration of the 'httpx' / 'httpcore' loggers.",
+        suggestion=(
+            "swgoh_comlink v2.10+ logs requests through httpx2: its loggers are 'httpx2' and 'httpcore2'. "
+            "Settings on 'httpx' / 'httpcore' no longer affect swgoh_comlink's requests."
+        ),
     ),
 ]

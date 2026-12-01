@@ -30,6 +30,30 @@ player = comlink.get_player(allycode=245866537)
 
 This sends all DEBUG-and-above messages from every logger (including `swgoh_comlink`) to the console.
 
+## Quieting the HTTP library
+
+The clients send requests with [httpx2](https://github.com/pydantic/httpx2), which has its own loggers. With a
+root level of `INFO` or lower, `httpx2` logs one line for every request, and `httpcore2` adds connection details at
+`DEBUG`:
+
+```text
+INFO:httpx2:HTTP Request: POST http://localhost:3000/player "HTTP/1.1 200 OK"
+```
+
+To keep your own `INFO` output without these lines, raise their level:
+
+```python
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx2").setLevel(logging.WARNING)
+logging.getLogger("httpcore2").setLevel(logging.WARNING)
+```
+
+Before v2.10 these loggers were named `httpx` and `httpcore`. Settings on those names no longer have any effect,
+unless you run on the deprecated legacy `httpx` package (see the
+[migration guide](migration.md#staying-on-httpx-for-now)).
+
 ## Custom Console Handler
 
 To control only `swgoh_comlink` output without affecting other loggers:
