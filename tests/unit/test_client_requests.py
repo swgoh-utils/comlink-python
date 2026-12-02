@@ -187,6 +187,8 @@ REQUEST_CASES = [
         f"{URL}/getNameSpaces",
         {"payload": {"onlyCompatible": True}, "enums": False},
         id="name-spaces",
+        # The deprecation itself is tested in test_health_endpoints.py.
+        marks=pytest.mark.filterwarnings("ignore::swgoh_comlink.exceptions.SwgohComlinkDeprecationWarning"),
     ),
     pytest.param(
         "get_segmented_content",
