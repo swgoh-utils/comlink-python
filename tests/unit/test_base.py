@@ -12,7 +12,7 @@ import pytest
 
 from swgoh_comlink import SwgohComlink
 from swgoh_comlink._base import _SENSITIVE_KEYS, SwgohComlinkBase, param_alias, sanitize_url
-from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
+from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning, SwgohComlinkException, SwgohComlinkValueError
 from swgoh_comlink.helpers import DataItems
 
 if TYPE_CHECKING:
@@ -350,7 +350,8 @@ class TestBuildGameDataPayload:
         assert payload["payload"]["items"] == "4"
 
     def test_with_items_unknown_string(self):
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="nonexistent")
+        with pytest.warns(SwgohComlinkDeprecationWarning, match="nonexistent"):
+            payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="nonexistent")
         assert payload["payload"]["items"] == "-1"
 
     def test_invalid_request_segment_raises(self):

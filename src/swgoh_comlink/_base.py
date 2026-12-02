@@ -5,6 +5,7 @@ Base class for swgoh-comlink interface providing shared logic for sync and async
 
 from __future__ import annotations
 
+import difflib
 import functools
 import hashlib
 import hmac
@@ -187,6 +188,17 @@ def _warn_legacy_backend() -> None:
             SwgohComlinkDeprecationWarning,
             stacklevel=_stacklevel_outside_package(),
         )
+
+
+def _unrecognised_items_message(items: str) -> str:
+    """The warning text for an ``items`` name that matches no collection, with the closest valid names."""
+    by_folded = {name.casefold(): name for name in Constants.get_names()}
+    close = dict.fromkeys(by_folded[m] for m in difflib.get_close_matches(items.casefold(), by_folded, n=3))
+    hint = f" Did you mean: {', '.join(close)}?" if close else ""
+    return (
+        f"items={items!r} is not a recognised game data collection name, so ALL collections are being fetched "
+        f"(items=-1), which is a very large response.{hint} Passing an unrecognised name will raise an error in v3."
+    )
 
 
 _LIMITS_FIELDS = ("max_connections", "max_keepalive_connections", "keepalive_expiry")
@@ -693,7 +705,14 @@ class SwgohComlinkBase:
                 inner_payload["items"] = items
             else:
                 # Named constant — resolve via Constants lookup
-                inner_payload["items"] = Constants.get(items) or "-1"
+                resolved = Constants.get(items)
+                if resolved is None:
+                    warnings.warn(
+                        _unrecognised_items_message(items),
+                        SwgohComlinkDeprecationWarning,
+                        stacklevel=_stacklevel_outside_package(),
+                    )
+                inner_payload["items"] = resolved or "-1"
         else:
             if request_segment < 0 or request_segment > 4:
                 raise SwgohComlinkValueError(
