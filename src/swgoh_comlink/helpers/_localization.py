@@ -311,17 +311,17 @@ def parse_swgoh_string(text: str, output: OutputFormat = "bare") -> str:
         elif token_type == "strike_close":
             _handle_strike_close(output, state, result)
         elif token_type == "sub_open":
-            _handle_sub_open(token, output, result)
+            _handle_sub_open(token, output, state, result)
         elif token_type == "sub_close":
-            _handle_sub_close(output, result)
+            _handle_sub_close(output, state, result)
         elif token_type == "sup_open":
-            _handle_sup_open(token, output, result)
+            _handle_sup_open(token, output, state, result)
         elif token_type == "sup_close":
-            _handle_sup_close(output, result)
+            _handle_sup_close(output, state, result)
         elif token_type == "scale_open":
-            _handle_scale_open(token, output, result)
+            _handle_scale_open(token, output, state, result)
         elif token_type == "scale_close":
-            _handle_scale_close(output, result)
+            _handle_scale_close(output, state, result)
         # sprite_open / sprite_close are intentional no-ops in text outputs
 
     return _finalize_output(output, state, result)
@@ -338,6 +338,10 @@ class _FormattingState:
         self.italic_depth = 0
         self.underline_depth = 0
         self.strike_depth = 0
+        # Open <sub>, <sup> and sized-span tags (web output only), so a closer with nothing open emits nothing.
+        self.sub_depth = 0
+        self.sup_depth = 0
+        self.scale_depth = 0
         # Style depths when the active web color span opened; deeper styles were opened inside it.
         self.span_styles: tuple[int, int, int, int] = (0, 0, 0, 0)
 
@@ -459,12 +463,13 @@ def _handle_bold_open(output: OutputFormat, state: _FormattingState, result: lis
 
 
 def _handle_bold_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    was_open = state.bold_depth > 0
     state.bold_depth = max(0, state.bold_depth - 1)
     if output == "terminal" and state.bold_depth == 0:
         result.append(ANSI_BOLD_OFF)
-    elif output == "discord":
+    elif output == "discord" and was_open:
         result.append("**")
-    elif output == "web":
+    elif output == "web" and was_open:
         result.append("</b>")
 
 
@@ -479,12 +484,13 @@ def _handle_italic_open(output: OutputFormat, state: _FormattingState, result: l
 
 
 def _handle_italic_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    was_open = state.italic_depth > 0
     state.italic_depth = max(0, state.italic_depth - 1)
     if output == "terminal" and state.italic_depth == 0:
         result.append(ANSI_ITALIC_OFF)
-    elif output == "discord":
+    elif output == "discord" and was_open:
         result.append("*")
-    elif output == "web":
+    elif output == "web" and was_open:
         result.append("</em>")
 
 
@@ -499,12 +505,13 @@ def _handle_underline_open(output: OutputFormat, state: _FormattingState, result
 
 
 def _handle_underline_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    was_open = state.underline_depth > 0
     state.underline_depth = max(0, state.underline_depth - 1)
     if output == "terminal" and state.underline_depth == 0:
         result.append(ANSI_UNDERLINE_OFF)
-    elif output == "discord":
+    elif output == "discord" and was_open:
         result.append("__")
-    elif output == "web":
+    elif output == "web" and was_open:
         result.append("</u>")
 
 
@@ -519,18 +526,20 @@ def _handle_strike_open(output: OutputFormat, state: _FormattingState, result: l
 
 
 def _handle_strike_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    was_open = state.strike_depth > 0
     state.strike_depth = max(0, state.strike_depth - 1)
     if output == "terminal" and state.strike_depth == 0:
         result.append(ANSI_STRIKE_OFF)
-    elif output == "discord":
+    elif output == "discord" and was_open:
         result.append("~~")
-    elif output == "web":
+    elif output == "web" and was_open:
         result.append("</s>")
 
 
-def _handle_sub_open(token: dict[str, Any], output: OutputFormat, result: list[str]) -> None:
+def _handle_sub_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
+    state.sub_depth += 1
     scale = token.get("scale")
     if scale is None:
         result.append("<sub>")
@@ -538,14 +547,16 @@ def _handle_sub_open(token: dict[str, Any], output: OutputFormat, result: list[s
         result.append(f'<sub style="font-size:{_fmt_scale(float(scale))}em">')
 
 
-def _handle_sub_close(output: OutputFormat, result: list[str]) -> None:
-    if output == "web":
+def _handle_sub_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    if output == "web" and state.sub_depth > 0:
+        state.sub_depth -= 1
         result.append("</sub>")
 
 
-def _handle_sup_open(token: dict[str, Any], output: OutputFormat, result: list[str]) -> None:
+def _handle_sup_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
+    state.sup_depth += 1
     scale = token.get("scale")
     if scale is None:
         result.append("<sup>")
@@ -553,14 +564,16 @@ def _handle_sup_open(token: dict[str, Any], output: OutputFormat, result: list[s
         result.append(f'<sup style="font-size:{_fmt_scale(float(scale))}em">')
 
 
-def _handle_sup_close(output: OutputFormat, result: list[str]) -> None:
-    if output == "web":
+def _handle_sup_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    if output == "web" and state.sup_depth > 0:
+        state.sup_depth -= 1
         result.append("</sup>")
 
 
-def _handle_scale_open(token: dict[str, Any], output: OutputFormat, result: list[str]) -> None:
+def _handle_scale_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
+    state.scale_depth += 1
     scale = token.get("scale")
     if scale is None:
         result.append("<span>")
@@ -568,8 +581,9 @@ def _handle_scale_open(token: dict[str, Any], output: OutputFormat, result: list
         result.append(f'<span style="font-size:{_fmt_scale(float(scale))}em">')
 
 
-def _handle_scale_close(output: OutputFormat, result: list[str]) -> None:
-    if output == "web":
+def _handle_scale_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
+    if output == "web" and state.scale_depth > 0:
+        state.scale_depth -= 1
         result.append("</span>")
 
 

@@ -72,8 +72,11 @@ def calc_current_stamina(unit: dict[str, Any], pass_plus: bool = False) -> int:
     if raw_stamina is None or raw_refresh is None:
         raise SwgohComlinkValueError("Invalid unit data. Unable to determine current stamina and/or last refresh time.")
 
-    remaining_stamina: int = int(raw_stamina)
-    last_refresh_time: int = int(raw_refresh)
+    # as_int reads a numeric string as well as a number; the sentinel marks what it could not read.
+    remaining_stamina = as_int(raw_stamina, -1)
+    last_refresh_time = as_int(raw_refresh, -1)
+    if remaining_stamina < 0 or last_refresh_time < 0:
+        raise SwgohComlinkValueError("Invalid unit data. Unable to determine current stamina and/or last refresh time.")
 
     time_diff_minutes = floor((floor(time.time()) - last_refresh_time) / 60)
 

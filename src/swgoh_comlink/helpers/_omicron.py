@@ -63,14 +63,16 @@ def get_tw_omicrons(skill_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return get_omicron_skills(skill_list, 8)
 
 
-def get_omicron_skills(skill_list: list[dict[str, Any]], omicron_type: int | list[int]) -> list[dict[str, Any]]:
+def get_omicron_skills(
+    skill_list: list[dict[str, Any]], omicron_type: int | list[int] | list[str]
+) -> list[dict[str, Any]]:
     """
     Filters and retrieves omicron skills from a given skill list based on the specified omicron type.
 
     Args:
         skill_list (list): A list of dictionaries representing skills. The 'skill' collection in game data.
         omicron_type (int | list): The omicron mode type to filter the skills by.
-            The 'OmicronMode' in the game data enums.
+            The 'OmicronMode' in the game data enums. A list may hold mode numbers or mode names.
 
     Returns:
         list: A list of dictionaries representing skills that match the specified omicron type.
@@ -85,9 +87,14 @@ def get_omicron_skills(skill_list: list[dict[str, Any]], omicron_type: int | lis
     if not isinstance(omicron_type, (int, list)):
         raise SwgohComlinkValueError(f"'omicron_type' must be an integer or list of integers, not {type(omicron_type)}")
 
-    omicron_type_list = [omicron_type] if isinstance(omicron_type, int) else omicron_type
-
-    return [skill for skill in skill_list if skill["omicronMode"] in omicron_type_list]
+    # omicronMode is a number or, with enums=True, a name; a missing one is OmicronMode_DEFAULT (0).
+    # A requested name is resolved the same way, so a number and a name select the same skills. Any other
+    # requested value is compared as given: reading it as a mode would turn an unreadable one into mode 0.
+    requested = [omicron_type] if isinstance(omicron_type, int) else omicron_type
+    wanted = [_omicron_mode(mode) if isinstance(mode, str) else mode for mode in requested]
+    return [
+        skill for skill in skill_list if isinstance(skill, dict) and _omicron_mode(skill.get("omicronMode")) in wanted
+    ]
 
 
 def get_omicron_skill_tier(skill: dict[str, Any]) -> int | None:
@@ -111,9 +118,7 @@ def get_omicron_skill_tier(skill: dict[str, Any]) -> int | None:
     if "tier" not in skill:
         raise SwgohComlinkValueError("'skill' must contain 'tier' key")
 
-    skill_tier = [idx for idx, tier in enumerate(skill["tier"]) if tier["isOmicronTier"] is True]
-
-    return skill_tier[0] if skill_tier else None
+    return _omicron_tier_index(skill)
 
 
 def is_omicron_skill(
@@ -157,7 +162,9 @@ def is_omicron_skill(
                 "'skill_id' and 'skill_tier' are required when 'roster_unit_skill' is not provided."
             )
 
-    omicron_skill = [omi_skill for omi_skill in omicron_skill_list if omi_skill["id"] == skill_id]
+    omicron_skill = [
+        omi_skill for omi_skill in omicron_skill_list if isinstance(omi_skill, dict) and omi_skill.get("id") == skill_id
+    ]
 
     if not omicron_skill:
         return False
@@ -180,8 +187,10 @@ def get_unit_from_skill(unit_list: list[dict[str, Any]], skill: str) -> Unit | N
       skill (str): The skill to search for in the 'skillReference' field of each unit.
 
     Returns:
-      Unit | None: A ``Unit`` named tuple with the 'baseId' and 'nameKey' of the first unit
-        that matches the specified skill, or None if no such unit is found.
+      Unit | None: A ``Unit`` named tuple with the 'baseId' and 'nameKey' of the unit that
+        references the skill in ``skillReference[].skillId``, or None if no unit does. A playable unit
+        is preferred over a non-playable variant that references the same skill (a ``PVE_`` mirror or an
+        event copy), as in :func:`get_omicron_breakdown`.
 
     Raises:
       SwgohComlinkValueError: If 'unit_list' is not of type list.
@@ -193,19 +202,8 @@ def get_unit_from_skill(unit_list: list[dict[str, Any]], skill: str) -> Unit | N
     if not isinstance(skill, str):
         raise SwgohComlinkValueError(f"'skill' must be a string, not {type(skill)}")
 
-    def skill_exists(value: Any, dict_list: list[dict[str, Any]] | None) -> bool:
-        if not dict_list:
-            return False
-        return any(value in d.values() for d in dict_list)
-
-    return next(
-        (
-            Unit(unit.get("baseId"), unit.get("nameKey"))
-            for unit in unit_list
-            if skill_exists(skill, unit.get("skillReference"))
-        ),
-        None,
-    )
+    owner = _owning_units([unit for unit in unit_list if isinstance(unit, dict)]).get(skill)
+    return Unit(*owner) if owner is not None else None
 
 
 # ── Guild omicron breakdown ─────────────────────────────────────────────
@@ -365,8 +363,8 @@ def get_omicron_breakdown(
             Arena) and the unit name alone does not tell them apart.
         localization: Optional localization dictionary, e.g. from :func:`get_localization_dictionary`,
             used for the unit and omicron names.
-        mode_names: Optional labels for the mode numbers. [Default: ``OMICRON_MODE``, which does not
-            name every mode; an unnamed mode is labelled ``"Mode <mode>"``]
+        mode_names: Optional labels for the mode numbers. [Default: ``OMICRON_MODE``; a mode it does
+            not name, such as one added by a newer game version, is labelled ``"Mode <mode>"``]
 
     Returns:
         An :class:`OmicronBreakdown`. Players within a row are ordered by name, then by player id.

@@ -861,7 +861,8 @@ for ability in get_unit_abilities(
     omicron_mode=8,
 ):
     omicron_tier = next(tier for tier in ability["tiers"] if tier["is_omicron"])
-    print(ability["unit_name"], ability["name"], OMICRON_MODE[ability["omicron_mode"]])
+    mode = ability["omicron_mode"]
+    print(ability["unit_name"], ability["name"], OMICRON_MODE.get(mode, f"Mode {mode}"))
     print("   ", omicron_tier["upgrade"])
 ```
 
