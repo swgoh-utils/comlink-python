@@ -52,7 +52,7 @@ class StatCalcAsync(StatCalc):
 
     _LOGGER = logging.getLogger(__name__)
 
-    def __init__(self, game_data: dict[str, Any]) -> None:
+    def __init__(self, game_data: dict[str, Any] | None = None) -> None:
         """Initialize with pre-loaded game data.
 
         Unlike the sync :class:`StatCalc`, this constructor does **not**
@@ -61,7 +61,16 @@ class StatCalcAsync(StatCalc):
         Args:
             game_data: Game data payload containing unit, gear, CR, GP,
                 relic, and mod set tables.
+
+        Raises:
+            SwgohComlinkValueError: *game_data* is ``None``. Fetching game data
+                would block the event loop, so use ``await StatCalcAsync.create()``.
         """
+        if game_data is None:
+            raise SwgohComlinkValueError(
+                "StatCalcAsync requires game_data and never fetches it from __init__; "
+                "pass game_data=... or use `await StatCalcAsync.create()` to fetch it asynchronously"
+            )
         super().__init__(game_data=game_data)
 
     @classmethod

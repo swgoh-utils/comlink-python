@@ -23,6 +23,8 @@ from ._datacron import resolve_datacron_stats
 # (gameData.json is about 1.6 MB).
 _MAX_GAMEDATA_BYTES = 64 * 1024 * 1024
 _GAMEDATA_TIMEOUT = 30.0
+# How many unknown definition ids calc_roster_stats names in its warning.
+_UNKNOWN_UNITS_SHOWN = 5
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -384,7 +386,10 @@ class StatCalc:
 
         Args:
             unit: Ship object in either normalized (`defId`) or raw game format.
-            crew_member: Crew member list for the ship.
+            crew_member: Crew member list for the ship. Crew need not be
+                pre-calculated with :meth:`calc_char_stats`: a crew member
+                without a `gp` value has it computed here, on a copy, so the
+                caller's crew dicts are not modified.
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
@@ -400,6 +405,9 @@ class StatCalc:
         unit["stats"] = stats
 
         if self._FIXED_CALC_GP:
+            for member in crew:
+                if member.get("gp") is None:
+                    member["gp"] = self._calc_char_gp(member)
             unit["gp"] = self._calc_ship_gp(ship, crew)
             stats["gp"] = unit["gp"]
 
@@ -419,7 +427,9 @@ class StatCalc:
         Returns:
             Input object with `stats` and `gp` fields added for each unit. Ships
             whose crew is not fully present in a list-format roster are skipped
-            (no `stats` or `gp` added) and a warning is logged.
+            (no `stats` or `gp` added) and a warning is logged. So are units
+            that are not in the game data, for which one warning per call lists
+            how many were skipped; refresh the game data when that happens.
         """
         data = self._tables()
         self._LOGGER.debug("Calculating roster stats")
@@ -427,6 +437,7 @@ class StatCalc:
         if isinstance(units, list):
             ships: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
             crew: dict[str, dict[str, Any]] = {}
+            unknown: list[str] = []
 
             for unit in units:
                 def_id = self._get_def_id(unit)
@@ -434,12 +445,22 @@ class StatCalc:
                     continue
                 meta = data.unit_data.get(def_id)
                 if not meta:
+                    unknown.append(def_id)
                     continue
                 if meta["combatType"] == 2:
                     ships.append((unit, def_id, meta))
                 else:
                     crew[def_id] = unit
                     unit = self.calc_char_stats(unit, datacron)
+
+            if unknown:
+                # Typically a stale game data snapshot on the day a new unit launches.
+                self._LOGGER.warning(
+                    "Skipped %d unit(s) not found in game data (first %d: %s); refresh the game data",
+                    len(unknown),
+                    min(len(unknown), _UNKNOWN_UNITS_SHOWN),
+                    ", ".join(unknown[:_UNKNOWN_UNITS_SHOWN]),
+                )
 
             for ship, def_id, meta in ships:
                 crw = [crew[cid] for cid in meta["crew"] if cid in crew]
