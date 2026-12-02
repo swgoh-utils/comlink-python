@@ -6,14 +6,13 @@ Asynchronous Python 3 interface for swgoh-comlink.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import Any, cast
 
 from . import retry as _retry
 from ._base import (
-    DEFAULT_TIMEOUT,
     DEFAULT_VERSION_CACHE_TTL,
-    GAME_DATA_TIMEOUT,
     CachedEnums,
     SwgohComlinkBase,
     _bounded_error_response,
@@ -25,6 +24,7 @@ from ._base import (
 )
 from ._http import httpx
 from .exceptions import (
+    SwgohComlinkConnectionError,
     SwgohComlinkException,
     SwgohComlinkHTTPError,
     SwgohComlinkValueError,
@@ -69,9 +69,28 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             such as ``httpx2.Limits(keepalive_expiry=30)``. Timeouts are not affected. A legacy ``httpx.Limits``
             is converted with a ``SwgohComlinkDeprecationWarning`` until v3.
             [Default: None, the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s]
+        timeout (float | httpx2.Timeout | None): Keyword-only. Timeout, in seconds, for requests to every
+            endpoint except /data, including the stats service. A single number bounds each phase on its own:
+            connecting, waiting for a free pooled connection, sending and each read, so an unreachable host
+            takes up to that long to fail. Pass an ``httpx2.Timeout`` to set the phases apart, such as
+            ``httpx2.Timeout(120, connect=5)``; a ``Timeout`` is passed through as given, unchecked, and
+            ``httpx2.Timeout(None)`` disables timeouts. A timeout raises ``SwgohComlinkTimeoutError``.
+            [Default: None, 120 seconds for every phase]
+        game_data_timeout (float | httpx2.Timeout | None): Keyword-only. The same for /data
+            (``get_game_data``), whose responses take far longer than any other endpoint's.
+            [Default: None, 300 seconds for every phase]
+
+    Raises:
+        SwgohComlinkValueError: If 'url' is not an http or https URL with a host (unless 'host' is given), a
+            URL cannot be parsed, or a timeout or size limit is not positive.
+        SwgohComlinkTypeError: If 'retry', 'limits', a timeout or a size limit has the wrong type.
 
     Notes:
-        If the 'host' parameter is provided, the 'url' and 'stats_url' parameters are ignored.
+        If the 'host' parameter is provided, the 'url' and 'stats_url' parameters are ignored. An IPv6 address
+        can be passed as 'host' with or without brackets.
+
+        A network failure raises ``SwgohComlinkTransportError``; its subclasses ``SwgohComlinkConnectionError``
+        (the request was never sent) and ``SwgohComlinkTimeoutError`` identify failures to connect and timeouts.
 
     Examples:
         Basic usage::
@@ -104,6 +123,8 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         max_response_bytes: int | None = None,
         max_game_data_bytes: int | None = None,
         limits: httpx.Limits | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        game_data_timeout: float | httpx.Timeout | None = None,
     ) -> None:
         super().__init__(
             url=url,
@@ -119,6 +140,8 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             max_response_bytes=max_response_bytes,
             max_game_data_bytes=max_game_data_bytes,
             limits=limits,
+            timeout=timeout,
+            game_data_timeout=game_data_timeout,
         )
         self._version_lock = asyncio.Lock()
         self._enums_lock = asyncio.Lock()
@@ -126,14 +149,14 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             base_url=self.url_base,
             headers={"Content-Type": "application/json"},
             verify=self.verify_ssl,
-            timeout=DEFAULT_TIMEOUT,
+            timeout=self._client_timeout,
             **self._pool_limits,
         )
         self.stats_client = httpx.AsyncClient(
             base_url=self.stats_url_base,
             headers={"Content-Type": "application/json"},
             verify=self.verify_ssl,
-            timeout=DEFAULT_TIMEOUT,
+            timeout=self._client_timeout,
             **self._pool_limits,
         )
 
@@ -144,8 +167,17 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         await self.aclose()
 
     async def aclose(self) -> None:
-        """Close the underlying HTTP client connections."""
-        await self.client.aclose()
+        """Close the underlying HTTP client connections.
+
+        The stats client is closed even when closing the main client fails; that first failure is raised.
+        """
+        try:
+            await self.client.aclose()
+        except BaseException:
+            # The first failure is the one to report; a second one would only hide it.
+            with contextlib.suppress(Exception):
+                await self.stats_client.aclose()
+            raise
         await self.stats_client.aclose()
 
     async def _request(
@@ -154,24 +186,26 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         endpoint: str = "",
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
-        timeout: float | None = None,
+        timeout: float | httpx.Timeout | None = None,
     ) -> dict[str, Any] | list[Any]:
         """Send an HTTP request to the comlink service: the single gateway for all HTTP communication.
 
-        Each attempt waits for admission (pacing and rate holds), is sent, and on an HTTP error asks the
-        shared retry core in ``_base`` whether to try again, so both clients retry identically.
+        Each attempt waits for admission (pacing and rate holds), is sent, and on an HTTP error or a failure to
+        connect asks the shared retry core in ``_base`` whether to try again, so both clients retry identically.
 
         Raises:
             SwgohComlinkHTTPError: When the service answers with an HTTP error status, after any retries
                 allowed by the client's retry policy. Subclasses identify rate refusals, HTTP 503 and 4xx.
-            SwgohComlinkException: On any network or decoding error.
+            SwgohComlinkTransportError: On a network failure. ``SwgohComlinkConnectionError`` (retried when the
+                policy sets ``retry_connect_errors``) and ``SwgohComlinkTimeoutError`` identify its kind.
+            SwgohComlinkDecodeError: When the response is not a JSON object or array.
         """
         attempt, extra = 1, 0.0
         while True:
             await self._admit(endpoint, stats, extra)
             try:
                 return await self._send(method, endpoint, payload, stats, timeout)
-            except SwgohComlinkHTTPError as exc:
+            except (SwgohComlinkHTTPError, SwgohComlinkConnectionError) as exc:
                 extra = self._retry_wait(exc, attempt, endpoint, stats)
                 if extra is None:
                     raise
@@ -198,7 +232,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         endpoint: str,
         payload: dict[str, Any] | list[Any] | None,
         stats: bool,
-        timeout: float | None,
+        timeout: float | httpx.Timeout | None,
     ) -> dict[str, Any] | list[Any]:
         """Make one attempt at a request. Headers, including the HMAC signature, are rebuilt per attempt."""
         request = self._prepare_request(method, endpoint, payload, stats, timeout)
@@ -210,7 +244,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             else:
                 response, content = await self._receive_limited(client, request, endpoint, request.limit)
         except httpx.RequestError as e:
-            raise SwgohComlinkException(e) from e
+            raise self._transport_error(e, request.method, endpoint, request.stats) from e
         return self._interpret_response(response, content)
 
     async def _receive_limited(
@@ -245,7 +279,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         endpoint: str = "",
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
-        timeout: float | None = None,
+        timeout: float | httpx.Timeout | None = None,
     ) -> dict[str, Any] | list[Any]:
         """Send a POST request to the comlink service.
 
@@ -390,7 +424,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             items=items,
             device_platform=device_platform,
         )
-        game_data = cast(dict[str, Any], await self._post(endpoint="data", payload=payload, timeout=GAME_DATA_TIMEOUT))
+        game_data = cast(dict[str, Any], await self._post(endpoint="data", payload=payload, timeout=self._data_timeout))
         return self._strip_empty_collections(game_data) if strip_empty else game_data
 
     # alias for non PEP usage of direct endpoint calls
