@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import warnings
 from typing import Any, cast
 
 from . import retry as _retry
@@ -20,10 +21,12 @@ from ._base import (
     _declared_length,
     _lookup_name,
     _PreparedRequest,
+    _stacklevel_outside_package,
     param_alias,
 )
 from ._http import httpx
 from .exceptions import (
+    SwgohComlinkDeprecationWarning,
     SwgohComlinkException,
     SwgohComlinkHTTPError,
     SwgohComlinkValueError,
@@ -619,7 +622,32 @@ class SwgohComlinkAsync(SwgohComlinkBase):
     getGuildLeaderboard = get_guild_leaderboard
 
     async def get_name_spaces(self, only_compatible: bool = False, enums: bool = False) -> dict[str, Any]:
-        """Fetches namespaces based on the specified filter criteria."""
+        """Fetches namespaces based on the specified filter criteria.
+
+        .. deprecated:: 2.10
+            The ``/getNameSpaces`` route has been removed from the Comlink service, so current releases answer
+            HTTP 404. The method still sends the same request and returns the same result against an older
+            service, but emits a ``SwgohComlinkDeprecationWarning``. It will be removed in v3; there is no
+            replacement.
+
+        Args:
+            only_compatible: Whether to return only compatible namespaces. [Default: False]
+            enums: Whether to translate enum values to text. [Default: False]
+
+        Returns:
+            A dictionary containing the namespaces.
+
+        Raises:
+            SwgohComlinkClientError: When the service no longer has the route (HTTP 404).
+            SwgohComlinkHTTPError: On any other HTTP error status.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        warnings.warn(
+            "get_name_spaces() is deprecated: the /getNameSpaces route has been removed from the Comlink service. "
+            "The method will be removed in v3 and there is no replacement.",
+            SwgohComlinkDeprecationWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
         payload = {"payload": {"onlyCompatible": only_compatible}, "enums": enums}
         return cast(dict[str, Any], await self._post(endpoint="getNameSpaces", payload=payload))
 
@@ -632,6 +660,40 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             "enums": enums,
         }
         return cast(dict[str, Any], await self._post(endpoint="getSegmentedContent", payload=payload))
+
+    # ── Health checks ────────────────────────────────────────────────────
+
+    async def get_livez(self) -> dict[str, Any]:
+        """Check that the Comlink service process is alive (``GET /livez``).
+
+        The probe is a single attempt: it is never retried and never paced, whatever the client's retry policy,
+        so an unhealthy service is reported at once.
+
+        Returns:
+            The decoded JSON body, ``{"status": "ok"}`` when the service is alive.
+
+        Raises:
+            SwgohComlinkHTTPError: When the service answers with an HTTP error status. Subclasses identify
+                rate refusals, HTTP 503 and 4xx.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        return cast(dict[str, Any], await self._send("GET", "livez", None, False, None))
+
+    async def get_readyz(self) -> dict[str, Any]:
+        """Check that the Comlink service is ready to answer game requests (``GET /readyz``).
+
+        The probe is a single attempt: it is never retried and never paced, whatever the client's retry policy,
+        so a service that is still starting up raises ``SwgohComlinkUnavailableError`` (HTTP 503) at once.
+
+        Returns:
+            The decoded JSON body, ``{"status": "ok"}`` when the service is ready.
+
+        Raises:
+            SwgohComlinkHTTPError: When the service answers with an HTTP error status. Subclasses identify
+                rate refusals, HTTP 503 and 4xx.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        return cast(dict[str, Any], await self._send("GET", "readyz", None, False, None))
 
     # ── Helper methods ───────────────────────────────────────────────────
 
