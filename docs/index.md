@@ -7,11 +7,22 @@ This project provides:
 - `StatCalc` / `StatCalcAsync` for local stat and GP calculation for game units.
 - `GameDataBuilder` / `GameDataBuilderAsync` for building StatCalc game data dynamically from Comlink.
 - [Helpers](api/helpers.md) — utility functions, constants, localization parsing, and data structures for working with game data.
-- [Exceptions](api/exceptions.md) — custom exception hierarchy (`SwgohComlinkException`, `SwgohComlinkValueError`, `SwgohComlinkTypeError`) for error handling.
+- [Exceptions](api/exceptions.md) — every error the library raises is a `SwgohComlinkException`: argument errors, HTTP errors (rate limit, unavailable, rejected request), network failures (connection, timeout) and decode errors. [Errors](errors.md) explains which to catch and when a request is safe to repeat.
 
 Both `SwgohComlink` and `SwgohComlinkAsync` share the same constructor parameters and public methods. The async client uses `await` for all requests and should be used inside an `async with` context manager.
 
 For runnable code samples covering common tasks, see the [Examples](examples.md) page.
+
+## Guides
+
+- [Configuration](configuration.md) — every constructor argument, the environment variables, URLs, timeouts and the connection pool.
+- [Retries and Rate Limits](retries.md) — what `RetryPolicy` retries, how it waits and paces, and a policy to start from.
+- [Errors](errors.md) — the exception tree, what each class means, and how to handle them.
+- [Fetching Game Data](game-data.md) — what a full fetch costs, and how to ask for less.
+- [Logging](logging.md) — enabling and shaping the library's log output.
+- [Threads and Event Loops](thread-safety.md) — what you can share between threads and tasks.
+- [Examples](examples.md) — runnable scripts for common tasks.
+- [Migration Guide](migration.md), including [Upgrading to 2.10](migration.md#upgrading-to-210), and [Deprecations](deprecations.md).
 
 Similarly, `StatCalcAsync` provides an async factory method for non-blocking game data initialization, while inheriting all calculation methods from `StatCalc`.
 

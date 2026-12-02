@@ -178,7 +178,7 @@ calc = StatCalc(game_data=my_game_data_dict)
 
 ### Async usage (`StatCalcAsync`)
 
-`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats` and `acalc_player_stats` methods run the matching `calc_*` method in a worker thread, so a large roster does not stall the event loop. The inherited synchronous `calc_*` methods still work but block the loop while they run.
+`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats` and `acalc_player_stats` methods run the matching `calc_*` method on the calculator's own worker threads, so a large roster does not stall the event loop. With the GIL there is one worker, so concurrent calls on one calculator queue (see `max_workers`, `aclose()` and `aset_game_data()` in the [StatCalc API](https://swgoh-utils.github.io/comlink-python/api/statcalc/)). The inherited synchronous `calc_*` methods still work but block the loop while they run.
 
 ```python
 from swgoh_comlink import SwgohComlinkAsync, StatCalcAsync
@@ -222,8 +222,17 @@ Constructor parameters for `SwgohComlink` and `SwgohComlinkAsync`:
 | `port` | `int` | `None` | Comlink TCP port. With `host` it defaults to `3000`; without `host` it replaces the port in `url` |
 | `stats_port` | `int` | `None` | Stats service TCP port. With `host` it defaults to `3223`; without `host` it replaces the port in `stats_url` |
 | `verify_ssl` | `bool` | `True` | Enable TLS certificate verification |
-| `limits` | `httpx2.Limits` | `None` | Keyword-only. Connection pool limits for both underlying clients, e.g. `limits=httpx2.Limits(keepalive_expiry=30)`. `None` keeps the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s |
 | `version_cache_ttl` | `float` | `3600` | Seconds to cache game/localization versions from `/metadata` (see below) |
+| `retry` | `RetryPolicy` | `None` | Keyword-only. Retry rate refusals and HTTP 503, and optionally pace calls. `None` makes one attempt per call (see [Retries and Rate Limits](https://github.com/swgoh-utils/comlink-python/blob/main/docs/retries.md)) |
+| `max_response_bytes` | `int` | `None` | Keyword-only. Largest decoded response body accepted from any endpoint except `/data`. `None` means no limit |
+| `max_game_data_bytes` | `int` | `None` | Keyword-only. The same limit for `/data` (`get_game_data()`) |
+| `timeout` | `float` or `httpx2.Timeout` | `None` | Keyword-only. Timeout for every endpoint except `/data`. `None` means 120 s. A number applies to each phase (connect, send, read) on its own |
+| `game_data_timeout` | `float` or `httpx2.Timeout` | `None` | Keyword-only. The same for `/data`. `None` means 300 s |
+| `limits` | `httpx2.Limits` | `None` | Keyword-only. Connection pool limits for both underlying clients. `None` keeps the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s |
+
+`url` must be an `http` or `https` URL with a host; anything else raises `SwgohComlinkValueError` when the client is built.
+The [Configuration guide](https://github.com/swgoh-utils/comlink-python/blob/main/docs/configuration.md) covers how
+`url`, `host` and the ports combine, the environment variables, timeouts and the pool limits.
 
 ### Version caching
 
@@ -276,8 +285,31 @@ Methods available on both `SwgohComlink` and `SwgohComlinkAsync` (async methods 
 | `get_unit_stats(request_payload, flags, language)` | Calculate unit stats via swgoh-stats |
 | `get_latest_game_data_version(refresh)` | Get latest game data and language versions (cached) |
 | `invalidate_version_cache()` | Discard cached versions so the next lookup re-fetches `/metadata` |
-| `get_name_spaces(only_compatible, enums)` | Get available namespaces |
+| `get_name_spaces(only_compatible, enums)` | **Deprecated.** Comlink no longer has this route, so it answers HTTP 404. Warns, and is removed in v3 |
 | `get_segmented_content(content_name_space, accept_language, enums)` | Retrieve segmented content |
+| `get_livez()` | Check that Comlink is alive (`{"status": "ok"}`). One attempt, never retried |
+| `get_readyz()` | Check that Comlink is ready to answer game requests. One attempt, never retried |
+
+`swgoh_comlink.__version__` holds the installed version (`swgoh_comlink.version` is the same value).
+
+## Retries and Rate Limits
+
+By default a client makes one attempt per call. Pass `retry=RetryPolicy(...)` to retry rate refusals and
+HTTP 503, optionally retry failures to connect, and space calls to one endpoint so a burst stays under the game's
+limit. See [Retries and Rate Limits](https://github.com/swgoh-utils/comlink-python/blob/main/docs/retries.md).
+
+```python
+from swgoh_comlink import RetryPolicy, SwgohComlink
+
+comlink = SwgohComlink(retry=RetryPolicy(attempts=5, min_interval=0.4))
+```
+
+## Error Handling
+
+Every error the clients raise is a `SwgohComlinkException`. Network failures raise `SwgohComlinkTransportError` or one
+of its subclasses, which tell a request that was never sent (`SwgohComlinkConnectionError`) from one that may have
+reached Comlink (`SwgohComlinkTimeoutError`); HTTP errors raise `SwgohComlinkHTTPError` or a subclass. All of them can
+be imported from `swgoh_comlink`. See [Errors](https://github.com/swgoh-utils/comlink-python/blob/main/docs/errors.md).
 
 ## Examples
 
