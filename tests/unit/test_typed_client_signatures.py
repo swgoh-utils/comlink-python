@@ -147,7 +147,7 @@ async def test_deprecated_env_var_warning_blames_the_caller(monkeypatch: pytest.
     monkeypatch.setenv("SECRET_KEY", "old_priv")
     # Whichever backend the suite runs on, only the environment variable warning is expected here.
     monkeypatch.setattr(_base, "BACKEND", "httpx2")
-    with pytest.warns(DeprecationWarning) as record:
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning) as record:
         client = cls(verify_ssl=True)
     assert [w.filename for w in record] == [__file__]
     await _close(client)
@@ -172,7 +172,8 @@ async def test_warnings_through_a_user_subclass_blame_the_users_file(
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
         client = Child()
-    assert {w.category for w in record} == {swgoh_comlink.SwgohComlinkDeprecationWarning, DeprecationWarning}
+    # The legacy backend warning and the environment variable warning.
+    assert [w.category for w in record] == [swgoh_comlink.SwgohComlinkDeprecationWarning] * 2
     assert {w.filename for w in record} == {__file__}
     await _close(client)
 
@@ -209,7 +210,8 @@ def test_param_alias_keeps_the_signature() -> None:
     assert inspect.signature(wrapped) == inspect.signature(target)
     assert_type(wrapped(1, flag=True), tuple[int, bool])
     legacy: dict[str, Any] = {"legacyFlag": True}
-    assert wrapped(1, **legacy) == (1, True)
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert wrapped(1, **legacy) == (1, True)
 
 
 def test_param_alias_alias_wins_when_both_are_passed() -> None:
@@ -218,7 +220,8 @@ def test_param_alias_alias_wins_when_both_are_passed() -> None:
 
     wrapped = param_alias(param="flag", alias="legacyFlag")(target)
     both: dict[str, Any] = {"flag": False, "legacyFlag": True}
-    assert wrapped(**both) is True
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert wrapped(**both) is True
 
 
 def test_param_alias_does_not_touch_the_callers_dict() -> None:
@@ -227,7 +230,8 @@ def test_param_alias_does_not_touch_the_callers_dict() -> None:
 
     wrapped = param_alias(param="flag", alias="legacyFlag")(target)
     passed: dict[str, Any] = {"legacyFlag": True}
-    assert wrapped(**passed) == {"flag": True}
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert wrapped(**passed) == {"flag": True}
     assert passed == {"legacyFlag": True}
 
 
@@ -258,16 +262,20 @@ def test_decorated_methods_show_their_real_parameters(cls: type[Client], method:
 )
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
 def test_class_level_aliases_are_the_decorated_methods(cls: type[Client], alias_name: str, method: str) -> None:
-    assert getattr(cls, alias_name) is getattr(cls, method)
+    alias = getattr(cls, alias_name)
+    # A camelCase alias is a deprecated wrapper of the method (see test_deprecation_warnings.py).
+    assert (alias.__wrapped__ if "_" not in alias_name else alias) is getattr(cls, method)
 
 
 def test_get_guild_types_and_alias_sync(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
     client = SwgohComlink()
     assert_type(client.get_guild("g"), dict[str, Any])
-    assert_type(client.getGuild("g"), dict[str, Any])
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert_type(client.getGuild("g"), dict[str, Any])
     legacy: dict[str, Any] = {"includeRecent": True}
-    assert client.get_guild("g", **legacy) == {"id": "g"}
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert client.get_guild("g", **legacy) == {"id": "g"}
     body = json.loads(http_mock.get_requests(url=GUILD_URL)[-1].content)
     assert body["payload"]["includeRecentGuildActivityInfo"] is True
     client.close()
@@ -277,9 +285,11 @@ async def test_get_guild_types_and_alias_async(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
     client = SwgohComlinkAsync()
     assert_type(await client.get_guild("g"), dict[str, Any])
-    assert_type(await client.getGuild("g"), dict[str, Any])
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert_type(await client.getGuild("g"), dict[str, Any])
     legacy: dict[str, Any] = {"includeRecent": True}
-    assert await client.get_guild("g", **legacy) == {"id": "g"}
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert await client.get_guild("g", **legacy) == {"id": "g"}
     body = json.loads(http_mock.get_requests(url=GUILD_URL)[-1].content)
     assert body["payload"]["includeRecentGuildActivityInfo"] is True
     await client.aclose()
@@ -290,7 +300,8 @@ async def test_alias_wins_over_the_real_parameter_on_the_client(http_mock: HTTPM
     http_mock.add_response(url=ARENA_URL, json={}, is_reusable=True)
     client = cls()
     both: dict[str, Any] = {"player_details_only": False, "playerDetailsOnly": True}
-    result = client.get_player_arena(allycode=123456789, **both)
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        result = client.get_player_arena(allycode=123456789, **both)
     if inspect.isawaitable(result):
         await result
     request = http_mock.get_request(url=ARENA_URL)
@@ -314,7 +325,8 @@ def test_get_player_arena_types_sync(http_mock: HTTPMock) -> None:
     client = SwgohComlink()
     assert_type(client.get_player_arena(allycode=123456789, player_details_only=True), dict[str, Any])
     assert_type(client.get_arena(allycode=123456789), dict[str, Any])
-    assert_type(client.getPlayerArenaProfile(allycode=123456789), dict[str, Any])
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert_type(client.getPlayerArenaProfile(allycode=123456789), dict[str, Any])
     client.close()
 
 
@@ -323,7 +335,8 @@ async def test_get_player_arena_types_async(http_mock: HTTPMock) -> None:
     client = SwgohComlinkAsync()
     assert_type(await client.get_player_arena(allycode=123456789), dict[str, Any])
     assert_type(await client.get_player_arena_profile(allycode=123456789), dict[str, Any])
-    assert_type(await client.getPlayerArena(allycode=123456789), dict[str, Any])
+    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
+        assert_type(await client.getPlayerArena(allycode=123456789), dict[str, Any])
     await client.aclose()
 
 

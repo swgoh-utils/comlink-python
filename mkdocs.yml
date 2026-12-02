@@ -26,6 +26,7 @@ nav:
   - "Home": index.md
   - "Guides":
       - "Migration Guide": migration.md
+      - "Deprecations": deprecations.md
       - "Logging": logging.md
       - "Threads and Event Loops": thread-safety.md
       - "Examples": examples.md

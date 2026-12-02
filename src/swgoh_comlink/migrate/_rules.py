@@ -3,15 +3,30 @@
 
 from __future__ import annotations
 
+import keyword
+import re
 from dataclasses import dataclass
+
+from ..helpers._constants import _LEGACY_NAME_MAP
+
+#: Severity names, least severe first.
+SEVERITIES: tuple[str, ...] = ("INFO", "WARNING", "ERROR")
 
 
 @dataclass(frozen=True)
 class MigrationRule:
     """A single migration check rule.
 
-    ``pattern`` is matched against each line. When ``requires`` is set, the rule only applies to files in which
-    ``requires`` matches somewhere (multiline mode), e.g. files that also import ``swgoh_comlink``.
+    ``pattern`` is matched against each logical line of a file: one statement, with the physical lines of a
+    bracketed or continued statement joined by a space and without comments; ``^`` matches at the start of
+    one. A finding is reported on the physical line where the match starts, or where its ``at`` group starts
+    when the pattern names one. String literals are blanked to ``""`` unless ``in_strings`` is set, for rules
+    that are about what a string holds, such as an environment variable name; such a rule still reports only a
+    match that starts in code, not one inside a docstring or other string. ``skip_signatures`` ignores matches
+    in the parameter list of a ``def`` or ``lambda``. When ``requires`` is set, the
+    rule only applies to files in which ``requires`` matches somewhere (multiline mode), e.g. files that also
+    import ``swgoh_comlink``. Several rules may share an ``id`` when each names its own replacement; they share
+    the ``summary`` shown by ``--list-rules``, which defaults to ``message``.
     """
 
     id: str
@@ -20,17 +35,167 @@ class MigrationRule:
     message: str
     suggestion: str
     requires: str | None = None
+    in_strings: bool = False
+    summary: str = ""
+    skip_signatures: bool = False
 
 
 # Files that use this package: the httpx rules only apply there, so a project's unrelated httpx code is not flagged.
 _IMPORTS_SWGOH_COMLINK = r"^\s*(?:from|import)\s+swgoh_comlink\b"
 
 
+def _from_import(module: str, name: str) -> str:
+    """A pattern for ``from <module> import ... <name>``, also as one of several names or inside parentheses."""
+    return rf"from\s+{module}\s+import\s+(?:\(\s*)?(?:\w+(?:\s+as\s+\w+)?\s*,\s*)*{name}\b"
+
+
+def _nested_brackets(levels: int) -> str:
+    """A pattern for a ``(...)`` group whose content nests at most *levels* - 1 more groups.
+
+    Every repetition is possessive and starts with a character the other alternative cannot, so a failed
+    match gives up in linear time.
+    """
+    inner = r"[^()]*+"
+    for _ in range(levels - 1):
+        inner = rf"(?:[^()]++|\({inner}\))*+"
+    return rf"\({inner}\)"
+
+
+# log_level among the arguments of a get_logger() call, which may hold brackets nested three deep. Words are
+# consumed whole, so the lazy loop tries \blog_level\b at the start of each word and nowhere else.
+_DEP004_PATTERN = rf"get_logger\s*\((?:[^()\w]++|\w++|{_nested_brackets(3)})*?\blog_level\b"
+
+
+#: The deprecated camelCase method aliases of both clients, and the method each one calls.
+CAMEL_CASE_METHODS: dict[str, str] = {
+    "getEnums": "get_enums",
+    "getEvents": "get_events",
+    "getGameData": "get_game_data",
+    "getLocalization": "get_localization",
+    "getLocalizationBundle": "get_localization",
+    "getGameMetaData": "get_game_metadata",
+    "getMetaData": "get_game_metadata",
+    "getPlayer": "get_player",
+    "getPlayerArena": "get_player_arena",
+    "getPlayerArenaProfile": "get_player_arena",
+    "getGuild": "get_guild",
+    "getGuildByName": "get_guilds_by_name",
+    "getGuildByCriteria": "get_guilds_by_criteria",
+    "getLeaderboard": "get_leaderboard",
+    "getGacLeaderboard": "get_leaderboard",
+    "getGuildLeaderboard": "get_guild_leaderboard",
+    "getVersion": "get_latest_game_data_version",
+}
+
+#: The deprecated camelCase keyword arguments: alias -> (method, keyword).
+CAMEL_CASE_KEYWORDS: dict[str, tuple[str, str]] = {
+    "playerDetailsOnly": ("get_player_arena", "player_details_only"),
+    "includeRecent": ("get_guild", "include_recent_guild_activity_info"),
+}
+
+#: The deprecated HMAC environment variable names and their replacements.
+LEGACY_ENV_VARS: dict[str, str] = {"ACCESS_KEY": "COMLINK_ACCESS_KEY", "SECRET_KEY": "COMLINK_SECRET_KEY"}
+
+
+#: Legacy ``Constants`` attribute names that are not in the legacy name map, so ``Constants.get()`` does not resolve
+#: them either: name -> what to write instead.
+_UNMAPPED_LEGACY_NAMES: dict[str, str] = {"Help": "Remove the reference: there is no Help collection."}
+
+
+def _legacy_constant_rules() -> list[MigrationRule]:
+    """DEP010, one rule per name of the ``Constants`` legacy name map, so the rule cannot drift from the map.
+
+    These names were collection attributes of ``Constants``; they are not any more, so reading one raises
+    ``AttributeError``. ``Constants.get("<name>")`` still resolves the mapped ones, and DEP012 reports that as
+    INFO. The rule applies only to files that import swgoh_comlink. ``h.Constants.Guild`` is a finding, as a
+    module import qualifies the name, but ``AppConstants.Guild`` is not: the lookbehind follows the literal
+    ``Constants`` so the pattern keeps its fast literal prefix.
+    """
+    summary = "Constants.<legacy collection name> raises AttributeError."
+    suggestions = {
+        **{
+            name: f'Use DataItems.{member}, or Constants.get("{name}") where the name is a string.'
+            for name, member in _LEGACY_NAME_MAP.items()
+        },
+        **_UNMAPPED_LEGACY_NAMES,
+    }
+    return [
+        MigrationRule(
+            id="DEP010",
+            pattern=rf"Constants(?<!\wConstants)\.{re.escape(name)}\b",
+            severity="ERROR",
+            message=f"Constants.{name} raises AttributeError: legacy collection names are not Constants attributes.",
+            suggestion=suggestion,
+            requires=_IMPORTS_SWGOH_COMLINK,
+            summary=summary,
+        )
+        for name, suggestion in suggestions.items()
+        # "None" is in the map for Constants.get("None"); Constants.None is a syntax error.
+        if not keyword.iskeyword(name)
+    ]
+
+
+def _v3_removal_rules() -> list[MigrationRule]:
+    """DEP050 to DEP052 and DEP060: spellings that warn in v2.10 and are removed in v3."""
+    method_summary = "Deprecated camelCase client method alias, removed in v3."
+    keyword_summary = "Deprecated camelCase keyword argument, removed in v3."
+    env_summary = "Reads ACCESS_KEY or SECRET_KEY, deprecated HMAC environment variable names removed in v3."
+    # os.environ[...], os.environ.get(...) or os.getenv(...), also after "from os import environ, getenv".
+    environ_read = r"(?:environ\s*(?:\[|\.\s*get\s*\()|getenv\s*\()\s*[rRuU]?[\"']{1,3}"
+    return [
+        *(
+            MigrationRule(
+                id="DEP050",
+                pattern=rf"\.\s*{alias}\s*\(",
+                severity="WARNING",
+                message=f"{alias}() is deprecated and will be removed in v3.",
+                suggestion=f"Call {target}() instead: it takes the same arguments.",
+                summary=method_summary,
+            )
+            for alias, target in CAMEL_CASE_METHODS.items()
+        ),
+        *(
+            MigrationRule(
+                id="DEP051",
+                pattern=rf"[(,]\s*(?P<at>{alias})\s*=(?!=)",
+                severity="WARNING",
+                message=f"The {alias}= keyword is deprecated and will be removed in v3.",
+                suggestion=f"Pass {keyword}= to {method}() instead.",
+                summary=keyword_summary,
+                skip_signatures=True,
+            )
+            for alias, (method, keyword) in CAMEL_CASE_KEYWORDS.items()
+        ),
+        MigrationRule(
+            id="DEP052",
+            pattern=r"\.\s*get_name_spaces\s*\(",
+            severity="WARNING",
+            message="get_name_spaces() is deprecated and will be removed in v3.",
+            suggestion="Remove the call: the route has been removed from the Comlink service and has no replacement.",
+        ),
+        *(
+            MigrationRule(
+                id="DEP060",
+                pattern=rf"{environ_read}{name}[\"']",
+                severity="WARNING",
+                message=f"Reads {name}, a deprecated name for the HMAC key that is no longer read in v3.",
+                suggestion=(
+                    f"Rename the variable to {replacement}. The clients read COMLINK_ACCESS_KEY and "
+                    "COMLINK_SECRET_KEY themselves when no keys are passed."
+                ),
+                in_strings=True,
+                summary=env_summary,
+            )
+            for name, replacement in LEGACY_ENV_VARS.items()
+        ),
+    ]
+
+
 RULES: list[MigrationRule] = [
     # ── Import-related rules ──────────────────────────────────────────
     MigrationRule(
         id="DEP001",
-        pattern=r"from\s+swgoh_comlink\.helpers\s+import\s+Constants",
+        pattern=_from_import(r"swgoh_comlink\.helpers", "Constants"),
         severity="INFO",
         message="Direct import of Constants from helpers.",
         suggestion=(
@@ -60,7 +225,7 @@ RULES: list[MigrationRule] = [
     ),
     MigrationRule(
         id="DEP004",
-        pattern=r"get_logger\s*\(.+log_level",
+        pattern=_DEP004_PATTERN,
         severity="WARNING",
         message="get_logger() called with log_level parameter.",
         suggestion=(
@@ -70,7 +235,7 @@ RULES: list[MigrationRule] = [
     ),
     MigrationRule(
         id="DEP005",
-        pattern=r"from\s+swgoh_comlink\.globals\s+import\s+get_logger",
+        pattern=_from_import(r"swgoh_comlink\.globals", "get_logger"),
         severity="INFO",
         message="Import of get_logger from globals.",
         suggestion=(
@@ -78,37 +243,8 @@ RULES: list[MigrationRule] = [
         ),
     ),
     # ── Constants collection attribute usage ───────────────────────────
-    MigrationRule(
-        id="DEP010",
-        pattern=(
-            r"Constants\."
-            r"(?:CategoryDefinitions|UnlockAnnouncements|SkillDefinitions|"
-            r"EquipmentDefinitions|BattleEffectDefinitions|AllTables|"
-            r"EnvironmentDefinitions|EventSampling|BattleTargetingSets|"
-            r"Requirements|PowerUpBundles|GuildBannerDefinition|"
-            r"BattleTargetingRules|PersistentVFX|CraftingMaterialDefinitions|"
-            r"PlayerTitleDefinitions|PlayerPortraitDefinitions|"
-            r"TimeZoneChangeConfig|EnvironmentCollections|"
-            r"PersistentEffectPriorities|SocialStatus|AbilityDefinitions|"
-            r"StatProgression|Challenge|WarDefinitions|StatMod|"
-            r"RecipeDefinitions|ModRecommendations|ScavengerConversionSets|"
-            r"Guild|Mystery|CooldownDefinitions|DailyActionCapDefinitions|"
-            r"EnergyRewards|UnitGuideDefinitions|GalacticBundleDefinitions|"
-            r"RelicTierDefinitions|UnitDefinitions|CampaignDefinitions|"
-            r"Conquest|AbilityDecisionTrees|RecommendedSquads|"
-            r"UnitGuideLayouts|DailyLoginRewardDefinitions|"
-            r"CalendarCategories|TerritoryTournamentDailyRewards|"
-            r"DatacronDefinitions|DisplayableEnemyDefinitions|"
-            r"EpisodeDefinition|LinkingReward|Help|UBSUpdate)\b"
-        ),
-        severity="WARNING",
-        message="Access to deprecated Constants collection attribute.",
-        suggestion=(
-            "Collection bit values have moved to the DataItems enum. "
-            "Example: Constants.UnitDefinitions -> DataItems.UNITS. "
-            "Constants.get() still resolves old names for backward compatibility."
-        ),
-    ),
+    # Generated from the Constants legacy name map; see _legacy_constant_rules().
+    *_legacy_constant_rules(),
     MigrationRule(
         id="DEP011",
         pattern=r"Constants\.Segment[1-4]\b",
@@ -211,5 +347,8 @@ RULES: list[MigrationRule] = [
             "swgoh_comlink v2.10+ logs requests through httpx2: its loggers are 'httpx2' and 'httpcore2'. "
             "Settings on 'httpx' / 'httpcore' no longer affect swgoh_comlink's requests."
         ),
+        in_strings=True,
     ),
+    # ── Removed in v3 (warning since v2.10) ───────────────────────────
+    *_v3_removal_rules(),
 ]

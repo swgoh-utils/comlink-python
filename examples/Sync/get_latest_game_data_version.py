@@ -21,8 +21,8 @@ The result is a dictionary with the following two keys:
 current_game_version = comlink.get_latest_game_data_version()
 
 print(f"{current_game_version}")
-# For those that are averse to typing long descriptive function names, there is an alias that can be used
-# which is much shorter, getVersion()
+# The versions are cached on the client for version_cache_ttl seconds (an hour by default). Pass
+# refresh=True to fetch them again. The old short alias, getVersion(), is deprecated and is removed in v3.
 
-current_versions = comlink.getVersion()
+current_versions = comlink.get_latest_game_data_version(refresh=True)
 print(f"{current_versions}")
