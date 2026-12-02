@@ -3346,7 +3346,7 @@ class TestConstants:
     def test_get_names(self):
         names = Constants.get_names()
         assert isinstance(names, list)
-        assert {"RELIC_TIERS", "UnitDefinitions", "UNITS"} <= set(names)
+        assert {"RELIC_OFFSET", "UnitDefinitions", "UNITS"} <= set(names)
 
     def test_segment_values_match_server(self):
         assert (Constants.Segment1, Constants.Segment2, Constants.Segment3, Constants.Segment4) == (
