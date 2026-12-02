@@ -183,7 +183,7 @@ class TBReconZone(TypedDict):
 def _wire_int(value: Any, names: tuple[tuple[str, int], ...] = ()) -> int:
     """An integer game data field as sent with or without enums.
 
-    Numbers may arrive as ints or, for int64 fields, as strings; with ``enums=True`` an enum field arrives as
+    Numbers may arrive as ints or, for large integers, as strings; with ``enums=True`` an enum field arrives as
     its name, which is matched against ``names`` (from :func:`_enum_names`) by suffix, so both the bare and
     the type-prefixed spelling are read. Anything unrecognized is 0.
     """
@@ -306,7 +306,7 @@ def get_tb_star_thresholds(
     A star is a ``conflictZoneDefinition[].victoryPointRewards`` bracket whose reward type is ``VICTORY_POINT``
     (2). Not every bracket is one: two Rise of the Empire bonus zones pay a ``MYSTERY_BOX_CONFLICT`` (3) for
     their first two brackets, so they have a single star. Thresholds are sorted rather than taken in payload
-    order, and ``galacticScoreRequirement`` (an int64, so usually sent as a string) is read as an integer.
+    order, and ``galacticScoreRequirement`` (a large integer, so usually sent as a string) is read as an integer.
 
     Args:
         territory_battle_definitions: The game data ``territoryBattleDefinition`` collection.
@@ -372,8 +372,8 @@ def get_tb_mission_requirements(
     ``campaignNodeMission``, and that mission's ``entryCategoryAllowed`` is the gate. The node difficulty is
     part of the key because node ids repeat across difficulties.
 
-    ``minimumRelicTier`` is on the wire ``RelicTier`` scale and is returned as the relic level shown in game
-    (wire value minus ``Constants.RELIC_OFFSET``, floored at 0, so fleet missions' ``RELIC_LOCKED`` is 0).
+    ``minimumRelicTier`` is on the payload's ``RelicTier`` scale and is returned as the relic level shown in game
+    (payload value minus ``Constants.RELIC_OFFSET``, floored at 0, so fleet missions' ``RELIC_LOCKED`` is 0).
     Category names come from each category's ``descKey``; categories keyed ``PLACEHOLDER`` have no name and
     are returned with their id. The requirement text is the mission's ``descKey`` with its colour markup
     removed and its literal ``\\n`` separators turned into newlines.
@@ -591,7 +591,7 @@ def get_tb_platoon_definitions(
     """List each Territory Battle recon zone with its platoons, unit floor and the points each platoon pays.
 
     Read from ``reconZoneDefinition``. Platoon rewards are listed per platoon because they can differ within
-    a zone; only ``GALACTIC_SCORE`` rewards count as points. The zone's ``unitRelicTier`` is on the wire
+    a zone; only ``GALACTIC_SCORE`` rewards count as points. The zone's ``unitRelicTier`` is on the payload's
     ``RelicTier`` scale and is returned as the relic level shown in game. The game data does not list which
     units each platoon asks for; those appear only on a live battle's map.
 

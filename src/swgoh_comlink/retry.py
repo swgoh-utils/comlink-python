@@ -51,8 +51,8 @@ class RetryPolicy:
     and HTTP 503 (:class:`~swgoh_comlink.exceptions.SwgohComlinkUnavailableError`).
     Client errors, other server errors and transport failures are raised at once.
 
-    The game meters calls per session and per RPC, and refuses with
-    ``Rate exceeded!`` at roughly 15 calls a second to one RPC. A
+    The game limits how fast each endpoint may be called, and refuses with
+    ``Rate exceeded!`` at roughly 15 calls a second to one endpoint. A
     ``min_interval`` of 0.4 s keeps a burst to one endpoint well under that.
 
     A rate refusal also holds back the endpoint it came from: until the retry wait

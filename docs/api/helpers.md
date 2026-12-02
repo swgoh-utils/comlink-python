@@ -166,11 +166,11 @@ not need a comlink instance.
 
 | Payload quirk | Helper |
 |---------------|--------|
-| `int64` values arrive as strings (`"1655938556"`) | `as_int` |
+| Large integers arrive as strings (`"1655938556"`) | `as_int` |
 | Ids such as `matchId` sometimes arrive as integers | `as_id` |
-| Enums arrive as an int, a numeric string, the member name, or a decoder-style name such as `CURRENCYTYPE_SHARDCURRENCY` | `parse_enum`, `as_scalar` |
+| Enums arrive as an int, a numeric string, the member name, or a type-prefixed name such as `CURRENCYTYPE_SHARDCURRENCY` | `parse_enum`, `as_scalar` |
 | Timestamps are seconds (`guildJoinTime`, Conquest `lastRefreshTime`) or milliseconds (`lastActivityTime`), and `0` means "no time" | `as_epoch` |
-| A repeated field with one element can decode as a single object | `as_list` |
+| A list with one element can arrive as a single object | `as_list` |
 | Unit identifiers are `"BASEID:SEVEN_STAR"` or a bare `"BASEID"` | `base_id` |
 
 ```python

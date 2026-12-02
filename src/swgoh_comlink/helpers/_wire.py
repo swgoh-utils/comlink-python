@@ -1,9 +1,9 @@
 # coding=utf-8
 """Readers for the loosely typed values in Comlink payloads.
 
-Game payloads are loosely typed on the wire: an ``int64`` arrives as a string, a field may be
-absent, an enum is an int or a name depending on the ``enums`` flag, and a repeated field with one
-element can decode as a bare object. These functions fail soft to a fixed default so that one
+Values in game payloads are loosely typed: a large integer arrives as a string, a field may be
+absent, an enum is an int or a name depending on the ``enums`` flag, and a list with one
+element can arrive as a bare object. These functions fail soft to a fixed default so that one
 unusable field never costs the whole record.
 """
 
@@ -26,7 +26,7 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 def as_int(value: Any, default: int = 0) -> int:
     """Read a payload number, which arrives as a string as often as an int.
 
-    ``int64`` fields arrive quoted in some responses (``"1655938556"``) and bare in others,
+    Large integers arrive quoted in some responses (``"1655938556"``) and bare in others,
     so both parse. ``bool`` is never read as a number even though it subclasses ``int``:
     ``int(True)`` is ``1``, which would look like real data (a score, a timestamp).
 
@@ -171,11 +171,11 @@ def as_epoch(value: Any) -> datetime | None:
 
 
 def as_list(value: Any) -> list[Any]:
-    """Read a repeated field, whether it arrived as a list or as a single element.
+    """Read a list field, whether it arrived as a list or as a single element.
 
-    A repeated field with one element can decode the same as a scalar field, so a lone object
+    A list with one element can arrive as that element alone, so a lone object
     is wrapped in a list. A missing field (``None``) is an empty list: the service leaves out
-    empty repeated fields. A tuple is converted to a list; any other value becomes its only element.
+    empty lists. A tuple is converted to a list; any other value becomes its only element.
 
     Args:
         value: The raw payload value.
@@ -238,14 +238,14 @@ def _enum_type_name(members: Mapping[str, int]) -> str | None:
 
 
 def parse_enum(value: Any, members: Mapping[str, int], *, enum_name: str | None = None) -> str | None:
-    """Resolve any wire spelling of an enum value to the member's canonical name.
+    """Resolve any spelling of an enum value found in a payload to the member's canonical name.
 
     An enum field arrives as an int (``16``), a numeric string (``"16"``), the member name
-    (``"SHARD_CURRENCY"``), or a decoder-style name made of the enum type and the member name,
+    (``"SHARD_CURRENCY"``), or a type-prefixed name made of the enum type and the member name,
     upper-cased and without underscores (``"CURRENCYTYPE_SHARDCURRENCY"``). All four resolve to
     ``"SHARD_CURRENCY"``. Names are also matched ignoring case and underscores.
 
-    A decoder-style name must be upper-case and hold exactly one underscore, and its first half
+    A type-prefixed name must be upper-case and hold exactly one underscore, and its first half
     must be the enum's type name when that is known: from *enum_name*, or else from a
     ``<TypeName>_DEFAULT`` member (most of the game's enums have one, such as
     ``CurrencyType_DEFAULT``). This keeps an unknown
@@ -258,7 +258,7 @@ def parse_enum(value: Any, members: Mapping[str, int], *, enum_name: str | None 
         members: One enum's member names mapped to their values, as returned for that enum by
             ``get_enums()`` (e.g. ``comlink.get_enums()["CurrencyType"]``).
         enum_name: The enum's type name (e.g. ``"CampaignNodeDifficulty"``), checked against the
-            first half of a decoder-style name. [Default: inferred from *members* when possible]
+            first half of a type-prefixed name. [Default: inferred from *members* when possible]
 
     Returns:
         The member name as spelled in *members*, or ``None`` when *value* names no member or a
@@ -301,7 +301,7 @@ def parse_enum(value: Any, members: Mapping[str, int], *, enum_name: str | None 
 
     candidates = [_squash(text)]
     head, _, tail = text.partition("_")
-    # Decoders upper-case the whole name, so a mixed or lower-case spelling ("server_error") is only
+    # A type-prefixed name is all upper-case, so a mixed or lower-case spelling ("server_error") is only
     # ever a member name. Without this, "server_error" would also offer "ERROR" and fit two members.
     if tail and "_" not in tail and text.isupper():
         type_name = enum_name if enum_name is not None else _enum_type_name(members)
