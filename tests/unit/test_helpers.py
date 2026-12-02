@@ -498,7 +498,7 @@ def test_omicron_breakdown_lists_every_omicron_and_only_omicrons():
             [{"playerId": "p9", "name": "Fresh"}], _BREAKDOWN_UNITS, "specialskill_JEDIKNIGHTCAL03", [], [], 1,
             id="no-roster",
         ),
-        # A listed skill is unlocked, and proto3 leaves out a tier of 0.
+        # A listed skill is unlocked, and the service leaves out a tier of 0.
         pytest.param(
             [_cal_owner("p5", "Fresh", {"id": "specialskill_JEDIKNIGHTCAL03"})], _BREAKDOWN_UNITS,
             "specialskill_JEDIKNIGHTCAL03", [], [("p5", 0)], 0, id="tier-left-out",
@@ -555,7 +555,7 @@ _JKCAL03, _JKCAL02, _OTHER01 = "specialskill_JEDIKNIGHTCAL03", "uniqueskill_JEDI
             [(8, "TW"), (13, "Mode 13"), ("NEW_EVENT_OMICRON", "Mode NEW_EVENT_OMICRON")],
             id="unknown-name",
         ),
-        # proto3 leaves out the zero enum value.
+        # The service leaves out the zero enum value.
         pytest.param(_with_modes(**{_OTHER01: None}), {}, [(0, "Default"), (7, "TB"), (8, "TW")], id="mode-left-out"),
         pytest.param(
             _BREAKDOWN_SKILLS,

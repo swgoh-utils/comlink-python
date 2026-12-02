@@ -26,7 +26,7 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 def as_int(value: Any, default: int = 0) -> int:
     """Read a payload number, which arrives as a string as often as an int.
 
-    ``int64`` fields are quoted under proto3's JSON mapping (``"1655938556"``) and bare elsewhere,
+    ``int64`` fields arrive quoted in some responses (``"1655938556"``) and bare in others,
     so both parse. ``bool`` is never read as a number even though it subclasses ``int``:
     ``int(True)`` is ``1``, which would look like real data (a score, a timestamp).
 
@@ -174,8 +174,8 @@ def as_list(value: Any) -> list[Any]:
     """Read a repeated field, whether it arrived as a list or as a single element.
 
     A repeated field with one element can decode the same as a scalar field, so a lone object
-    is wrapped in a list. A missing field (``None``) is an empty list: proto3 omits empty
-    repeated fields. A tuple is converted to a list; any other value becomes its only element.
+    is wrapped in a list. A missing field (``None``) is an empty list: the service leaves out
+    empty repeated fields. A tuple is converted to a list; any other value becomes its only element.
 
     Args:
         value: The raw payload value.
