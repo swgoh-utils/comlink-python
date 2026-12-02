@@ -19,6 +19,7 @@ jobs:
     # The default httpx2 job keeps its original name.
     name: Integration Tests${{ matrix.backend == 'httpx' && ' (legacy httpx)' || '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +74,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: uv sync --group test
+        run: uv sync --locked --group test
 
       - name: Run integration tests
         env:
