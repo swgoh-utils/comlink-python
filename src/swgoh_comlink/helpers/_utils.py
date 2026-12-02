@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 import os
+import sys
 from pathlib import Path
 from typing import Any, Literal
 
@@ -18,8 +18,12 @@ _CLIENT_KINDS: dict[str, Literal["sync", "async"]] = {"SwgohComlink": "sync", "S
 
 
 def get_function_name() -> str:
-    """Return the name of the calling function"""
-    return f"{inspect.stack()[1].function}()"
+    """Return the name of the calling function.
+
+    Reads the caller's code object directly instead of building a record for every frame on the stack,
+    which keeps the cost constant no matter how deep the call stack is.
+    """
+    return f"{sys._getframe(1).f_code.co_name}()"
 
 
 def _client_kind(comlink: Any) -> Literal["sync", "async"] | None:
