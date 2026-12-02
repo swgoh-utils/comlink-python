@@ -115,7 +115,8 @@ def test_httpx2_limits_pass_through_unchanged() -> None:
 
 @on_httpx2
 def test_legacy_limits_are_converted_with_a_warning() -> None:
-    legacy = legacy_httpx.Limits(max_connections=7, max_keepalive_connections=3, keepalive_expiry=30.0)
+    # The legacy package's type on purpose, so hidden from type checkers.
+    legacy: Any = legacy_httpx.Limits(max_connections=7, max_keepalive_connections=3, keepalive_expiry=30.0)
     with pytest.warns(SwgohComlinkDeprecationWarning, match="pass httpx2.Limits instead") as rec:
         client = SwgohComlink(limits=legacy)
     assert rec[0].filename == __file__
