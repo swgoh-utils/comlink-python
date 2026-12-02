@@ -145,6 +145,8 @@ async def test_deprecated_env_var_warning_blames_the_caller(monkeypatch: pytest.
     monkeypatch.delenv("COMLINK_SECRET_KEY", raising=False)
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
+    # Whichever backend the suite runs on, only the environment variable warning is expected here.
+    monkeypatch.setattr(_base, "BACKEND", "httpx2")
     with pytest.warns(DeprecationWarning) as record:
         client = cls(verify_ssl=True)
     assert [w.filename for w in record] == [__file__]
