@@ -381,8 +381,9 @@ it asks for.
 
 ::: swgoh_comlink.StatCalc.calculator.StatCalc
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
@@ -398,8 +399,9 @@ it asks for.
 
 ::: swgoh_comlink.StatCalc.calculator_async.StatCalcAsync
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
@@ -413,8 +415,9 @@ it asks for.
 
 ::: swgoh_comlink.StatCalc.data_builder.builder.GameDataBuilder
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
@@ -424,8 +427,9 @@ it asks for.
 
 ::: swgoh_comlink.StatCalc.data_builder.builder_async.GameDataBuilderAsync
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
