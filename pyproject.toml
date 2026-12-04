@@ -71,6 +71,13 @@ addopts = [
     "--strict-markers",
 ]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Warnings are errors, except pytest's own notices of features it removes in pytest 10.
+filterwarnings = [
+    "error",
+    "ignore::pytest.PytestRemovedIn10Warning",
+]
+xfail_strict = true
 testpaths = ["tests"]
 markers = [
     "integration: tests that require an accessible comlink service",
@@ -176,8 +183,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Existing violations to address incrementally — do not add new suppressions
-"src/swgoh_comlink/helpers/*.py" = ["B007", "B904", "SIM102"]  # existing patterns to clean up
 # Examples assign results to named variables to show what each call returns
 "examples/**" = ["F841"]
 
@@ -211,9 +216,12 @@ sections = ["feat", "fix", "revert", "refactor", "perf", "docs"]
 
 [tool.coverage.run]
 source = ["swgoh_comlink"]
+branch = true
+# Generated at build time by hatch-vcs and git-ignored.
+omit = ["src/swgoh_comlink/_version.py"]
 
 [tool.coverage.report]
-fail_under = 40
+fail_under = 97
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",

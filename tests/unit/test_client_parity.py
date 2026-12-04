@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -14,7 +13,7 @@ from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 RUNTIME_NAMES = {"aclose": "close"}
 
 
-def _public_methods(cls: type) -> dict[str, Callable[..., Any]]:
+def _public_methods(cls: type) -> dict[str, Any]:
     return {name: member for name, member in inspect.getmembers(cls, callable) if not name.startswith("_")}
 
 
@@ -42,7 +41,7 @@ def test_every_async_method_exists_on_the_sync_client_with_the_same_signature(na
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
-def test_request_is_a_short_loop_without_retry_decisions(cls: type) -> None:
+def test_request_is_a_short_loop_without_retry_decisions(cls: type[SwgohComlink] | type[SwgohComlinkAsync]) -> None:
     source = inspect.getsource(cls._request)
     assert len(source.splitlines()) < 40
     for decision in ("retry_policy", "retry_delay", "jitter", "_hold_endpoint", "_hold_changed", "_pace_slot"):

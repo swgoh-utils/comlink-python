@@ -19,6 +19,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -42,10 +43,14 @@ jobs:
       - name: Check the generated sync client is current
         run: uv run --no-sync python .github/scripts/unasync.py --check
 
+      - name: Check uv.lock is current
+        run: uv lock --check
+
   # ── Type check ─────────────────────────────────────────────────────────
   type-check:
     name: Type Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -58,15 +63,16 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: uv sync --group typecheck
+        run: uv sync --locked --group typecheck
 
       - name: Run ty
-        run: uv run ty check src/swgoh_comlink/
+        run: uv run ty check
 
   # ── Test ───────────────────────────────────────────────────────────────
   test:
     name: Test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -86,14 +92,20 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --group test
+        run: uv sync --locked --group test
 
       - name: Check the GIL stays disabled after import
         # Fails if a dependency loads a C extension that is not marked free-threading safe.
         if: endsWith(matrix.python-version, 't')
         run: uv run python -c "import sys, swgoh_comlink; assert not sys._is_gil_enabled(), 'GIL re-enabled'"
 
+      # Only the leg that uploads the report pays for coverage tracing.
+      - name: Run tests
+        if: matrix.python-version != '3.12'
+        run: uv run python -m pytest tests/ -v
+
       - name: Run tests with coverage
+        if: matrix.python-version == '3.12'
         run: |
           uv run python -m pytest tests/ \
             --cov=swgoh_comlink \
@@ -112,6 +124,7 @@ jobs:
   test-legacy-httpx:
     name: Test (legacy httpx)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -139,6 +152,7 @@ jobs:
   docs:
     name: Docs
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -151,7 +165,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: uv sync --group docs
+        run: uv sync --locked --group docs
 
       - name: Build docs
         run: uv run mkdocs build --strict
@@ -160,6 +174,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -207,6 +222,7 @@ jobs:
   tls-trust:
     name: StatCalc download (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -235,6 +251,7 @@ jobs:
   parity:
     name: Offline StatCalc parity
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
