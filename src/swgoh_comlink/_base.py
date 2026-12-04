@@ -11,8 +11,10 @@ import hashlib
 import hmac
 import ipaddress
 import logging
+import math
 import os
 import re
+import socket
 import sys
 import time
 import warnings
@@ -20,14 +22,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar
-from urllib.parse import urlencode, urlparse, urlunparse
+from urllib.parse import urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 
 from ._http import BACKEND, LEGACY_REASON, httpx
 from .exceptions import (
+    SwgohComlinkConnectionError,
+    SwgohComlinkConnectTimeoutError,
     SwgohComlinkDecodeError,
     SwgohComlinkDeprecationWarning,
     SwgohComlinkException,
     SwgohComlinkHTTPError,
+    SwgohComlinkTimeoutError,
+    SwgohComlinkTransportError,
     SwgohComlinkTypeError,
     SwgohComlinkValueError,
 )
@@ -158,15 +164,171 @@ def param_alias(param: str, alias: str) -> Callable[[Callable[_P, _R]], Callable
     return decorator
 
 
+def _url_host(host: str | None) -> str:
+    """*host* as it is written in a URL: an IPv6 literal goes in brackets, anything else is unchanged."""
+    if host and not host.startswith("["):
+        try:
+            ipaddress.IPv6Address(host.partition("%")[0])
+        except ValueError:
+            return host
+        return f"[{host}]"
+    return str(host)
+
+
 def sanitize_url(url: str) -> str:
     """Make sure provided URL is in the expected format and return sanitized."""
     url = url.strip("/")
     if url.startswith("https"):
         parsed = urlparse(url)
         if parsed.port is None:
-            netloc = f"{parsed.hostname}:443"
+            netloc = f"{_url_host(parsed.hostname)}:443"
             url = urlunparse(parsed._replace(netloc=netloc))
     return url
+
+
+def _sanitized(name: str, url: str) -> str:
+    """``sanitize_url(url)``; a value the standard library cannot split raises a library error instead."""
+    try:
+        return sanitize_url(url)
+    except ValueError:
+        # The standard library's text quotes the part it could not read, which may be part of a password.
+        raise SwgohComlinkValueError(f"{name} {_redact_userinfo(url)!r} is not a valid URL") from None
+
+
+def _check_service_url(url: str, url_base: str) -> None:
+    """Raise unless the ``url`` argument *url* names a host and *url_base*, built from it, is an http(s) URL.
+
+    Both are checked: ``port`` rebuilds the URL around its host name, which turns a URL without one into
+    ``http://None:<port>``.
+    """
+    try:
+        has_host = urlsplit(url).hostname is not None
+    except ValueError:
+        has_host = False
+    parsed = _parse_url("url", url_base)
+    if has_host and parsed.scheme in ("http", "https") and parsed.host:
+        return
+    shown = _redact_userinfo(url)
+    candidate = shown.strip()
+    hint = ""
+    # No suggestion when the redaction may have removed more than credentials: it would name the wrong host.
+    unambiguous = _WELL_FORMED_USERINFO.sub(r"\1", url, count=1) == shown
+    if unambiguous and candidate and "://" not in candidate and not candidate.startswith("/"):
+        hint = f" If the scheme is missing, pass 'http://{candidate.rstrip('/')}'."
+    raise SwgohComlinkValueError(
+        f"url must be an http or https URL with a host, such as 'http://localhost:3000'; got {shown!r}.{hint}"
+    )
+
+
+def _parse_url(name: str, url: str) -> httpx.URL:
+    """*url* parsed as the HTTP clients parse their base URL; an unparseable one raises a library error."""
+    try:
+        return httpx.URL(url)
+    except httpx.InvalidURL as exc:
+        shown = _redact_userinfo(url)
+        if _WELL_FORMED_USERINFO.sub(r"\1", url, count=1) == shown:
+            raise SwgohComlinkValueError(f"{name} {shown!r} is not a valid URL: {exc}") from exc
+        # The credentials did not parse as such (a password holding "/", "?" or "#"), so the library's own text
+        # may quote part of them: leave it out, along with the exception that carries it.
+        raise SwgohComlinkValueError(f"{name} {shown!r} is not a valid URL") from None
+
+
+# An optional ``scheme://`` (or ``//``), then everything up to the LAST ``@``. Unlike ``urlsplit``, this finds
+# credentials in a value with no scheme, such as ``user:secret@host:3000`` (``user:`` is not taken for a scheme
+# because no ``//`` follows it), and in one whose password holds an unencoded ``/``, ``?`` or ``#``. It is used only
+# on values that are being rejected, where hiding too much is better than showing a password.
+_USERINFO = re.compile(r"^(\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//)?).*@", re.DOTALL)
+# The same, for credentials that end before the first ``/``, ``?`` or ``#``, as valid ones do.
+_WELL_FORMED_USERINFO = re.compile(r"^(\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//)?)[^/?#]*@")
+
+
+def _redact_userinfo(url: str) -> str:
+    """*url* with everything up to its last ``@`` removed, for an error message about a URL being rejected."""
+    return _USERINFO.sub(r"\1", url, count=1)
+
+
+def _without_userinfo(url: str) -> str:
+    """*url* with any ``user:password@`` removed, so it can be shown in a message."""
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
+def _type_name(value: object) -> str:
+    """The type of *value* as a reader would import it, such as ``httpx.Timeout`` (private submodules dropped)."""
+    cls = type(value)
+    if cls.__module__ == "builtins":
+        return cls.__qualname__
+    public = [part for part in cls.__module__.split(".") if not part.startswith("_")]
+    return ".".join([*public, cls.__qualname__])
+
+
+def _check_timeout(name: str, value: object) -> float | httpx.Timeout | None:
+    """Validate a timeout argument: ``None``, a finite positive number of seconds, or a ``Timeout`` of the backend.
+
+    A ``Timeout`` is passed through as given. An ``int`` is compared without converting it, so one too large to
+    be a float is rejected here rather than escaping as ``OverflowError``.
+    """
+    if value is None or isinstance(value, httpx.Timeout):
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SwgohComlinkTypeError(
+            f"{name} must be a number, None or an instance of {httpx.__name__}.Timeout, got {_type_name(value)}."
+        )
+    finite = value <= sys.float_info.max if isinstance(value, int) else math.isfinite(value)
+    if not (finite and value > 0):
+        raise SwgohComlinkValueError(f"{name} must be a finite, positive number of seconds.")
+    return value
+
+
+# How each transport failure of the HTTP package is reported, most specific first: the library class and the
+# kind of failure named in the message. ``None`` lets ``_connect_failure`` name it from the underlying error.
+_TRANSPORT_FAILURES: tuple[tuple[type[Exception], type[SwgohComlinkTransportError], str | None], ...] = (
+    (httpx.ConnectTimeout, SwgohComlinkConnectTimeoutError, "timed out connecting"),
+    (httpx.PoolTimeout, SwgohComlinkConnectTimeoutError, "timed out waiting for a free connection in the pool"),
+    (httpx.ConnectError, SwgohComlinkConnectionError, None),
+    (httpx.ReadTimeout, SwgohComlinkTimeoutError, "timed out waiting for the response"),
+    (httpx.WriteTimeout, SwgohComlinkTimeoutError, "timed out sending the request"),
+    (httpx.TimeoutException, SwgohComlinkTimeoutError, "timed out"),
+    (httpx.ReadError, SwgohComlinkTransportError, "connection broke while reading the response"),
+    (httpx.WriteError, SwgohComlinkTransportError, "connection broke while sending the request"),
+    (httpx.RemoteProtocolError, SwgohComlinkTransportError, "the server broke the HTTP protocol"),
+    (httpx.LocalProtocolError, SwgohComlinkTransportError, "the request could not be sent over HTTP"),
+    (httpx.UnsupportedProtocol, SwgohComlinkTransportError, "unsupported URL scheme"),
+    (httpx.ProxyError, SwgohComlinkTransportError, "proxy error"),
+    (httpx.TooManyRedirects, SwgohComlinkTransportError, "too many redirects"),
+    (httpx.DecodingError, SwgohComlinkTransportError, "the response body could not be decoded"),
+)
+
+
+def _connect_failure(error: BaseException) -> str:
+    """Name why a connection could not be made, from the OS error behind the HTTP package's ``ConnectError``."""
+    seen: set[int] = set()
+    cause: BaseException | None = error
+    while cause is not None and id(cause) not in seen:
+        seen.add(id(cause))
+        if isinstance(cause, ConnectionRefusedError):
+            return "connection refused"
+        if isinstance(cause, socket.gaierror):
+            return "host name could not be resolved"
+        cause = cause.__cause__ or cause.__context__
+    return "could not connect"
+
+
+def _transport_failure(error: Exception, method: str, endpoint: str, url: str) -> SwgohComlinkTransportError:
+    """The library exception for *error*, a transport failure of the HTTP package on ``method /endpoint`` to *url*.
+
+    *url* must already be free of credentials. The message ends with the HTTP package's own text, when it has any.
+    """
+    error_cls, kind = SwgohComlinkTransportError, "request failed"
+    for library_cls, mapped_cls, mapped_kind in _TRANSPORT_FAILURES:
+        if isinstance(error, library_cls):
+            error_cls, kind = mapped_cls, mapped_kind or _connect_failure(error)
+            break
+    detail = str(error).strip()
+    message = f"{method} /{endpoint} to {url} failed: {kind}" + (f" ({detail})" if detail else "")
+    return error_cls(message, method=method, endpoint=endpoint, url=url)
 
 
 # Directory of this package, so a warning can be attributed to the first frame outside it.
@@ -303,7 +465,15 @@ def _lookup_name(kind: str, table: dict[str, int], name: str) -> int:
 def _replace_port(url: str, port: int) -> str:
     """Return *url* with its port set to *port*, keeping its scheme and host."""
     parsed = urlparse(url)
-    return urlunparse(parsed._replace(netloc=f"{parsed.hostname}:{port}"))
+    return urlunparse(parsed._replace(netloc=f"{_url_host(parsed.hostname)}:{port}"))
+
+
+def _with_port(name: str, url: str, port: int) -> str:
+    """``_replace_port(url, port)``; a value the standard library cannot split raises a library error instead."""
+    try:
+        return _replace_port(url, port)
+    except ValueError:
+        raise SwgohComlinkValueError(f"{name} {_redact_userinfo(url)!r} is not a valid URL") from None
 
 
 class SwgohComlinkBase:
@@ -365,12 +535,14 @@ class SwgohComlinkBase:
         max_response_bytes: int | None = None,
         max_game_data_bytes: int | None = None,
         limits: httpx.Limits | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        game_data_timeout: float | httpx.Timeout | None = None,
     ):
         from swgoh_comlink import version
 
         self.__version__ = version
-        self.url_base = sanitize_url(url)
-        self.stats_url_base = sanitize_url(stats_url)
+        self.url_base = _sanitized("url", url)
+        self.stats_url_base = _sanitized("stats_url", stats_url)
         self.hmac = False
         self.verify_ssl = verify_ssl
         # NaN fails the >= comparison, so it is rejected here along with negatives.
@@ -387,6 +559,8 @@ class SwgohComlinkBase:
         self._pacer = _Pacer(retry.min_interval, retry.unpaced_endpoints) if retry is not None else None
         self.max_response_bytes = _check_size_limit("max_response_bytes", max_response_bytes)
         self.max_game_data_bytes = _check_size_limit("max_game_data_bytes", max_game_data_bytes)
+        self.timeout = _check_timeout("timeout", timeout)
+        self.game_data_timeout = _check_timeout("game_data_timeout", game_data_timeout)
         _warn_legacy_backend()
         limits = _coerce_limits(limits)
         self.limits = limits
@@ -396,13 +570,22 @@ class SwgohComlinkBase:
 
         # host replaces url and stats_url outright; port and stats_port alone replace only their ports
         if host:
-            self.url_base = self.PROTOCOL + f"://{host}:{3000 if port is None else port}"
-            self.stats_url_base = self.PROTOCOL + f"://{host}:{3223 if stats_port is None else stats_port}"
+            # Formatted as the f-string did before brackets were added, so a non-str host (such as an
+            # ipaddress object) still works.
+            host_text = _url_host(format(host))
+            self.url_base = self.PROTOCOL + f"://{host_text}:{3000 if port is None else port}"
+            self.stats_url_base = self.PROTOCOL + f"://{host_text}:{3223 if stats_port is None else stats_port}"
         else:
+            # stats_url is left unchecked: many callers never use the stats service, and an unusable value only
+            # fails when a stats call is made.
             if port is not None:
-                self.url_base = _replace_port(self.url_base, port)
+                self.url_base = _with_port("url", self.url_base, port)
+            _check_service_url(url, self.url_base)
             if stats_port is not None:
-                self.stats_url_base = _replace_port(self.stats_url_base, stats_port)
+                self.stats_url_base = _with_port("stats_url", self.stats_url_base, stats_port)
+        # The HTTP clients parse these when they are built; fail here with a library error instead.
+        _parse_url("url", self.url_base)
+        _parse_url("stats_url", self.stats_url_base)
 
         self.access_key, self.secret_key = self._resolve_credentials(access_key, secret_key)
         if self.access_key and self.secret_key:
@@ -412,7 +595,7 @@ class SwgohComlinkBase:
                     "HMAC signing is on but %s uses plain HTTP to a non-loopback host. Signing does not protect "
                     "responses from being altered in transit or stop signed requests from being replayed; use "
                     "https or a private network.",
-                    " and ".join(plain),
+                    " and ".join(_without_userinfo(url) for url in plain),
                 )
         elif self.access_key or self.secret_key:
             present, missing = ("access_key", "secret_key") if self.access_key else ("secret_key", "access_key")
@@ -446,6 +629,21 @@ class SwgohComlinkBase:
             )
         access, secret = (arg or value for arg, value in zip(args, env_values, strict=True))
         return access, secret
+
+    @property
+    def _client_timeout(self) -> float | httpx.Timeout:
+        """The timeout the HTTP clients are built with: ``timeout``, or ``DEFAULT_TIMEOUT`` when it is None."""
+        return DEFAULT_TIMEOUT if self.timeout is None else self.timeout
+
+    @property
+    def _data_timeout(self) -> float | httpx.Timeout:
+        """The timeout of a ``/data`` request: ``game_data_timeout``, or ``GAME_DATA_TIMEOUT`` when it is None."""
+        return GAME_DATA_TIMEOUT if self.game_data_timeout is None else self.game_data_timeout
+
+    def _transport_error(self, error: Exception, method: str, endpoint: str, stats: bool) -> SwgohComlinkTransportError:
+        """The library exception for *error*, a transport failure of the HTTP package on one attempt."""
+        url = _without_userinfo(self.stats_url_base if stats else self.url_base)
+        return _transport_failure(error, method, endpoint, url)
 
     def _size_limit(self, endpoint: str, stats: bool) -> tuple[str, int | None]:
         """The name and value of the response size limit for *endpoint*: ``/data`` has its own."""
@@ -550,8 +748,9 @@ class SwgohComlinkBase:
     # ── Sans-I/O request core ────────────────────────────────────────────
     #
     # Each client's _request is a short loop over these: admit the attempt (sleeping the waits _admission
-    # hands out), send it, and on an HTTP error ask _retry_wait whether to go round again. Only sending,
-    # sleeping and cancellation differ between the runtimes, so only they live in the clients.
+    # hands out), send it, and on an HTTP error or a failure to connect ask _retry_wait whether to go round
+    # again. Only sending, sleeping and cancellation differ between the runtimes, so only they live in the
+    # clients.
 
     def _prepare_request(
         self,
@@ -559,7 +758,7 @@ class SwgohComlinkBase:
         endpoint: str,
         payload: dict[str, Any] | list[Any] | None,
         stats: bool,
-        timeout: float | None,
+        timeout: float | httpx.Timeout | None,
     ) -> _PreparedRequest:
         """Build one attempt. Headers, including the HMAC signature, are rebuilt for every attempt."""
         method = method.upper()
@@ -602,7 +801,9 @@ class SwgohComlinkBase:
             self._log,
         )
 
-    def _retry_wait(self, error: SwgohComlinkHTTPError, attempt: int, endpoint: str, stats: bool) -> float | None:
+    def _retry_wait(
+        self, error: SwgohComlinkHTTPError | SwgohComlinkTransportError, attempt: int, endpoint: str, stats: bool
+    ) -> float | None:
         """Decide what follows attempt *attempt* at *endpoint* failing with *error*.
 
         Returns ``None`` when the client must re-raise *error*, otherwise the seconds to carry into the next

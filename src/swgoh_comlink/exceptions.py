@@ -23,6 +23,10 @@ __all__ = [
     "SwgohComlinkRateLimitError",
     "SwgohComlinkUnavailableError",
     "SwgohComlinkClientError",
+    "SwgohComlinkTransportError",
+    "SwgohComlinkConnectionError",
+    "SwgohComlinkTimeoutError",
+    "SwgohComlinkConnectTimeoutError",
 ]
 
 # Error ``code`` values that mean "too many requests". Game error codes of the
@@ -181,6 +185,69 @@ class SwgohComlinkClientError(SwgohComlinkHTTPError):
     """Raised on a 4xx status other than 429: the request itself was rejected.
 
     Retrying the same request will not succeed.
+    """
+
+
+class SwgohComlinkTransportError(SwgohComlinkException):
+    """Raised when a request and its response could not be exchanged with the service.
+
+    Covers every network-level failure: the connection could not be made, it broke while the request or
+    response was in transit, the server broke the HTTP protocol, a timeout ran out, the URL scheme is not
+    supported, or redirects did not end. The subclasses identify failures to connect and timeouts; any other
+    failure raises this class itself. The exception is raised from the HTTP package's own exception, which
+    stays available as ``__cause__``.
+
+    ``str(exc)`` names the method, the endpoint, the service and the kind of failure, followed by the HTTP
+    package's message in parentheses when it has one, for example
+    ``"POST /player to http://localhost:3000 failed: connection refused ([Errno 61] Connection refused)"``.
+    It never contains credentials, headers or the request body.
+
+    Attributes:
+        method: The HTTP method of the request, such as ``"POST"``.
+        endpoint: The endpoint, without its leading slash, such as ``"player"``. A stats request includes its
+            query string, such as ``"api?flags=calcGP"``.
+        url: The base URL the request was sent to, with any user name and password removed.
+    """
+
+    def __init__(self, message: str, *, method: str, endpoint: str, url: str) -> None:
+        super().__init__(message)
+        self.method = method
+        self.endpoint = endpoint
+        self.url = url
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(method={self.method!r}, endpoint={self.endpoint!r}, url={self.url!r})"
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # As for SwgohComlinkHTTPError: the default reduce would call ``cls(*self.args)`` without the required
+        # keywords, so pass them explicitly for pickle and copy.
+        rebuild = functools.partial(type(self), *self.args, method=self.method, endpoint=self.endpoint, url=self.url)
+        return rebuild, (), self.__dict__
+
+
+class SwgohComlinkConnectionError(SwgohComlinkTransportError):
+    """Raised when no connection to the service could be established, so the request was never sent.
+
+    Covers a refused connection, a host name that could not be resolved, a connect timeout and a timeout
+    waiting for a free connection in the pool. Because the service never received the request, sending it
+    again is safe; ``RetryPolicy(retry_connect_errors=True)`` makes the clients do so.
+    """
+
+
+class SwgohComlinkTimeoutError(SwgohComlinkTransportError):
+    """Raised when a timeout of any kind ran out: connecting, sending the request or reading the response.
+
+    A timeout after the request was sent (a read or write timeout) does not tell whether the service acted on
+    the request, so the clients never retry it. Timeouts are set with the clients' ``timeout`` and
+    ``game_data_timeout`` arguments.
+    """
+
+
+class SwgohComlinkConnectTimeoutError(SwgohComlinkConnectionError, SwgohComlinkTimeoutError):
+    """Raised when connecting, or waiting for a pooled connection, timed out.
+
+    Both a :class:`SwgohComlinkConnectionError` (the request was never sent) and a
+    :class:`SwgohComlinkTimeoutError`, so a handler for either catches it.
     """
 
 
