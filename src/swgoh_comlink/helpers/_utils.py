@@ -36,6 +36,15 @@ def _client_kind(comlink: Any) -> Literal["sync", "async"] | None:
 def get_enum_key_by_value(enum_dict: dict[str, Any], category: Any, enum_value: Any, default_return: Any = None) -> Any:
     """
     Return the key from enum_dict for the given enum_value.
+
+    Args:
+        enum_dict: Enum categories mapped to their name-to-value dictionaries, as `get_enums()` returns.
+        category: The category to look in, for example `"CombatType"`.
+        enum_value: The value to find the name for.
+        default_return: What to return when the category or the value is not found.
+
+    Returns:
+        The first name in the category whose value equals `enum_value`, or `default_return`.
     """
     enum_values: dict[str, Any] | None = enum_dict.get(category)
     if enum_values:
