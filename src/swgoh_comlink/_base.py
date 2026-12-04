@@ -19,7 +19,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
-from typing import Any, ClassVar, Self, TypedDict
+from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar
 from urllib.parse import urlencode, urlparse, urlunparse
 
 from ._http import BACKEND, LEGACY_REASON, httpx
@@ -129,19 +129,29 @@ class _PreparedRequest:
     limit: int | None
 
 
-def param_alias(param: str, alias: str) -> Callable[..., Any]:
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def param_alias(param: str, alias: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     """Decorator to support legacy camelCase parameter aliases.
 
     Translates a keyword argument from *alias* to *param* so callers
-    can use either spelling.
+    can use either spelling. When both are passed, *alias* wins.
+    Type checkers see the decorated function's own signature and return type, so the alias is a runtime-only
+    spelling.
     """
 
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+    def decorator(func: Callable[_P, _R]) -> Callable[_P, _R]:
         @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            if alias in kwargs:
-                kwargs[param] = kwargs.pop(alias)
-            return func(*args, **kwargs)
+        def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+            if alias not in kwargs:
+                return func(*args, **kwargs)
+            # The alias is not part of _P, so the renamed keywords no longer match it.
+            renamed: dict[str, Any] = {key: value for key, value in kwargs.items() if key != alias}
+            renamed[param] = kwargs[alias]
+            untyped: Callable[..., _R] = func
+            return untyped(*args, **renamed)
 
         return wrapper
 

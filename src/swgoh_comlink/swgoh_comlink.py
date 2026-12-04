@@ -14,6 +14,7 @@ from typing import Any, cast
 from . import retry as _retry
 from ._base import (
     DEFAULT_TIMEOUT,
+    DEFAULT_VERSION_CACHE_TTL,
     GAME_DATA_TIMEOUT,
     CachedEnums,
     SwgohComlinkBase,
@@ -33,6 +34,7 @@ from .exceptions import (
     SwgohComlinkValueError,
 )
 from .helpers import Constants, DataItems
+from .retry import RetryPolicy
 
 __all__ = ["SwgohComlink"]
 
@@ -90,8 +92,38 @@ class SwgohComlink(SwgohComlinkBase):
     __comlink_type__ = "SwgohComlink"
     _log = logger
 
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**kwargs)
+    def __init__(
+        self,
+        url: str = "http://localhost:3000",
+        stats_url: str = "http://localhost:3223",
+        access_key: str | None = None,
+        secret_key: str | None = None,
+        host: str | None = None,
+        port: int | None = None,
+        stats_port: int | None = None,
+        verify_ssl: bool = True,
+        version_cache_ttl: float = DEFAULT_VERSION_CACHE_TTL,
+        *,
+        retry: RetryPolicy | None = None,
+        max_response_bytes: int | None = None,
+        max_game_data_bytes: int | None = None,
+        limits: httpx.Limits | None = None,
+    ) -> None:
+        super().__init__(
+            url=url,
+            stats_url=stats_url,
+            access_key=access_key,
+            secret_key=secret_key,
+            host=host,
+            port=port,
+            stats_port=stats_port,
+            verify_ssl=verify_ssl,
+            version_cache_ttl=version_cache_ttl,
+            retry=retry,
+            max_response_bytes=max_response_bytes,
+            max_game_data_bytes=max_game_data_bytes,
+            limits=limits,
+        )
         self._version_lock = threading.Lock()
         self._enums_lock = threading.Lock()
         self.client = httpx.Client(
