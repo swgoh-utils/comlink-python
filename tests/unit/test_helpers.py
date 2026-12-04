@@ -370,8 +370,8 @@ class TestGetUnitFromSkill:
     def test_found(self):
 
         units = [
-            {"baseId": "UNIT1", "nameKey": "Unit One", "skillReference": [{"id": "skill_X"}]},
-            {"baseId": "UNIT2", "nameKey": "Unit Two", "skillReference": [{"id": "skill_Y"}]},
+            {"baseId": "UNIT1", "nameKey": "Unit One", "skillReference": [{"skillId": "skill_X"}]},
+            {"baseId": "UNIT2", "nameKey": "Unit Two", "skillReference": [{"skillId": "skill_Y"}]},
         ]
         result = get_unit_from_skill(units, "skill_Y")
         assert result is not None
@@ -528,7 +528,7 @@ _JKCAL03, _JKCAL02, _OTHER01 = "specialskill_JEDIKNIGHTCAL03", "uniqueskill_JEDI
 @pytest.mark.parametrize(
     ("skills", "kwargs", "expected"),
     [
-        pytest.param(_BREAKDOWN_SKILLS, {}, [(7, "TB"), (8, "TW"), (13, "Mode 13")], id="numbers"),
+        pytest.param(_BREAKDOWN_SKILLS, {}, [(7, "TB"), (8, "TW"), (13, "PVE Event")], id="numbers"),
         # enums=True sends the member name.
         pytest.param(
             _with_modes(
@@ -539,20 +539,20 @@ _JKCAL03, _JKCAL02, _OTHER01 = "specialskill_JEDIKNIGHTCAL03", "uniqueskill_JEDI
                 }
             ),
             {},
-            [(7, "TB"), (8, "TW"), (13, "Mode 13")],
+            [(7, "TB"), (8, "TW"), (13, "PVE Event")],
             id="enum-names",
         ),
         pytest.param(
             _with_modes(**{_JKCAL02: "OMICRONMODE_TERRITORYWAROMICRON", _OTHER01: "13"}),
             {},
-            [(7, "TB"), (8, "TW"), (13, "Mode 13")],
+            [(7, "TB"), (8, "TW"), (13, "PVE Event")],
             id="type-prefixed-and-numeric-string",
         ),
         # A mode added by a newer game version keeps its name and sorts after the numbered modes.
         pytest.param(
             _with_modes(**{_JKCAL03: "NEW_EVENT_OMICRON"}),
             {},
-            [(8, "TW"), (13, "Mode 13"), ("NEW_EVENT_OMICRON", "Mode NEW_EVENT_OMICRON")],
+            [(8, "TW"), (13, "PVE Event"), ("NEW_EVENT_OMICRON", "Mode NEW_EVENT_OMICRON")],
             id="unknown-name",
         ),
         # proto3 leaves out the zero enum value.

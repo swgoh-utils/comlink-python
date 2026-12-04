@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, overload
 from ..exceptions import SwgohComlinkValueError
 from ._constants import Constants
 from ._utils import _client_kind, get_function_name
+from ._wire import parse_enum
 
 if TYPE_CHECKING:
     from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
@@ -21,6 +22,17 @@ _DEFAULT_INITIAL_STEP = 1024
 _DEFAULT_BATCH_SIZE = 50
 
 Leagues: tuple[str, ...] = tuple(Constants.LEAGUES.keys())
+
+# The GameEventType member of a Grand Arena event. The type arrives as the number or, with enums=True, as the name.
+_GAC_EVENT_TYPES = {"TERRITORY_TOURNAMENT_EVENT": 10}
+
+
+def _is_gac_event(event: Any) -> bool:
+    """Whether a ``gameEvent`` entry is a Grand Arena event; an entry with no readable ``type`` is not."""
+    return (
+        isinstance(event, dict)
+        and parse_enum(event.get("type"), _GAC_EVENT_TYPES, enum_name="GameEventType") is not None
+    )
 
 
 # ── Boundary probing helpers ──────────────────────────────────────────
@@ -158,7 +170,7 @@ def get_current_gac_event(comlink: Any) -> dict[str, Any] | Coroutine[Any, Any, 
 
     current_events = comlink.get_events()
 
-    gac_events: list[dict[str, Any]] = [event for event in current_events.get("gameEvent", []) if event["type"] == 10]
+    gac_events: list[dict[str, Any]] = [event for event in current_events.get("gameEvent", []) if _is_gac_event(event)]
     if not gac_events:
         raise SwgohComlinkValueError(f"{get_function_name()}: No active GAC event found.")
     return gac_events[0]
@@ -183,7 +195,7 @@ async def async_get_current_gac_event(comlink: Any) -> dict[str, Any]:
 
     current_events = await comlink.get_events()
 
-    gac_events: list[dict[str, Any]] = [event for event in current_events.get("gameEvent", []) if event["type"] == 10]
+    gac_events: list[dict[str, Any]] = [event for event in current_events.get("gameEvent", []) if _is_gac_event(event)]
     if not gac_events:
         raise SwgohComlinkValueError(f"{get_function_name()}: No active GAC event found.")
     return gac_events[0]

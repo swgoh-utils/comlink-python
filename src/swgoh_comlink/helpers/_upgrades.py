@@ -9,12 +9,18 @@ from typing import Any, Literal, TypedDict
 
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
+from ._stat_data import ITEM_TYPES
 from ._utils import get_function_name
+from ._wire import as_int, parse_enum
 
-# recipe.ingredients[].type (ItemType), as integers (enums=False) or names (enums=True)
-_CURRENCY = {3, "CURRENCY"}
-_MATERIAL = {7, "MATERIAL"}
-_EQUIPMENT = {11, "EQUIPMENT"}
+# recipe.ingredients[].type (ItemType): a number (enums=False) or a member name (enums=True), bare (CURRENCY) or
+# type-prefixed (ITEMTYPE_CURRENCY); parse_enum reads every spelling, as the item helpers do.
+_ITEM_TYPE_NUMBERS = {name: number for number, name in ITEM_TYPES.items()}
+# as_int's answer for a quantity it cannot read; no real quantity is this large.
+_UNREADABLE = -(2**63)
+_CURRENCY = "CURRENCY"
+_MATERIAL = "MATERIAL"
+_EQUIPMENT = "EQUIPMENT"
 # Currency ingredient id -> UpgradeCost field. Ship abilities charge Ship Building Materials (SHIP_GRIND)
 # where everything else charges credits (GRIND).
 _CURRENCY_FIELDS: dict[str, Literal["credits", "ship_credits"]] = {"GRIND": "credits", "SHIP_GRIND": "ship_credits"}
@@ -111,14 +117,24 @@ def _empty_cost() -> UpgradeCost:
     return {"credits": 0, "ship_credits": 0, "materials": {}, "equipment": {}}
 
 
+def _quantity(value: Any, what: str) -> int:
+    """Read a cost quantity as a whole number. An absent quantity is 0: the service leaves out a zero."""
+    if not value:
+        return 0
+    quantity = as_int(value, _UNREADABLE)
+    if quantity == _UNREADABLE:
+        raise SwgohComlinkValueError(f"{what} has a quantity that is not a whole number: {value!r}")
+    return quantity
+
+
 def _add_cost(total: UpgradeCost, cost: Mapping[str, Any], times: int = 1) -> None:
     """Add ``times`` x ``cost`` into ``total``; fields missing from ``cost`` count as zero."""
-    total["credits"] += int(cost.get("credits") or 0) * times
-    total["ship_credits"] += int(cost.get("ship_credits") or 0) * times
+    total["credits"] += _quantity(cost.get("credits"), "cost 'credits'") * times
+    total["ship_credits"] += _quantity(cost.get("ship_credits"), "cost 'ship_credits'") * times
     for field in ("materials", "equipment"):
         bucket = total[field]
         for item_id, quantity in (cost.get(field) or {}).items():
-            bucket[item_id] = bucket.get(item_id, 0) + int(quantity) * times
+            bucket[item_id] = bucket.get(item_id, 0) + _quantity(quantity, f"cost {field} {item_id!r}") * times
 
 
 def _recipe_cost(recipe: dict[str, Any], func_name: str) -> UpgradeCost:
@@ -132,15 +148,16 @@ def _recipe_cost(recipe: dict[str, Any], func_name: str) -> UpgradeCost:
             raise SwgohComlinkValueError(
                 f"{func_name}: recipe {recipe.get('id')!r} charges {low} to {high} of {item_id!r}, not one quantity"
             )
-        quantity = int(low or 0)
-        if kind in _CURRENCY:
+        quantity = _quantity(low, f"{func_name}: recipe {recipe.get('id')!r} ingredient {item_id!r}")
+        item_type = parse_enum(kind, _ITEM_TYPE_NUMBERS, enum_name="ItemType")
+        if item_type == _CURRENCY:
             if item_id not in _CURRENCY_FIELDS:
                 raise SwgohComlinkValueError(
                     f"{func_name}: recipe {recipe.get('id')!r} charges unsupported currency {item_id!r}"
                 )
             cost[_CURRENCY_FIELDS[item_id]] += quantity
-        elif kind in _MATERIAL or kind in _EQUIPMENT:
-            bucket = cost["materials"] if kind in _MATERIAL else cost["equipment"]
+        elif item_type in (_MATERIAL, _EQUIPMENT):
+            bucket = cost["materials"] if item_type == _MATERIAL else cost["equipment"]
             bucket[item_id] = bucket.get(item_id, 0) + quantity
         else:
             raise SwgohComlinkValueError(

@@ -719,14 +719,22 @@ LANGUAGES: list[str] = [
 OMICRON_MODE: dict[int, str] = {
     0: "Default",
     1: "ALL",
+    2: "PVE",
+    3: "PVP",
     4: "Raid",
+    5: "Territory Strike",
+    6: "Territory Covert",
     7: "TB",
     8: "TW",
     9: "GAC",
+    10: "War",
     11: "Conquest",
     12: "Galactic Challenge",
+    13: "PVE Event",
     14: "GAC (3v3)",
     15: "GAC (5v5)",
+    16: "Galactic Challenge (3v3)",
+    17: "Galactic Challenge (5v5)",
 }
 
 # ---------------------------------------------------------------------------
