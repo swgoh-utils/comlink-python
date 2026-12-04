@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
 from typing import TYPE_CHECKING, Any, overload
 
 from ..exceptions import SwgohComlinkValueError
@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_INITIAL_STEP = 1024
 _DEFAULT_BATCH_SIZE = 50
+# Widest sliding window of the limited async scan. Brackets are started in ascending order, so when the scan runs past
+# the last bracket, at most about this many requests are wasted.
+_SLOW_START_MAX_WIDTH = 12
 
 Leagues: tuple[str, ...] = tuple(Constants.LEAGUES.keys())
 
@@ -204,6 +207,59 @@ async def async_get_current_gac_event(comlink: Any) -> dict[str, Any]:
 # ── Bracket scanning ─────────────────────────────────────────────────
 
 
+def _warn_if_unknown_league(league: str) -> None:
+    """Log one warning when *league* is not a known league name; the name is still used as given."""
+    if league.lower() not in Constants.LEAGUES:
+        logger.warning(
+            "GAC league %r is not a known league name (known names: %s). The name is sent as given, so an empty "
+            "result may mean the name is wrong.",
+            league,
+            ", ".join(Leagues),
+        )
+
+
+def _event_instance(current_gac_event: dict[str, Any]) -> str:
+    return f"{current_gac_event['id']}:{current_gac_event['instance'][0]['id']}"
+
+
+async def _fetch_window(
+    fetch: Callable[[int], Coroutine[Any, Any, list[Any]]],
+    indices: Sequence[int],
+    *,
+    stop_at_empty: bool = True,
+    width: int = _DEFAULT_BATCH_SIZE,
+) -> dict[int, list[Any]]:
+    """Fetch *indices* with at most ``width`` (at most ``_DEFAULT_BATCH_SIZE``) requests in flight, each starting as a slot frees.
+
+    Indices are handed out in ascending order. With ``stop_at_empty``, once a worker sees an empty bracket no higher
+    index is started, because brackets are contiguous and everything above it would be empty too. When a request
+    fails, the other workers are cancelled and awaited before the original exception propagates.
+    """
+    results: dict[int, list[Any]] = {}
+    pending = iter(indices)
+    first_empty: int | None = None
+
+    async def worker() -> None:
+        nonlocal first_empty
+        for index in pending:
+            if stop_at_empty and first_empty is not None and index > first_empty:
+                return
+            players = await fetch(index)
+            results[index] = players
+            if not players and (first_empty is None or index < first_empty):
+                first_empty = index
+
+    workers = [asyncio.ensure_future(worker()) for _ in range(min(width, _DEFAULT_BATCH_SIZE, len(indices)))]
+    try:
+        await asyncio.gather(*workers)
+    except (Exception, asyncio.CancelledError):
+        for task in workers:
+            task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+        raise
+    return results
+
+
 @overload
 def get_gac_brackets(comlink: SwgohComlink, league: str, limit: int = 0) -> dict[int, Any]: ...
 @overload
@@ -213,8 +269,15 @@ def get_gac_brackets(
 def get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> dict[int, Any] | Coroutine[Any, Any, dict[int, Any]]:
     """Scan currently running GAC brackets for the requested league.
 
-    Uses exponential probing with binary search to find the last non-empty
-    bracket before fetching all bracket data.
+    With ``limit`` set, the scan skips the boundary search and stops at the first empty bracket or once
+    ``limit`` brackets are collected, so ``limit=n`` costs at most ``n`` requests and ``limit=1`` costs one.
+    A sync client requests brackets one at a time from index 0; an async client does so concurrently (see
+    :func:`async_get_gac_brackets`). With no limit, exponential probing with binary search finds the last non-empty
+    bracket, and only the brackets below it that the search did not already fetch are requested. Each
+    bracket is requested once per call.
+
+    A ``league`` that is not one of the known names (``Constants.LEAGUES``, compared ignoring case) is
+    logged as a warning, since an empty result may mean the name is wrong. The name is still sent as given.
 
     Args:
         comlink: Instance of SwgohComlink. An instance of SwgohComlinkAsync is also accepted, in which case
@@ -241,36 +304,50 @@ def get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> dict[int, Any
         err_msg = f"{get_function_name()}: 'league' type <str> argument is required."
         raise SwgohComlinkValueError(err_msg)
 
-    current_gac_event = get_current_gac_event(comlink)
+    _warn_if_unknown_league(league)
+    event_instance = _event_instance(get_current_gac_event(comlink))
+    fetched: dict[int, list[Any]] = {}
 
-    event_instance = f"{current_gac_event['id']}:{current_gac_event['instance'][0]['id']}"
-
-    def _probe(index: int) -> bool:
+    def _fetch(index: int) -> list[Any]:
         group_id = f"{event_instance}:{league}:{index}"
         result = comlink.get_gac_leaderboard(leaderboard_type=4, event_instance_id=event_instance, group_id=group_id)
-        return len(result["player"]) > 0
+        fetched[index] = result["player"]
+        return fetched[index]
 
-    last_bracket = _find_bracket_boundary(_probe)
-    if last_bracket < 0:
-        return {}
+    if limit > 0:
+        brackets: dict[int, Any] = {}
+        for index in range(limit):
+            players = _fetch(index)
+            if not players:
+                break
+            brackets[index] = players
+        return brackets
 
-    end = min(last_bracket, limit - 1) if limit > 0 else last_bracket
-
-    brackets: dict[int, Any] = {}
-    for i in range(end + 1):
-        group_id = f"{event_instance}:{league}:{i}"
-        result = comlink.get_gac_leaderboard(leaderboard_type=4, event_instance_id=event_instance, group_id=group_id)
-        brackets[i] = result["player"]
-
-    return brackets
+    last_bracket = _find_bracket_boundary(lambda index: len(_fetch(index)) > 0)
+    return {index: fetched[index] if index in fetched else _fetch(index) for index in range(last_bracket + 1)}
 
 
 async def async_get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> dict[int, Any]:
     """Scan currently running GAC brackets for the requested league (async version).
 
-    Uses exponential probing with binary search to find the last non-empty
-    bracket, then fetches all bracket data in parallel batches using
-    ``asyncio.gather``.
+    Brackets are fetched concurrently through a sliding window: a new request starts as soon as one in
+    flight finishes. If one request fails, the others are cancelled and the original exception is raised.
+    Each bracket is requested once per call.
+
+    With no limit, exponential probing with binary search finds the last non-empty bracket, and the brackets
+    below it that the search did not already fetch are requested with at most ``_DEFAULT_BATCH_SIZE``
+    requests in flight.
+
+    With ``limit`` set, there is no boundary search. Bracket 0 is requested first, so an empty league costs
+    one request. The rest are requested in phases of 1, 2, 4, ... brackets (a slow start), and the scan stops
+    after the first phase that contains an empty bracket. Each phase finishes before the next one starts,
+    and within a phase at most 12 requests are in flight. That keeps the requests wasted past the last
+    bracket to about 12, at the price of a limited scan of a large league taking longer than one with a full
+    window would. The contiguous non-empty run from 0 is kept. No index at or above ``limit`` is requested,
+    so ``limit=n`` on a league with at least ``n`` brackets costs exactly ``n`` requests.
+
+    A ``league`` that is not one of the known names (``Constants.LEAGUES``, compared ignoring case) is
+    logged as a warning, since an empty result may mean the name is wrong. The name is still sent as given.
 
     Args:
         comlink: Instance of SwgohComlinkAsync
@@ -292,38 +369,41 @@ async def async_get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> d
         err_msg = f"{get_function_name()}: 'league' type <str> argument is required."
         raise SwgohComlinkValueError(err_msg)
 
-    current_gac_event = await async_get_current_gac_event(comlink)
+    _warn_if_unknown_league(league)
+    event_instance = _event_instance(await async_get_current_gac_event(comlink))
+    fetched: dict[int, list[Any]] = {}
 
-    event_instance = f"{current_gac_event['id']}:{current_gac_event['instance'][0]['id']}"
+    async def _fetch(index: int) -> list[Any]:
+        group_id = f"{event_instance}:{league}:{index}"
+        result = await comlink.get_gac_leaderboard(
+            leaderboard_type=4, event_instance_id=event_instance, group_id=group_id
+        )
+        fetched[index] = result["player"]
+        return fetched[index]
+
+    if limit > 0:
+        # Bracket 0 goes alone: an empty league (or a misspelt name) then costs one request, not a window of them.
+        if await _fetch(0):
+            # Slow start: phases of 1, 2, 4, ... brackets, each run a quarter as wide as it is long, up to
+            # _SLOW_START_MAX_WIDTH. Running past the last bracket then wastes about that many requests, not a window.
+            start, size = 1, 1
+            while start < limit:
+                stop = min(start + size, limit)
+                await _fetch_window(_fetch, range(start, stop), width=min(max(1, size // 4), _SLOW_START_MAX_WIDTH))
+                if any(not fetched[index] for index in range(start, stop) if index in fetched):
+                    break
+                start, size = stop, size * 2
+        end = next((index for index in range(limit) if not fetched.get(index)), limit)
+        return {index: fetched[index] for index in range(end)}
 
     async def _probe(index: int) -> bool:
-        group_id = f"{event_instance}:{league}:{index}"
-        result = await comlink.get_gac_leaderboard(
-            leaderboard_type=4, event_instance_id=event_instance, group_id=group_id
-        )
-        return len(result["player"]) > 0
+        return len(await _fetch(index)) > 0
 
     last_bracket = await _async_find_bracket_boundary(_probe)
-    if last_bracket < 0:
-        return {}
-
-    end = min(last_bracket, limit - 1) if limit > 0 else last_bracket
-
-    async def _fetch(index: int) -> tuple[int, list[Any]]:
-        group_id = f"{event_instance}:{league}:{index}"
-        result = await comlink.get_gac_leaderboard(
-            leaderboard_type=4, event_instance_id=event_instance, group_id=group_id
-        )
-        return index, result["player"]
-
-    brackets: dict[int, Any] = {}
-    for start in range(0, end + 1, _DEFAULT_BATCH_SIZE):
-        batch_end = min(start + _DEFAULT_BATCH_SIZE, end + 1)
-        results = await asyncio.gather(*[_fetch(i) for i in range(start, batch_end)])
-        for index, players in results:
-            brackets[index] = players
-
-    return brackets
+    await _fetch_window(
+        _fetch, [index for index in range(last_bracket + 1) if index not in fetched], stop_at_empty=False
+    )
+    return {index: fetched[index] for index in range(last_bracket + 1)}
 
 
 # ── Bracket search ────────────────────────────────────────────────────
