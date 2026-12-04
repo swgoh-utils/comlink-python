@@ -19,6 +19,7 @@ from ._base import (
     _bounded_error_response,
     _CachedVersions,
     _declared_length,
+    _deprecated_method_alias,
     _lookup_name,
     _PreparedRequest,
     _stacklevel_outside_package,
@@ -368,7 +369,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             return enums
 
     # alias for non PEP usage of direct endpoint calls
-    getEnums = get_enums
+    getEnums = _deprecated_method_alias(get_enums)
 
     async def get_events(self, enums: bool = False) -> dict[str, list[Any]]:
         """
@@ -384,7 +385,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, list[Any]], await self._post(endpoint="getEvents", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getEvents = get_events
+    getEvents = _deprecated_method_alias(get_events)
 
     async def get_game_data(
         self,
@@ -431,7 +432,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return self._strip_empty_collections(game_data) if strip_empty else game_data
 
     # alias for non PEP usage of direct endpoint calls
-    getGameData = get_game_data
+    getGameData = _deprecated_method_alias(get_game_data)
 
     async def get_localization(
         self, localization_id: str | None = None, locale: str | None = None, unzip: bool = False, enums: bool = False
@@ -458,8 +459,8 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="localization", payload=payload))
 
     # aliases for non PEP usage of direct endpoint calls
-    getLocalization = get_localization
-    getLocalizationBundle = get_localization
+    getLocalization = _deprecated_method_alias(get_localization)
+    getLocalizationBundle = _deprecated_method_alias(get_localization)
     get_localization_bundle = get_localization
 
     async def get_game_metadata(
@@ -489,8 +490,8 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return metadata
 
     # alias for non PEP usage of direct endpoint calls
-    getGameMetaData = get_game_metadata
-    getMetaData = get_game_metadata
+    getGameMetaData = _deprecated_method_alias(get_game_metadata)
+    getMetaData = _deprecated_method_alias(get_game_metadata)
     get_metadata = get_game_metadata
 
     async def get_player(
@@ -511,7 +512,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="player", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getPlayer = get_player
+    getPlayer = _deprecated_method_alias(get_player)
 
     @param_alias(param="player_details_only", alias="playerDetailsOnly")
     async def get_player_arena(
@@ -540,8 +541,8 @@ class SwgohComlinkAsync(SwgohComlinkBase):
     # alias to allow for get_arena() calls as a shortcut for get_player_arena() and non PEP variations
     get_arena = get_player_arena
     get_player_arena_profile = get_player_arena
-    getPlayerArena = get_player_arena
-    getPlayerArenaProfile = get_player_arena
+    getPlayerArena = _deprecated_method_alias(get_player_arena)
+    getPlayerArenaProfile = _deprecated_method_alias(get_player_arena)
 
     @param_alias(param="include_recent_guild_activity_info", alias="includeRecent")
     async def get_guild(
@@ -570,7 +571,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return guild
 
     # alias for non PEP usage of direct endpoint calls
-    getGuild = get_guild
+    getGuild = _deprecated_method_alias(get_guild)
 
     async def get_guilds_by_name(
         self, name: str, start_index: int = 0, count: int = 10, enums: bool = False
@@ -594,7 +595,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="getGuilds", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildByName = get_guilds_by_name
+    getGuildByName = _deprecated_method_alias(get_guilds_by_name)
 
     async def get_guilds_by_criteria(
         self, search_criteria: dict[str, Any], start_index: int = 0, count: int = 10, enums: bool = False
@@ -618,7 +619,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="getGuilds", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildByCriteria = get_guilds_by_criteria
+    getGuildByCriteria = _deprecated_method_alias(get_guilds_by_criteria)
 
     async def get_leaderboard(
         self,
@@ -663,9 +664,9 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="getLeaderboard", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getLeaderboard = get_leaderboard
+    getLeaderboard = _deprecated_method_alias(get_leaderboard)
     get_gac_leaderboard = get_leaderboard
-    getGacLeaderboard = get_leaderboard
+    getGacLeaderboard = _deprecated_method_alias(get_leaderboard)
 
     async def get_guild_leaderboard(
         self, leaderboard_id: list[dict[str, Any]], count: int = 200, enums: bool = False
@@ -685,7 +686,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return cast(dict[str, Any], await self._post(endpoint="getGuildLeaderboard", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildLeaderboard = get_guild_leaderboard
+    getGuildLeaderboard = _deprecated_method_alias(get_guild_leaderboard)
 
     async def get_name_spaces(self, only_compatible: bool = False, enums: bool = False) -> dict[str, Any]:
         """Fetches namespaces based on the specified filter criteria.
@@ -778,4 +779,4 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         return {"game": versions.require_game(), "language": versions.require_language()}
 
     # alias for shorthand call
-    getVersion = get_latest_game_data_version
+    getVersion = _deprecated_method_alias(get_latest_game_data_version)

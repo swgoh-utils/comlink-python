@@ -17,11 +17,12 @@ import re
 import socket
 import sys
 import time
+import types
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
-from typing import Any, ClassVar, ParamSpec, Self, TypedDict, TypeVar
+from typing import Any, ClassVar, Generic, ParamSpec, Self, TypedDict, TypeVar
 from urllib.parse import urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 
 from ._http import BACKEND, LEGACY_REASON, httpx
@@ -144,15 +145,27 @@ def param_alias(param: str, alias: str) -> Callable[[Callable[_P, _R]], Callable
 
     Translates a keyword argument from *alias* to *param* so callers
     can use either spelling. When both are passed, *alias* wins.
+    Passing *alias* emits a ``SwgohComlinkDeprecationWarning`` at the caller's frame when the function is
+    called, so a coroutine function warns where the coroutine is created, not where it is awaited.
     Type checkers see the decorated function's own signature and return type, so the alias is a runtime-only
     spelling.
     """
 
     def decorator(func: Callable[_P, _R]) -> Callable[_P, _R]:
+        message = (
+            f"The {alias}= keyword of {getattr(func, '__name__', 'this method')}() is deprecated and will be removed "
+            f"in v3; use {param}= instead."
+        )
+
         @functools.wraps(func)
         def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
             if alias not in kwargs:
                 return func(*args, **kwargs)
+            warnings.warn(
+                message,
+                SwgohComlinkDeprecationWarning,
+                stacklevel=_stacklevel_outside_package(),
+            )
             # The alias is not part of _P, so the renamed keywords no longer match it.
             renamed: dict[str, Any] = {key: value for key, value in kwargs.items() if key != alias}
             renamed[param] = kwargs[alias]
@@ -162,6 +175,72 @@ def param_alias(param: str, alias: str) -> Callable[[Callable[_P, _R]], Callable
         return wrapper
 
     return decorator
+
+
+class _DeprecatedMethodAlias(Generic[_P, _R]):
+    """A class attribute that calls the method named like its target on the instance, after a deprecation warning.
+
+    The method is looked up on the instance at call time, so a subclass that overrides the target is called
+    through the alias too. The warning is emitted when the alias is called, which for a coroutine method is
+    where the coroutine is created, not where it is awaited.
+
+    The object stands in for a function: ``__wrapped__`` is the target, so ``inspect.signature`` reports the
+    target's signature, and ``__code__``, ``__defaults__``, ``__kwdefaults__`` and ``__annotations__`` are the
+    target's, so ``inspect.iscoroutinefunction`` and ``typing.get_type_hints`` give the same answer for the
+    alias as for its target on every supported Python version.
+    """
+
+    def __init__(self, target: Callable[_P, _R]) -> None:
+        if not isinstance(target, types.FunctionType):
+            raise TypeError(f"a method alias needs a function, got {type(target).__name__}")
+        self.__wrapped__ = target
+        self._target = target
+        self.__module__ = target.__module__
+        self.__name__ = self.__qualname__ = target.__name__
+        self.__doc__ = (
+            f"Deprecated alias of ``{target.__name__}()``, removed in v3: call ``{target.__name__}()`` instead."
+        )
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.__name__ = name
+        self.__qualname__ = f"{owner.__qualname__}.{name}"
+
+    @property
+    def __code__(self) -> types.CodeType:
+        return self._target.__code__
+
+    @property
+    def __defaults__(self) -> tuple[Any, ...] | None:
+        return self._target.__defaults__
+
+    @property
+    def __kwdefaults__(self) -> dict[str, Any] | None:
+        return self._target.__kwdefaults__
+
+    @property
+    def __annotations__(self) -> dict[str, Any]:
+        return self._target.__annotations__
+
+    def __get__(self, instance: object, owner: type | None = None) -> Any:
+        return self if instance is None else types.MethodType(self, instance)
+
+    def __call__(self, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        if not args:
+            raise TypeError(f"{self.__qualname__}() missing the instance argument")
+        warnings.warn(
+            f"{self.__name__}() is deprecated and will be removed in v3; use {self._target.__name__}() instead.",
+            SwgohComlinkDeprecationWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
+        return getattr(args[0], self._target.__name__)(*args[1:], **kwargs)
+
+
+def _deprecated_method_alias(target: Callable[_P, _R]) -> Callable[_P, _R]:
+    """A deprecated camelCase alias of the method *target*, for a client class body: ``getPlayer = ...``.
+
+    Type checkers see *target*'s own signature and return type. See :class:`_DeprecatedMethodAlias`.
+    """
+    return _DeprecatedMethodAlias(target)
 
 
 def _url_host(host: str | None) -> str:
@@ -610,7 +689,7 @@ class SwgohComlinkBase:
     def _resolve_credentials(access_key: str | None, secret_key: str | None) -> tuple[str | None, str | None]:
         """Return the HMAC (access, secret) keys: constructor arguments first, then the environment.
 
-        Emits one ``DeprecationWarning`` when a key is taken from ``ACCESS_KEY`` or ``SECRET_KEY``.
+        Emits one ``SwgohComlinkDeprecationWarning`` when a key is taken from ``ACCESS_KEY`` or ``SECRET_KEY``.
         """
         env_names = _CREDENTIAL_ENV_VARS
         env_values = [os.environ.get(name) or None for name in env_names]
@@ -624,7 +703,7 @@ class SwgohComlinkBase:
             warnings.warn(
                 f"Reading HMAC keys from {' and '.join(used)} is deprecated and will be removed in v3. "
                 f"Set {' and '.join(_CREDENTIAL_ENV_VARS)} instead.",
-                DeprecationWarning,
+                SwgohComlinkDeprecationWarning,
                 stacklevel=_stacklevel_outside_package(),
             )
         access, secret = (arg or value for arg, value in zip(args, env_values, strict=True))

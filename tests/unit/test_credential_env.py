@@ -10,12 +10,13 @@ from collections.abc import Callable
 import pytest
 
 import swgoh_comlink
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
 
 Client = SwgohComlink | SwgohComlinkAsync
 
 BASE_LOGGER = "swgoh_comlink._base"
 ENV_NAMES = ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY")
+HMAC = "Reading HMAC keys"
 
 
 @pytest.fixture(autouse=True)
@@ -26,11 +27,13 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _build(make_comlink: Callable[..., Client], **kwargs: str) -> tuple[Client, list[warnings.WarningMessage]]:
-    """Build a client and return it with the DeprecationWarnings raised while constructing it."""
+    """Build a client and return it with the credential deprecation warnings raised while constructing it."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         client = make_comlink(**kwargs)
-    return client, [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    return client, [
+        w for w in caught if issubclass(w.category, SwgohComlinkDeprecationWarning) and HMAC in str(w.message)
+    ]
 
 
 def test_new_names_enable_hmac(make_comlink: Callable[..., Client], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,7 +81,7 @@ def test_each_client_warns_once(make_comlink: Callable[..., Client], monkeypatch
 def test_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
-    with pytest.warns(DeprecationWarning) as record:
+    with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
         client = SwgohComlink()
     client.close()
     assert record[0].filename == __file__
@@ -87,7 +90,7 @@ def test_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> No
 async def test_async_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
-    with pytest.warns(DeprecationWarning) as record:
+    with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
         client = SwgohComlinkAsync()
     await client.aclose()
     assert record[0].filename == __file__
@@ -109,7 +112,7 @@ async def test_deprecation_skips_a_subclass_inside_the_package(
     assert isinstance(child, type)
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
-    with pytest.warns(DeprecationWarning) as record:
+    with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
         client = child()
     if isinstance(client, SwgohComlinkAsync):
         await client.aclose()

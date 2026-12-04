@@ -56,7 +56,8 @@ class TestParamAlias:
         def func(**kwargs):
             return kwargs
 
-        result = func(camelCase="value")
+        with pytest.warns(SwgohComlinkDeprecationWarning, match="camelCase"):
+            result = func(camelCase="value")
         assert result == {"snake_case": "value"}
 
     def test_original_param_passes_through(self):
