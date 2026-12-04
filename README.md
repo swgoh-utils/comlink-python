@@ -13,7 +13,9 @@ A python wrapper for the [swgoh-comlink](https://github.com/swgoh-utils/swgoh-co
 
 Supports both **synchronous** and **asynchronous** usage via `SwgohComlink` and `SwgohComlinkAsync`.
 
-**Requires Python 3.11 or higher.**
+**Requires Python 3.11 or higher.** Free-threaded CPython builds are supported as beta: the test suite runs on
+3.14t, and [Threads and Event Loops](https://swgoh-utils.github.io/comlink-python/thread-safety/) lists what you
+can share between threads.
 
 ## Installation
 

@@ -11,6 +11,8 @@ This project provides:
 
 Both `SwgohComlink` and `SwgohComlinkAsync` share the same constructor parameters and public methods. The async client uses `await` for all requests and should be used inside an `async with` context manager.
 
+The library requires Python 3.11 or higher. Free-threaded CPython builds are supported as beta: the test suite runs on 3.14t, and [Threads and Event Loops](thread-safety.md) lists what you can share between threads.
+
 For runnable code samples covering common tasks, see the [Examples](examples.md) page.
 
 ## Guides
