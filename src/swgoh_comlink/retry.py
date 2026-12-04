@@ -57,8 +57,8 @@ class RetryPolicy:
     timeout or broken connection after the request was sent is never retried,
     because the service may already have acted on it.
 
-    The game meters calls per session and per RPC, and refuses with
-    ``Rate exceeded!`` at roughly 15 calls a second to one RPC. A
+    The game limits how fast each endpoint may be called, and refuses with
+    ``Rate exceeded!`` at roughly 15 calls a second to one endpoint. A
     ``min_interval`` of 0.4 s keeps a burst to one endpoint well under that.
 
     A rate refusal also holds back the endpoint it came from: until the retry wait

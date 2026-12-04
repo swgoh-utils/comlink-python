@@ -275,7 +275,7 @@ def _omicron_mode(value: Any) -> int | str:
     """A skill's ``omicronMode`` as its number; a name missing from ``_OMICRON_MODES`` is kept as given."""
     raw = as_scalar(value)
     if raw is None:
-        return 0  # proto3 leaves out a zero enum, so a missing mode is OmicronMode_DEFAULT.
+        return 0  # The service leaves out a zero enum, so a missing mode is OmicronMode_DEFAULT.
     if isinstance(raw, int):
         return raw
     name = parse_enum(raw, _OMICRON_MODES, enum_name="OmicronMode")
@@ -324,7 +324,7 @@ def _read_profile(profile: dict[str, Any]) -> tuple[set[str], dict[str, int]]:
             owned.add(unit_id)
         for skill in as_list(unit.get("skill")):
             if isinstance(skill, dict) and isinstance(skill_id := skill.get("id"), str):
-                # A listed skill is unlocked; proto3 leaves out tier 0.
+                # A listed skill is unlocked; the service leaves out tier 0.
                 tiers[skill_id] = as_int(skill.get("tier"))
     return owned, tiers
 

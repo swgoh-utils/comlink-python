@@ -498,7 +498,7 @@ def test_omicron_breakdown_lists_every_omicron_and_only_omicrons():
             [{"playerId": "p9", "name": "Fresh"}], _BREAKDOWN_UNITS, "specialskill_JEDIKNIGHTCAL03", [], [], 1,
             id="no-roster",
         ),
-        # A listed skill is unlocked, and proto3 leaves out a tier of 0.
+        # A listed skill is unlocked, and the service leaves out a tier of 0.
         pytest.param(
             [_cal_owner("p5", "Fresh", {"id": "specialskill_JEDIKNIGHTCAL03"})], _BREAKDOWN_UNITS,
             "specialskill_JEDIKNIGHTCAL03", [], [("p5", 0)], 0, id="tier-left-out",
@@ -555,7 +555,7 @@ _JKCAL03, _JKCAL02, _OTHER01 = "specialskill_JEDIKNIGHTCAL03", "uniqueskill_JEDI
             [(8, "TW"), (13, "PVE Event"), ("NEW_EVENT_OMICRON", "Mode NEW_EVENT_OMICRON")],
             id="unknown-name",
         ),
-        # proto3 leaves out the zero enum value.
+        # The service leaves out the zero enum value.
         pytest.param(_with_modes(**{_OTHER01: None}), {}, [(0, "Default"), (7, "TB"), (8, "TW")], id="mode-left-out"),
         pytest.param(
             _BREAKDOWN_SKILLS,
@@ -1914,7 +1914,7 @@ class TestBaseId:
 
 
 # No <Type>_DEFAULT member, and one member is another's last word: a lower-case member name must
-# not also be read as a decoder-style name for that last word.
+# not also be read as a type-prefixed name for that last word.
 _RESPONSE_CODES = {"OK": 0, "SERVER_ERROR": 1, "ERROR": 2, "FEATURE_SUSPENDED": 3, "SUSPENDED": 4}
 _METADATA_REQUEST_TYPES = {"MetadataRequestType_DEFAULT": 0, "DEFAULT": 1, "CLIENT_PARAMS": 2}
 
@@ -1941,17 +1941,17 @@ class TestParseEnum:
                 ]
             ),
             # No <Type>_DEFAULT member: any type half is accepted unless enum_name is given.
-            pytest.param("CAMPAIGNNODEDIFFICULTY_NORMALDIFF", _DIFFICULTY, {}, "NORMAL_DIFF", id="decoder-any-type"),
-            pytest.param("OTHER_NORMALDIFF", _DIFFICULTY, {}, "NORMAL_DIFF", id="decoder-other-type"),
+            pytest.param("CAMPAIGNNODEDIFFICULTY_NORMALDIFF", _DIFFICULTY, {}, "NORMAL_DIFF", id="prefixed-any-type"),
+            pytest.param("OTHER_NORMALDIFF", _DIFFICULTY, {}, "NORMAL_DIFF", id="prefixed-other-type"),
             pytest.param(
                 "CAMPAIGNNODEDIFFICULTY_NORMALDIFF",
                 _DIFFICULTY,
                 {"enum_name": "CampaignNodeDifficulty"},
                 "NORMAL_DIFF",
-                id="decoder-named-type",
+                id="prefixed-named-type",
             ),
             pytest.param(
-                "OTHER_NORMALDIFF", _DIFFICULTY, {"enum_name": "CampaignNodeDifficulty"}, None, id="decoder-wrong-type"
+                "OTHER_NORMALDIFF", _DIFFICULTY, {"enum_name": "CampaignNodeDifficulty"}, None, id="prefixed-wrong-type"
             ),
             *(
                 pytest.param(value, _RESPONSE_CODES, {}, expected, id=f"case-variant-{value}")
@@ -1961,7 +1961,7 @@ class TestParseEnum:
                     ("SERVER_ERROR", "SERVER_ERROR"),
                     ("error", "ERROR"),
                     ("feature_suspended", "FEATURE_SUSPENDED"),
-                    # Upper-case with one underscore is still read as a decoder-style name
+                    # Upper-case with one underscore is still read as a type-prefixed name
                     ("RESPONSECODE_SUSPENDED", "SUSPENDED"),
                 ]
             ),
@@ -1999,9 +1999,9 @@ class TestParseEnum:
             [],
             # An unknown member from a newer game version is not read as "GRIND"
             "NEW_GRIND",
-            # Wrong type name in a decoder-style spelling
+            # Wrong type name in a type-prefixed spelling
             "ITEMTYPE_SHARDCURRENCY",
-            # Decoder-style names have no underscore in the member half
+            # Type-prefixed names have no underscore in the member half
             "CURRENCYTYPE_SHARD_CURRENCY_X",
             # Not plain ASCII whole numbers
             "--16",

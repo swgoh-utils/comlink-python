@@ -121,8 +121,8 @@ class Constants:
 
     DIVISIONS: dict[str, int] = {"1": 25, "2": 20, "3": 15, "4": 10, "5": 5}
 
-    # Wire RelicTier -> in-game relic. 0 is the unset default, 1 RELIC_LOCKED, 2 RELIC_UNLOCKED (relic 0),
-    # and RELIC_TIER_01 is 3, so relic n is n + RELIC_OFFSET on the wire.
+    # Payload RelicTier -> in-game relic. 0 is the unset default, 1 RELIC_LOCKED, 2 RELIC_UNLOCKED (relic 0),
+    # and RELIC_TIER_01 is 3, so relic n is n + RELIC_OFFSET in a payload.
     RELIC_TIERS: dict[str, str] = {
         "0": "LOCKED",
         "1": "LOCKED",
