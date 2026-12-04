@@ -111,102 +111,115 @@ for you. See [Errors](../errors.md#was-the-request-sent).
 
 ::: swgoh_comlink.exceptions.SwgohComlinkException
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkValueError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkValueError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkTypeError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkTypeError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkHTTPError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkHTTPError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkRateLimitError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkRateLimitError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkUnavailableError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkUnavailableError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkClientError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkClientError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkDecodeError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkDecodeError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkTransportError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkTransportError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkConnectionError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkConnectionError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkTimeoutError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkTimeoutError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkConnectTimeoutError
 
 ::: swgoh_comlink.exceptions.SwgohComlinkConnectTimeoutError
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
 
 ### SwgohComlinkDeprecationWarning
 
 ::: swgoh_comlink.exceptions.SwgohComlinkDeprecationWarning
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false

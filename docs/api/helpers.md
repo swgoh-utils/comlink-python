@@ -1029,6 +1029,7 @@ names.get(6, "")                           # None: XP names no particular item
     options:
       show_root_heading: false
       show_root_toc_entry: false
+      heading_level: 4
 
 ### get_named_rewards
 
