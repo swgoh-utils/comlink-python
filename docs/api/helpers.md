@@ -9,6 +9,10 @@ All public names are importable directly from `swgoh_comlink.helpers`:
 from swgoh_comlink.helpers import DataItems, Constants, sanitize_allycode
 ```
 
+Helpers that read game data take collections, not a client. The
+[table in Fetching Game Data](../game-data.md#which-collections-each-helper-needs) lists the
+`DataItems` members to request for each one.
+
 ### Sync and async clients
 
 Helpers that make requests take a client as their first argument. Each one has an `async_` twin,
@@ -75,7 +79,8 @@ in about 2.4 seconds, versus about 147 MB in about 12.5 seconds for
     `-1`, because `enum` now turns a negative flag value into the union of every
     defined bit. The client still sends `-1` for `DataItems.ALL` and `items="ALL"`.
 
-Use `DataItems.members()` to list all available member names.
+Use `DataItems.members()` to list all available member names. For how `items` strings
+resolve, and what each request costs, see [Fetching Game Data](../game-data.md).
 
 ::: swgoh_comlink.helpers._data_items.DataItems
     options:
@@ -104,7 +109,14 @@ Constants.MAX_VALUES       # {"GEAR_TIER": 13, "UNIT_LEVEL": 85, ...}
 # Resolve a collection name to its integer value
 Constants.get("UNITS")              # "137438953472"
 Constants.get("UnitDefinitions")    # "137438953472" (legacy name)
+Constants.get("units")              # "137438953472" (v2.10: the case does not matter)
 ```
+
+From v2.10, `get()` matches names whatever their case, trying the exact spelling first, and
+raises `SwgohComlinkTypeError` (a `TypeError`) for a name that is not a string.
+`get_names()` lists only the names `get()` resolves, each once. The lookup tables
+(`LEAGUES`, `STATS`, `MAX_VALUES` and the others) are read as attributes, as above, and are no
+longer in that list.
 
 ::: swgoh_comlink.helpers._constants.Constants
     options:
@@ -152,6 +164,17 @@ General-purpose validation and conversion helpers.
 ### get_enum_key_by_value
 
 ::: swgoh_comlink.helpers._utils.get_enum_key_by_value
+    options:
+      show_root_heading: true
+      show_root_full_path: false
+
+### get_function_name
+
+Returns the name of the function that called it, followed by `()`, for error messages. In
+v2.10 it reads the caller's code object directly and costs the same however deep the call
+stack is, about 4,000 times less than before; the result is unchanged.
+
+::: swgoh_comlink.helpers._utils.get_function_name
     options:
       show_root_heading: true
       show_root_full_path: false
@@ -273,6 +296,30 @@ parse_enum("CURRENCYTYPE_SHARDCURRENCY", currency)  # 'SHARD_CURRENCY'
 
 Functions for working with Grand Arena Championships data. Functions prefixed
 with `async_` accept a `SwgohComlinkAsync` instance and must be awaited.
+
+### How brackets are requested
+
+`get_gac_brackets` requests each bracket once, from bracket 0 up:
+
+- **With no `limit`**, it finds the last non-empty bracket by exponential probing and binary
+  search, then requests the brackets below it that the search did not already fetch. The
+  result runs from bracket 0 to that last bracket, so an empty bracket in between is
+  included as an empty list. The async helper keeps up to 50 requests in flight.
+- **With `limit=n`**, it skips that search and requests brackets in order until it has
+  `n` of them or meets an empty one. It costs about `n` requests, `limit=1` costs one, and
+  the result stops at the first empty bracket, so on data with a gap it holds only the
+  brackets before the gap. Before v2.10 it cost `n` plus 12 to 17 requests and returned
+  every bracket up to `limit`, empty ones included.
+- **With `limit=n` on the async helper**, bracket 0 is requested alone, so an empty league
+  costs one request. The rest follow in phases of 1, 2, 4, ... brackets, with at most 12
+  requests in flight, and the scan stops after the first phase that holds an empty bracket.
+  That keeps the requests wasted past the last bracket to about 12, at the price of a
+  limited scan of a large league taking longer than an unlimited one would.
+- A `league` that is not a known league name (compared without regard to case) logs one
+  warning, since an empty result may mean the name is wrong. The name is still sent as given.
+
+`get_current_gac_event` skips events that have no `type`, and reads the type as a number or
+as its name, so it also works on `enums=True` data.
 
 ### Sync
 
@@ -705,7 +752,9 @@ for zone in get_tb_platoon_definitions(definitions, loc, tb_id="t05D"):
 ## Game Data Helpers
 
 Pure data-transformation functions for working with game data collections.
-These do not require a comlink instance.
+These do not require a comlink instance. The
+[table in Fetching Game Data](../game-data.md#which-collections-each-helper-needs) says
+which `DataItems` to request for each.
 
 ### get_raid_leaderboard_ids
 
@@ -1175,6 +1224,13 @@ print(f"{total['credits']:,} credits", total["materials"], total["equipment"])
 
 Functions for querying omicron skill data from game data collections.
 
+From v2.10 these helpers no longer raise `KeyError` when a skill or tier leaves out a field
+they read (`omicronMode`, `isOmicronTier`, `id`). A mode number and its name select the same
+skills, so they work on game data fetched with `enums=True`, where `omicronMode` is a name.
+`OMICRON_MODE` names all 18 modes, so `get_omicron_breakdown` labels the eight modes it used to
+call `"Mode <n>"` (2, 3, 5, 6, 10, 13, 16 and 17); a mode a newer game version adds is still
+labelled `"Mode <n>"`, unless you pass `mode_names=`.
+
 ### get_tw_omicrons
 
 ::: swgoh_comlink.helpers._omicron.get_tw_omicrons
@@ -1205,7 +1261,19 @@ Functions for querying omicron skill data from game data collections.
 
 ### get_unit_from_skill
 
+Finds the unit that owns a skill, as a `Unit` named tuple of `baseId` and `nameKey`. From
+v2.10 it matches `skillReference[].skillId` only, where it used to match the skill id as any
+value in a `skillReference` entry. A skill is often referenced by several base ids: the
+playable unit, a non-obtainable `PVE_` mirror the AI uses, and sometimes an event copy. The
+playable unit is preferred, as in `get_omicron_breakdown`, so the result can differ from the
+first match that earlier versions returned.
+
 ::: swgoh_comlink.helpers._omicron.get_unit_from_skill
+    options:
+      show_root_heading: true
+      show_root_full_path: false
+
+::: swgoh_comlink.helpers._omicron.Unit
     options:
       show_root_heading: true
       show_root_full_path: false
@@ -1314,6 +1382,10 @@ Supported markup:
 | `[y=X] [/y]` | Font scaling (web output uses inline `font-size`) |
 | `\n` | Literal backslash-n escape -> newline |
 
+A closing tag with nothing open, such as a stray `[/b]`, adds nothing to `discord` and `web`
+output from v2.10; it used to write a closer such as `**` or `</b>`. Terminal output is
+unchanged.
+
 The `[c]...[/c]` wrapper is optional — bare `[FF0000]` takes effect on its
 own, and `[-]` clears the active color whether or not you're inside a `[c]`
 block.
@@ -1326,6 +1398,12 @@ block.
 ---
 
 ## Decorators
+
+Both decorators keep the decorated function's signature and return type for type checkers.
+On an `async def` function (v2.10), they time and log the awaited call, so an error from a
+wrong call is raised when the coroutine is awaited, not when it is created.
+`func_debug_logger` formats nothing unless `DEBUG` logging is enabled, and cuts a logged
+result longer than 2,000 characters.
 
 ### func_timer
 
@@ -1358,7 +1436,7 @@ accessible via `Constants` for backward compatibility.
 | `UNIT_RARITY` | Rarity integer to star count mapping |
 | `UNIT_RARITY_NAMES` | Rarity integer to display name mapping |
 | `LANGUAGES` | Supported game language codes |
-| `OMICRON_MODE` | Omicron mode IDs to game mode names |
+| `OMICRON_MODE` | Omicron mode IDs to game mode names (all 18 modes from v2.10) |
 | `ITEM_TYPES` | `ItemType` number to enum member name (a snapshot of `get_enums()`) |
 | `CURRENCY_TYPES` | `CurrencyType` number to enum member name (a snapshot of `get_enums()`) |
 | `CURRENCY_NAMES` | `CurrencyType` member name to English display name |

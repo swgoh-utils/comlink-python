@@ -45,7 +45,7 @@ These examples use `SwgohComlinkAsync` — the asynchronous client. Supports con
 | [`get_events.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_events.py) | Retrieve current game events with timestamps and status |
 | [`get_game_data.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_game_data.py) | Retrieve game data collections (all, by segment, or by name) |
 | [`get_gac_leaderboard.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_gac_leaderboard.py) | Get GAC bracket or league/division leaderboards |
-| [`get_gac_brackets.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_gac_brackets.py) | Scan GAC brackets for a league and search for a player (parallel batches) |
+| [`get_gac_brackets.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_gac_brackets.py) | Scan GAC brackets for a league and search for a player (concurrent requests) |
 | [`get_guild_leaderboard.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_guild_leaderboard.py) | Get guild-level leaderboards (TW, raids, GP, TB) |
 | [`guild_omicron_breakdown.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/guild_omicron_breakdown.py) | Report omicron adoption across a guild by game mode, fetching member profiles concurrently |
 | [`get_language_bundle.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_language_bundle.py) | Retrieve and parse a specific language bundle |
@@ -82,7 +82,7 @@ python streaming_guild_roster_advanced.py 314927874 -v
 python streaming_guild_roster_advanced.py <guild_id> -d -r 5
 
 # Specify a remote Comlink host
-python streaming_guild_roster_advanced.py 314927874 --host 192.168.1.100 --port 3200
+python streaming_guild_roster_advanced.py 314927874 --host comlink.example.com --port 3200
 ```
 
 !!! note

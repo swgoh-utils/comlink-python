@@ -9,7 +9,7 @@ guarded by locks, not by the GIL.
 |--------|------------------------|
 | `SwgohComlink` | Yes |
 | `SwgohComlinkAsync` | No: one instance per event loop |
-| `StatCalc` / `StatCalcAsync` | Yes, but not the same unit or player at once |
+| `StatCalc` / `StatCalcAsync` | Yes, but not the same unit or player at once. `StatCalcAsync` is not tied to a loop |
 | The dict from `get_enums()` | Read it only; copy it before changing it |
 
 ## SwgohComlink
@@ -75,8 +75,8 @@ if cached.enums is not None:
 
 One calculator can be shared between threads, and its `calc_*` methods can run
 in parallel: they read the game data tables but do not change them. The same
-holds for the `acalc_*` methods of `StatCalcAsync`, which run `calc_*` in a
-worker thread.
+holds for the `acalc_*` methods of `StatCalcAsync`, which run `calc_*` on the
+calculator's own worker threads (see below).
 
 The `calc_*` methods write their results (`stats` and `gp`) into the unit,
 crew or player dicts you pass in. Two threads must not calculate the same unit
@@ -85,3 +85,28 @@ while its calculation runs. Give each thread its own units and players.
 
 For replacing a calculator's game data while it is in use, see the
 [StatCalc API](api/statcalc.md#async-usage-statcalcasync).
+
+### How `acalc_*` runs
+
+The `acalc_*` methods do not use `asyncio.to_thread` or the event loop's default
+executor. Each `StatCalcAsync` owns a thread pool, started on the first call, whose
+threads are named `swgoh-statcalc_<n>`:
+
+- **With the GIL, calls are queued.** The default is one worker thread. Concurrent
+  `acalc_*` calls on one calculator, from any task or thread, run one at a time in the order
+  they arrived. `asyncio.gather` over them is no faster than awaiting them in turn, but the
+  event loop waits for the GIL far less than it would with many threads computing at once.
+- **On a free-threaded build, calls run in parallel.** The default is one worker per CPU, at
+  most 8. The calculation only reads the game data tables, so parallel calls are safe; the
+  rule about not sharing a unit or player dict still applies.
+- Pass `max_workers` to `StatCalcAsync(...)` or `create()` to choose the count.
+- A calculator is not tied to an event loop. Its worker threads belong to the calculator,
+  so the calls of every loop that uses it share one queue.
+- **Fork.** A child process forked from a program that used the calculator starts its own
+  worker threads on its first call: the parent's threads do not exist in the child.
+- **Copies and pickles.** `copy.copy`, `copy.deepcopy` and `pickle` leave the thread pool
+  out. A copy, or an unpickled calculator, starts its own on first use.
+- **Shutdown.** `await calc.aclose()` (or `async with`) stops the threads after the calls
+  already queued have finished. It is optional: the threads also stop when the calculator
+  is garbage collected, and idle threads never keep the interpreter from exiting. A calculation that is running
+  finishes first, so it delays exit until it is done.
