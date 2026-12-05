@@ -1,7 +1,10 @@
 name: Auto Label PR
 
+# Triggered by `pull_request` rather than `pull_request_target`: GitHub blocks
+# `pull_request_target` on public repositories by default, and labeling does not need it for pull
+# requests opened from a branch in this repository.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize]
 
 permissions:
@@ -11,6 +14,9 @@ permissions:
 jobs:
   label:
     name: Auto Label
+    # A pull request from a fork always gets a read-only token under `pull_request`, so the labeler
+    # could not add labels and the job would fail. Skip those; a maintainer labels them by hand.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
