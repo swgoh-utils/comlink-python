@@ -26,6 +26,11 @@ nav:
   - "Home": index.md
   - "Guides":
       - "Migration Guide": migration.md
+      - "Deprecations": deprecations.md
+      - "Configuration": configuration.md
+      - "Retries and Rate Limits": retries.md
+      - "Errors": errors.md
+      - "Fetching Game Data": game-data.md
       - "Logging": logging.md
       - "Threads and Event Loops": thread-safety.md
       - "Examples": examples.md

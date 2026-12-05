@@ -105,7 +105,9 @@ async def test_acalc_char_stats_matches_sync(
 async def test_acalc_ship_stats_matches_sync(
     calc: StatCalcAsync, player: dict[str, Any], game_data: dict[str, Any]
 ) -> None:
-    roster = calc.calc_player_stats(copy.deepcopy(player))["rosterUnit"]
+    calculated = calc.calc_player_stats(copy.deepcopy(player))
+    assert isinstance(calculated, dict)
+    roster = calculated["rosterUnit"]
     by_id = {_def_id(u): u for u in roster}
     ship, crew = next(
         (u, [by_id[c] for c in meta["crew"]])

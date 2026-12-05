@@ -7,6 +7,7 @@ fixture so one test body covers both implementations.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import inspect
@@ -16,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
 from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
 from tests.http_mock import HTTPMock
@@ -187,6 +188,8 @@ REQUEST_CASES = [
         f"{URL}/getNameSpaces",
         {"payload": {"onlyCompatible": True}, "enums": False},
         id="name-spaces",
+        # The deprecation itself is tested in test_health_endpoints.py.
+        marks=pytest.mark.filterwarnings("ignore::swgoh_comlink.exceptions.SwgohComlinkDeprecationWarning"),
     ),
     pytest.param(
         "get_segmented_content",
@@ -232,7 +235,9 @@ async def test_request_shape(
 ) -> None:
     http_mock.add_response(json={"ok": 1})
 
-    out = await call(comlink, method, **kwargs)
+    legacy = {"includeRecent", "playerDetailsOnly"} & kwargs.keys()
+    with pytest.warns(SwgohComlinkDeprecationWarning) if legacy else contextlib.nullcontext():
+        out = await call(comlink, method, **kwargs)
 
     request = http_mock.get_request()
     assert request is not None

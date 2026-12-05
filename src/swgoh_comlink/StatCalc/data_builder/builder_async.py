@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -49,6 +50,9 @@ class GameDataBuilderAsync(GameDataBuilderBase):
     async def build(self) -> dict[str, Any]:
         """Fetch game data from Comlink and transform it.
 
+        The transformation is CPU-bound, so it runs in a worker thread and
+        the event loop keeps running.
+
         Returns:
             Dict suitable for ``StatCalcAsync(game_data=...)`` or
             ``StatCalc.set_game_data()``.
@@ -60,4 +64,4 @@ class GameDataBuilderAsync(GameDataBuilderBase):
             items=str(int(_REQUIRED_ITEMS)),
             include_pve_units=False,
         )
-        return self._build_game_data(raw)
+        return await asyncio.to_thread(self._build_game_data, raw)

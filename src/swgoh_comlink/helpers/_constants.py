@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 
+from ..exceptions import SwgohComlinkTypeError
 from ._data_items import DataItems, _items_wire_value
 from ._stat_data import (
     LANGUAGES,
@@ -120,8 +121,8 @@ class Constants:
 
     DIVISIONS: dict[str, int] = {"1": 25, "2": 20, "3": 15, "4": 10, "5": 5}
 
-    # Wire RelicTier -> in-game relic. 0 is the unset default, 1 RELIC_LOCKED, 2 RELIC_UNLOCKED (relic 0),
-    # and RELIC_TIER_01 is 3, so relic n is n + RELIC_OFFSET on the wire.
+    # Payload RelicTier -> in-game relic. 0 is the unset default, 1 RELIC_LOCKED, 2 RELIC_UNLOCKED (relic 0),
+    # and RELIC_TIER_01 is 3, so relic n is n + RELIC_OFFSET in a payload.
     RELIC_TIERS: dict[str, str] = {
         "0": "LOCKED",
         "1": "LOCKED",
@@ -156,16 +157,8 @@ class Constants:
     OMICRON_MODE = OMICRON_MODE
 
     @classmethod
-    def get(cls, item: str) -> str | None:
-        """Resolve a string name to a game data collection integer value.
-
-        Accepts Constants attribute names (e.g. ``"UnitDefinitions"``),
-        DataItems member names (e.g. ``"UNITS"``), or special names like
-        ``"ALL"``.
-
-        Returns:
-            The integer value as a string, or ``None`` if not found.
-        """
+    def _resolve_exact(cls, item: str) -> str | None:
+        """Resolve ``item`` by its exact spelling, or return ``None``."""
         # 1. Try own attributes first (Segment1, LEAGUES, etc.)
         val = getattr(cls, item, None)
         if val is not None and isinstance(val, (int, float)):
@@ -188,11 +181,49 @@ class Constants:
         return None
 
     @classmethod
-    def get_names(cls) -> list[str]:
-        """Return a list of resolvable names (Constants attrs + DataItems members)."""
+    def _candidate_names(cls) -> list[str]:
+        """Own attribute names, legacy names and DataItems member names, in that order, resolvable or not."""
         own_names = [
             x
             for x in list(cls.__dict__.keys())
             if not x.startswith("_") and not isinstance(cls.__dict__[x], classmethod)
         ]
         return own_names + list(_LEGACY_NAME_MAP.keys()) + list(DataItems.members())
+
+    @classmethod
+    def get(cls, item: str) -> str | None:
+        """Resolve a string name to a game data collection integer value.
+
+        Accepts Constants attribute names (e.g. ``"UnitDefinitions"``),
+        DataItems member names (e.g. ``"UNITS"``), or special names like
+        ``"ALL"``. Matching is case-insensitive: ``"units"`` resolves like ``"UNITS"``.
+        An exact spelling is tried first, so a name that resolved before still resolves to the same value.
+
+        Returns:
+            The integer value as a string, or ``None`` if not found.
+
+        Raises:
+            SwgohComlinkTypeError: If ``item`` is not a ``str``.
+        """
+        if not isinstance(item, str):
+            raise SwgohComlinkTypeError(f"Name must be a str, got {type(item).__name__}.")
+        exact = cls._resolve_exact(item)
+        if exact is not None:
+            return exact
+
+        # Wrong case: accept the fold only when every name that matches it agrees on one value.
+        folded = item.casefold()
+        values = {
+            value
+            for name in cls._candidate_names()
+            if name.casefold() == folded and (value := cls._resolve_exact(name)) is not None
+        }
+        return values.pop() if len(values) == 1 else None
+
+    @classmethod
+    def get_names(cls) -> list[str]:
+        """Return the names that :meth:`get` resolves (Constants attrs, legacy names and DataItems members).
+
+        Each name appears once. Lookup tables such as ``LEAGUES`` are not collection names and are not listed.
+        """
+        return [name for name in dict.fromkeys(cls._candidate_names()) if cls._resolve_exact(name) is not None]

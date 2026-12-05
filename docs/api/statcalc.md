@@ -66,9 +66,32 @@ unit = {
     "skills": [],
 }
 calc.calc_char_stats(unit)
-print(unit["stats"])  # base, mods, and gear stats
+print(unit["stats"])  # "final" and "mods" stats (see Result shape)
 print(unit["gp"])     # galactic power
 ```
+
+### Calculate stats for a ship
+
+A ship's stats depend on its crew. Pass the ship and its crew members, taken from the
+player's roster as they come:
+
+```python
+from swgoh_comlink.helpers import base_id
+
+player = comlink.get_player(allycode=245866537)
+roster = {base_id(unit["definitionId"]): unit for unit in player["rosterUnit"]}
+
+ship = roster["CAPITALFINALIZER"]
+crew = [roster["GENERALHUX"]]
+calc.calc_ship_stats(ship, crew)
+print(ship["gp"], ship["stats"]["final"])
+```
+
+The ship must be given exactly the crew members the game data lists for it, or
+`calc_ship_stats` raises `ValueError`. Since v2.10 the crew does not need to go through
+`calc_char_stats` first: a crew member without a `gp` value has it computed on a copy, so
+your crew dicts are not changed. `calc_roster_stats` finds each ship's crew in the roster
+for you.
 
 ### Calculate stats for a full roster
 
@@ -159,11 +182,81 @@ Worth knowing:
   percentages are summed, rounded to two decimals, and then applied to the
   unit's base plus gear stats. Mods do not count toward that total.
 
+## Result shape
+
+The calculation methods write their results into the unit you pass in and return it.
+
+For a character, after `calc_char_stats(unit)`:
+
+| Key | Holds |
+|-----|-------|
+| `unit["gp"]` | Galactic Power, an `int`. |
+| `unit["stats"]["final"]` | The unit's stats: base, gear and mods together. |
+| `unit["stats"]["mods"]` | What the equipped mods add. It is already part of `final`. |
+| `unit["stats"]["datacron"]` | Only when you passed a datacron: what it adds. It is not part of `final`. |
+| `unit["stats"]["gp"]` | The same value as `unit["gp"]`. |
+
+Each of `final`, `mods` and `datacron` maps a stat name to a number, such as `"Health"`,
+`"Speed"` or `"Physical Damage"`. The names come from `StatCalc.STATS_NAME_MAP`. Stats the
+game shows as percentages are fractions: an `"Armor"` of `0.5875` is 58.75%.
+
+For a ship, after `calc_ship_stats(ship, crew)`:
+
+| Key | Holds |
+|-----|-------|
+| `ship["gp"]` | Galactic Power, an `int`. |
+| `ship["stats"]["final"]` | The ship's stats: base plus crew. |
+| `ship["stats"]["crew"]` | What the crew adds. It is already part of `final`. |
+| `ship["stats"]["gp"]` | The same value as `ship["gp"]`. |
+
+A ship's stats are keyed by stat id as a string, not by name: `"1"` is Health, `"5"` is Speed
+and `"6"` is Physical Damage. Look the names up in `StatCalc.STATS_NAME_MAP`.
+
+`calc_roster_stats` and `calc_player_stats` fill in every unit of the roster this way, in
+the list you passed.
+
+## Input formats
+
+A unit can be given in either of two forms, and a method reads whichever it finds. A
+unit with a `defId` is read as the normalized form; one without is read as the raw form.
+
+| | Raw (from `get_player()`) | Normalized |
+|-|---------------------------|------------|
+| Unit id | `definitionId`, such as `"BOSSK:SEVEN_STAR"`; only the part before the colon is used | `defId`, such as `"BOSSK"` |
+| Rarity, level, gear tier | `currentRarity`, `currentLevel`, `currentTier` | `rarity`, `level`, `gear` |
+| Gear | `equipment` | `equipped` |
+| Mods | `equippedStatMod` | `mods` or `equippedStatMod` |
+| Abilities | `skill` | `skills` |
+| Also read | `relic`, `purchasedAbilityId` | `relic`, `purchasedAbilityId` |
+
+Ships and crew follow the same rule. `calc_roster_stats` also accepts a legacy form: a
+`dict` keyed by unit id, whose values are lists of units in the older field names
+(`currentRarity`, `currentLevel`, `currentTier`, `gear`, `equippedStatMod`, `skill`). It
+calculates characters only.
+
+## Errors
+
+The calculator raises built-in exceptions, not `SwgohComlinkException`s, except where
+noted.
+
+| Method | Raises |
+|--------|--------|
+| `StatCalc(...)`, `StatCalcAsync.create(...)` | `SwgohComlinkValueError` for a bad `expected_sha256`, a fetch option combined with `game_data`, a download over 64 MiB or a digest mismatch. `RuntimeError` when the download fails or is not game data. |
+| `StatCalcAsync(...)` | `SwgohComlinkValueError` when `game_data` is missing (use `await StatCalcAsync.create()`) or `max_workers` is below 1. `SwgohComlinkTypeError` when `max_workers` is not an `int`. |
+| `set_game_data`, `aset_game_data` | `SwgohComlinkValueError` naming a required table that is missing or `None`. The previous game data is kept. |
+| `calc_char_stats`, `calc_ship_stats` | `KeyError` when the unit is not in the game data, or a raw unit lacks a field it needs. |
+| `calc_ship_stats`, `calc_ship_gp` | `ValueError` when the crew has the wrong number of members, or a member is not in the ship's crew. |
+| `calc_roster_stats` | Skips, rather than raising, a unit that is not in the game data (one `WARNING` per call lists how many) and a ship whose crew is not all in the roster (a `WARNING` per ship). |
+| `calc_player_stats` | `TypeError` for anything but a `dict` or `list`. `RuntimeError` for a `dict` without `rosterUnit`. `KeyError` when `datacron_id` is given and the player has no such datacron. |
+| Any calculation | `RuntimeError` when no game data has been loaded. |
+
+The `acalc_*` methods raise what the `calc_*` method they run raises.
+
 ## Async Usage (`StatCalcAsync`)
 
 Use the async `create()` factory to fetch game data without blocking the event
 loop, and the `acalc_*` methods to calculate stats. Each one runs the matching
-`calc_*` method in a worker thread (`asyncio.to_thread`), so a large roster or
+`calc_*` method on the calculator's own worker threads, so a large roster or
 guild does not stall the loop (for example a Discord bot's gateway heartbeat).
 
 | Async method | Runs |
@@ -172,6 +265,7 @@ guild does not stall the loop (for example a Discord bot's gateway heartbeat).
 | `await calc.acalc_ship_stats(ship, crew)` | `calc_ship_stats` |
 | `await calc.acalc_roster_stats(units, datacron=None)` | `calc_roster_stats` |
 | `await calc.acalc_player_stats(players, datacron_id=None)` | `calc_player_stats` |
+| `await calc.aset_game_data(game_data)` | `set_game_data`, building the tables off the loop |
 
 ```python
 from swgoh_comlink import SwgohComlinkAsync, StatCalcAsync
@@ -184,15 +278,53 @@ async with SwgohComlinkAsync() as comlink:
 ```
 
 The inherited synchronous `calc_*` methods still work, but they block the event
-loop while they run.
+loop while they run. `StatCalcAsync()` with no game data raises
+`SwgohComlinkValueError`: it never fetches from `__init__`, because that would block
+the loop. Use `await StatCalcAsync.create()`.
+
+### Worker threads
+
+- The `acalc_*` calls do not use the event loop's default executor. The calculator starts
+  its own worker threads, named `swgoh-statcalc_<n>`, on the first call.
+- **Concurrent calls are queued.** `max_workers` is a keyword-only argument of
+  `StatCalcAsync(...)` and `create()`. The default is one worker when the interpreter has
+  the GIL, so calls on one calculator run one at a time, and `asyncio.gather` over them is
+  no faster than awaiting them in turn. More threads would take no less time in total and
+  would keep the event loop waiting for the GIL for longer: in one measurement on one machine,
+  the worst event-loop stall for 20 gathered players was about 350 ms with the default
+  executor and about 22 ms with one worker, for the same total time. Your figures will vary. On a free-threaded build the threads run in
+  parallel, and the default is one per CPU, at most 8.
+- `acalc_player_stats` with a list sends one player at a time, so other queued calls can run
+  between its players and cancelling the awaiting task stops it before the next player.
+- Cancelling the awaiting task does not stop a calculation that has already started: it
+  finishes, and still updates its input. A call that is still waiting in the queue is
+  dropped.
+- `aclose()`, or `async with`, stops the worker threads once the calls already queued have
+  finished. Both are optional: the threads also stop when the calculator is garbage
+  collected, and idle threads never keep the interpreter from exiting (a calculation that is running
+  finishes first, so it delays exit until it is done). A call after `aclose()`
+  starts new threads.
+- `aset_game_data(game_data)` builds the tables in a worker thread, so a large payload does
+  not stall the loop. It runs on the same threads, after the calls already queued.
+  `create()` and `GameDataBuilderAsync.build()` also do their CPU work off the loop.
+- Copying or pickling a calculator, and a child process forked from a program that used
+  one, start their own worker threads on first use.
+
+```python
+from swgoh_comlink import StatCalcAsync, SwgohComlinkAsync
+
+async with SwgohComlinkAsync() as comlink:
+    async with await StatCalcAsync.create(max_workers=2) as calc:
+        player = await comlink.get_player(allycode=245866537)
+        await calc.acalc_player_stats(player)
+```
 
 The game data tables are only read during calculation, so concurrent `acalc_*`
-calls on one instance are safe. `set_game_data()` may be called while
-calculations are running: a calculation that has already started finishes with
-the game data it started with, and later calculations use the new game data.
-Do not touch a unit or player while its `acalc_*` call is in progress: the
-worker thread updates it in place. Cancelling the awaiting task does not stop
-the worker thread.
+calls on one instance are safe. `set_game_data()` and `aset_game_data()` may be
+called while calculations are running: a calculation that has already started
+finishes with the game data it started with, and later calculations use the new
+game data. Do not touch a unit or player while its `acalc_*` call is in progress:
+the worker thread updates it in place.
 
 The same holds for the synchronous `StatCalc` shared between threads,
 including on a free-threaded Python build.
@@ -238,7 +370,10 @@ async with SwgohComlinkAsync() as comlink:
 The builder fetches only the collections required for stat calculation
 (`units`, `skills`, `equipment`, `tables`, `statProgression`, `statModSets`,
 `relicTierDefinitions`, `categories`) in a single `get_game_data()` call and
-transforms them into the dict format expected by `StatCalc.set_game_data()`.
+transforms them into the dict format expected by `StatCalc.set_game_data()`. The
+async builder transforms the response in a worker thread. See
+[Fetching Game Data](../game-data.md#what-gamedatabuilder-requests) for the `DataItems`
+it asks for.
 
 ## API Reference
 
@@ -246,11 +381,13 @@ transforms them into the dict format expected by `StatCalc.set_game_data()`.
 
 ::: swgoh_comlink.StatCalc.calculator.StatCalc
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
+        - set_game_data
         - calc_char_stats
         - calc_ship_stats
         - calc_roster_stats
@@ -262,8 +399,9 @@ transforms them into the dict format expected by `StatCalc.set_game_data()`.
 
 ::: swgoh_comlink.StatCalc.calculator_async.StatCalcAsync
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
@@ -277,8 +415,9 @@ transforms them into the dict format expected by `StatCalc.set_game_data()`.
 
 ::: swgoh_comlink.StatCalc.data_builder.builder.GameDataBuilder
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__
@@ -288,8 +427,9 @@ transforms them into the dict format expected by `StatCalc.set_game_data()`.
 
 ::: swgoh_comlink.StatCalc.data_builder.builder_async.GameDataBuilderAsync
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
       show_if_no_docstring: false
       members:
         - __init__

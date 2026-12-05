@@ -24,7 +24,7 @@ Path(_LANG_DIR).mkdir(parents=True, exist_ok=True)
 
 # Set the Comlink host and port from environment variables or default to localhost:3000
 COMLINK_HOST = os.environ.get("COMLINK_HOST") or "localhost"
-COMLINK_PORT = os.environ.get("COMLINK_PORT") or 3000
+COMLINK_PORT = int(os.environ.get("COMLINK_PORT") or 3000)
 
 print("Initializing Comlink [%s:%s] ...", COMLINK_HOST, COMLINK_PORT)
 comlink = SwgohComlink(host=COMLINK_HOST, port=COMLINK_PORT)

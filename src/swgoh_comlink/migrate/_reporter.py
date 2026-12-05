@@ -3,7 +3,14 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterable
+
+from ._rules import MigrationRule
 from ._scanner import Finding
+
+#: The fields of each finding in ``--format json``, in order.
+JSON_FIELDS = ("file", "line", "rule_id", "severity", "message", "suggestion", "line_text")
 
 # ANSI color codes
 _COLORS = {
@@ -52,3 +59,41 @@ def format_findings(findings: list[Finding], *, use_color: bool = True) -> str:
             lines.append("")
 
     return "\n".join(lines)
+
+
+def _ordered(findings: list[Finding]) -> list[Finding]:
+    """*findings* in report order: by file, then line; the scanner's rule order within a line."""
+    return sorted(findings, key=lambda f: (f.file, f.line_number))
+
+
+def format_findings_json(findings: list[Finding]) -> str:
+    """Format findings as a JSON array of objects with the keys in :data:`JSON_FIELDS`."""
+    records = [
+        dict(
+            zip(
+                JSON_FIELDS,
+                (f.file, f.line_number, f.rule.id, f.rule.severity, f.rule.message, f.rule.suggestion, f.line_text),
+                strict=True,
+            )
+        )
+        for f in _ordered(findings)
+    ]
+    return json.dumps(records, indent=2)
+
+
+def rule_summaries(rules: Iterable[MigrationRule]) -> list[tuple[str, str, str]]:
+    """``(id, severity, summary)`` of each rule id, once per id, in rule order."""
+    seen: dict[str, tuple[str, str, str]] = {}
+    for rule in rules:
+        seen.setdefault(rule.id, (rule.id, rule.severity, rule.summary or rule.message))
+    return list(seen.values())
+
+
+def format_rules(rules: Iterable[MigrationRule], *, as_json: bool = False) -> str:
+    """List the rule ids with their severity and summary, as text columns or as a JSON array."""
+    summaries = rule_summaries(rules)
+    if as_json:
+        return json.dumps(
+            [dict(zip(("rule_id", "severity", "summary"), row, strict=True)) for row in summaries], indent=2
+        )
+    return "\n".join(f"{rule_id}  {severity:<7}  {summary}" for rule_id, severity, summary in summaries)
