@@ -8,6 +8,7 @@ caller's game data and units are never modified.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -168,6 +169,51 @@ class TestSkillLookup:
             calc._get_crewless_skills_gp("NONEXISTENT_UNIT_XYZ", [{"id": "x", "tier": 1}])
 
 
+class TestSkillGpMemo:
+    _UNIT = "CINTA"
+
+    @classmethod
+    def _skill_id(cls, game_data: dict[str, Any]) -> str:
+        """A skill of the unit with no power override at tier 8, so its GP comes from ``abilityLevelGP``."""
+        return next(
+            s["id"] for s in game_data["unitData"][cls._UNIT]["skills"] if "8" not in (s.get("powerOverrideTags") or {})
+        )
+
+    def test_int_tiers_are_memoized(self, game_data):
+        calc = StatCalc(game_data=game_data)
+        skill = {"id": self._skill_id(game_data), "tier": 8}
+        gp = calc._get_skill_gp(self._UNIT, skill)
+        assert gp == game_data["gpTables"]["abilityLevelGP"]["8"] > 0
+        assert calc._tables().skill_gp_memo == {(self._UNIT, skill["id"], 8): gp}
+        assert calc._get_skill_gp(self._UNIT, skill) == gp
+
+    def test_other_tier_types_bypass_the_memo(self, game_data):
+        skill_id = self._skill_id(game_data)
+        calc = StatCalc(game_data=game_data)
+        gp_int = calc._get_skill_gp(self._UNIT, {"id": skill_id, "tier": 8})
+        # 8.0 is the same dict key as 8 but is looked up in the tables as "8.0", so a memo hit
+        # would give the wrong answer.
+        assert calc._get_skill_gp(self._UNIT, {"id": skill_id, "tier": 8.0}) == 0 != gp_int
+        assert calc._get_skill_gp(self._UNIT, {"id": skill_id, "tier": "8"}) == gp_int
+        assert list(calc._tables().skill_gp_memo) == [(self._UNIT, skill_id, 8)]
+
+    def test_new_game_data_starts_an_empty_memo(self, game_data):
+        skill = {"id": self._skill_id(game_data), "tier": 8}
+        calc = StatCalc(game_data=game_data)
+        calc._get_skill_gp(self._UNIT, skill)
+        assert calc._tables().skill_gp_memo
+
+        assert dataclasses.replace(calc._tables()).skill_gp_memo == {}
+
+        changed = copy.deepcopy(game_data)
+        changed["gpTables"]["abilityLevelGP"]["8"] = 987654
+        calc.set_game_data(changed)
+        assert calc._get_skill_gp(self._UNIT, skill) == 987654
+
+    def test_skill_without_tier_or_definition_still_gives_zero(self, calc):
+        assert calc._get_skill_gp(self._UNIT, {"id": "no_such_skill"}) == 0
+
+
 class TestModGpIndex:
     @staticmethod
     def _modded_unit(player: dict[str, Any]) -> dict[str, Any]:
@@ -176,7 +222,7 @@ class TestModGpIndex:
     def test_index_gives_the_nested_lookup_result(self, calc, game_data, player):
         unit = self._modded_unit(player)
         unindexed = StatCalc(game_data=game_data)
-        unindexed._mod_gp_index = {}
+        unindexed._data = dataclasses.replace(unindexed._tables(), mod_gp_index={})
         assert calc._mod_gp_index
         assert calc.calc_char_gp(unit) == unindexed.calc_char_gp(unit)
 

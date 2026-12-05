@@ -7,12 +7,12 @@ import pytest
 from swgoh_comlink import RetryPolicy, SwgohComlinkAsync, retry
 
 
-async def test_hold_extensions_during_wait_are_observed(make_comlink, call, httpx_mock, monkeypatch):
+async def test_hold_extensions_during_wait_are_observed(make_comlink, call, http_mock, monkeypatch):
     now = [100.0]
     waits = []
     monkeypatch.setattr(retry, "_clock", lambda: now[0])
     client = make_comlink(retry=RetryPolicy(min_interval=1))
-    httpx_mock.add_response(json={}, is_reusable=True)
+    http_mock.add_response(json={}, is_reusable=True)
     await call(client, "get_game_metadata")
 
     def sleep(seconds):
@@ -30,7 +30,7 @@ async def test_hold_extensions_during_wait_are_observed(make_comlink, call, http
     async with asyncio.timeout(5):
         await call(client, "get_game_metadata")
     assert waits == [1, 5, 5]
-    assert len(httpx_mock.get_requests()) == 2
+    assert len(http_mock.get_requests()) == 2
 
 
 async def test_cancellation_during_extended_hold_releases_slot(monkeypatch):

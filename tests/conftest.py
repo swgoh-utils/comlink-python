@@ -1,9 +1,16 @@
+from __future__ import annotations
+
 import os
 import shutil
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+if TYPE_CHECKING:
+    from tests.http_mock import HTTPMock
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -31,3 +38,27 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_parity)
         if "exhaustive" in item.keywords and not run_exhaustive:
             item.add_marker(skip_exhaustive)
+
+
+@pytest.fixture
+def http_mock(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[HTTPMock]:
+    """Mock every request the clients send. Checked at teardown; see ``tests/http_mock.py`` for the rules."""
+    # Imported here, not at the top: the sys.path setup above has to run first.
+    from swgoh_comlink._http import httpx
+    from tests.http_mock import HTTPMock
+
+    options: dict[str, Any] = {}
+    for marker in request.node.iter_markers("http_mock"):
+        options = marker.kwargs | options  # the marker closest to the test wins
+    mock = HTTPMock(**options)
+
+    def handle(_transport: httpx.HTTPTransport, req: httpx.Request) -> httpx.Response:
+        return mock._handle(req)
+
+    async def handle_async(_transport: httpx.AsyncHTTPTransport, req: httpx.Request) -> httpx.Response:
+        return await mock._handle_async(req)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle_async)
+    yield mock
+    mock._verify()

@@ -10,9 +10,9 @@ from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from typing import Any
 
-import httpx
 import pytest
 
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
     SwgohComlinkClientError,
     SwgohComlinkException,

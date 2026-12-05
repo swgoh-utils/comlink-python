@@ -21,7 +21,7 @@ keywords = [
     "comlink",
     "api-client",
     "async",
-    "httpx",
+    "httpx2",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -33,6 +33,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
     "Programming Language :: Python :: Implementation :: CPython",
     "Framework :: AsyncIO",
     "Topic :: Games/Entertainment",
@@ -41,11 +42,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # Not imported directly: httpx verifies TLS against certifi's CA bundle. The floor
-    # drops the emSign roots with compromised intermediates (GHSA-6q48-6c7w-9gw2) and
-    # makes upgrading this package upgrade an older certifi along with it.
+    "httpx2>=2.16.2,<3",
+]
+
+[project.optional-dependencies]
+# Deprecated: run on the legacy httpx package (set SWGOH_COMLINK_HTTP_BACKEND=httpx). Removed in v3.
+httpx = [
+    "httpx>=0.28,<0.30",
+    # httpx verifies TLS against certifi's CA bundle. The floor drops the emSign roots with compromised
+    # intermediates (GHSA-6q48-6c7w-9gw2).
     "certifi>=2026.10.19",
-    "httpx>=0.28",
 ]
 
 [project.scripts]
@@ -65,6 +71,13 @@ addopts = [
     "--strict-markers",
 ]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Warnings are errors, except pytest's own notices of features it removes in pytest 10.
+filterwarnings = [
+    "error",
+    "ignore::pytest.PytestRemovedIn10Warning",
+]
+xfail_strict = true
 testpaths = ["tests"]
 markers = [
     "integration: tests that require an accessible comlink service",
@@ -80,6 +93,7 @@ markers = [
     "cat_errors: error handling and edge case tests",
     "cat_schemas: response structure contract validation",
     "cat_stress: load endurance and connection pool tests",
+    "http_mock(*, assert_all_responses_were_requested=True): configure the http_mock fixture (tests/http_mock.py)",
 ]
 
 # Version is derived from the Git tag (e.g. v2.1.0) at build time.
@@ -115,8 +129,10 @@ swgoh-comlink = { workspace = true }
 test = [
     "pytest>=7.0",
     "pytest-cov>=4.0",
-    "pytest-httpx>=0.35",
     "pytest-asyncio>=0.24",
+    # The legacy package too, so the fallback and limits conversion are tested in every run, and the legacy CI job
+    # needs only SWGOH_COMLINK_HTTP_BACKEND=httpx. The clean-install check proves the wheel itself pulls in neither.
+    "swgoh_comlink[httpx]",
 ]
 typecheck = [
     "ty>=0.0.34",
@@ -167,13 +183,11 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Existing violations to address incrementally — do not add new suppressions
-"src/swgoh_comlink/helpers/*.py" = ["B007", "B904", "SIM102"]  # existing patterns to clean up
 # Examples assign results to named variables to show what each call returns
 "examples/**" = ["F841"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["swgoh_comlink"]
+known-first-party = ["swgoh_comlink", "tests"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -202,9 +216,12 @@ sections = ["feat", "fix", "revert", "refactor", "perf", "docs"]
 
 [tool.coverage.run]
 source = ["swgoh_comlink"]
+branch = true
+# Generated at build time by hatch-vcs and git-ignored.
+omit = ["src/swgoh_comlink/_version.py"]
 
 [tool.coverage.report]
-fail_under = 40
+fail_under = 97
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",

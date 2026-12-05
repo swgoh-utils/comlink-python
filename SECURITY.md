@@ -55,7 +55,7 @@ This project is maintained by volunteers, so timelines are best-effort:
 
 - Vulnerabilities in the [swgoh-comlink](https://github.com/swgoh-utils/swgoh-comlink) service itself — report
   them to that project
-- Vulnerabilities in third-party dependencies (e.g. `httpx`) that are not caused by how this library uses them —
+- Vulnerabilities in third-party dependencies (e.g. `httpx2`) that are not caused by how this library uses them —
   report them upstream
 - Issues that need a misconfigured or already-compromised environment (e.g. a malicious comlink URL you chose to
   trust with `verify_ssl=False`)

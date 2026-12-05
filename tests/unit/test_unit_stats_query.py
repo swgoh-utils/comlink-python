@@ -10,11 +10,11 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 import pytest
-from pytest_httpx import HTTPXMock
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink._base import SwgohComlinkBase
 from swgoh_comlink.exceptions import SwgohComlinkValueError
+from tests.http_mock import HTTPMock
 
 Client = SwgohComlink | SwgohComlinkAsync
 Call = Callable[..., Awaitable[Any]]
@@ -87,17 +87,17 @@ def test_unknown_well_formed_language_warns_once_and_is_still_sent(caplog: pytes
     assert "eng_us" in warnings[0].getMessage()
 
 
-async def test_client_rejects_injection_before_sending(comlink: Client, call: Call, httpx_mock: HTTPXMock) -> None:
+async def test_client_rejects_injection_before_sending(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     with pytest.raises(SwgohComlinkValueError, match="language"):
         await call(comlink, "get_unit_stats", request_payload=[{"unit": "data"}], language="eng_us&flags=onlyGP#x")
 
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []
 
 
 async def test_hmac_signature_matches_a_request_path_with_a_query_string(
-    make_comlink: Callable[..., Client], call: Call, httpx_mock: HTTPXMock
+    make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock
 ) -> None:
-    httpx_mock.add_response(json=[{"unit": "data"}])
+    http_mock.add_response(json=[{"unit": "data"}])
 
     await call(
         make_comlink(access_key="pub", secret_key="priv"),
@@ -107,7 +107,7 @@ async def test_hmac_signature_matches_a_request_path_with_a_query_string(
         language="eng_us",
     )
 
-    request = httpx_mock.get_request()
+    request = http_mock.get_request()
     assert request is not None
     assert str(request.url) == f"{STATS_URL}/api?flags=calcGP,gameStyle&language=eng_us"
     # Recompute from the request as it arrived: the signed path must be byte-identical to the

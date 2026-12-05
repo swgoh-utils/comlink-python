@@ -77,7 +77,9 @@ jobs:
           # Force the build version without needing the tag to exist yet, so the
           # tag can be created last (after a successful publish).
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.version.outputs.version }}
-        run: uvx --with hatch-vcs hatch build
+        # uv build builds the sdist, then the wheel from that sdist, so one step exercises both.
+        # The build backend (hatchling, hatch-vcs) is declared by [build-system] in pyproject.toml.
+        run: uv build
 
       - name: Verify built version matches the target
         run: |
@@ -85,6 +87,22 @@ jobs:
           ls -1 dist/
           test -f "dist/swgoh_comlink-${{ steps.version.outputs.version }}.tar.gz"
           test -f "dist/swgoh_comlink-${{ steps.version.outputs.version }}-py3-none-any.whl"
+
+      - name: Check distribution metadata
+        run: uvx twine@7.0.0 check --strict dist/*
+
+      - name: Smoke-test each distribution in a clean environment
+        run: |
+          set -euo pipefail
+          for dist in dist/*.whl dist/*.tar.gz; do
+            echo "::group::${dist}"
+            env_dir="$(mktemp -d)"
+            uv venv --quiet "${env_dir}/venv"
+            uv pip install --quiet --python "${env_dir}/venv" "${dist}"
+            "${env_dir}/venv/bin/python" -c "import swgoh_comlink"
+            "${env_dir}/venv/bin/swgoh-migrate" --help > /dev/null
+            echo "::endgroup::"
+          done
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

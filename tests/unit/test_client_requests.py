@@ -7,6 +7,7 @@ fixture so one test body covers both implementations.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import inspect
@@ -14,12 +15,12 @@ import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import httpx
 import pytest
-from pytest_httpx import HTTPXMock
 
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
+from tests.http_mock import HTTPMock
 
 Client = SwgohComlink | SwgohComlinkAsync
 Call = Callable[..., Awaitable[Any]]
@@ -187,6 +188,8 @@ REQUEST_CASES = [
         f"{URL}/getNameSpaces",
         {"payload": {"onlyCompatible": True}, "enums": False},
         id="name-spaces",
+        # The deprecation itself is tested in test_health_endpoints.py.
+        marks=pytest.mark.filterwarnings("ignore::swgoh_comlink.exceptions.SwgohComlinkDeprecationWarning"),
     ),
     pytest.param(
         "get_segmented_content",
@@ -224,17 +227,19 @@ REQUEST_CASES = [
 async def test_request_shape(
     comlink: Client,
     call: Call,
-    httpx_mock: HTTPXMock,
+    http_mock: HTTPMock,
     method: str,
     kwargs: dict[str, Any],
     url: str,
     body: Any,
 ) -> None:
-    httpx_mock.add_response(json={"ok": 1})
+    http_mock.add_response(json={"ok": 1})
 
-    out = await call(comlink, method, **kwargs)
+    legacy = {"includeRecent", "playerDetailsOnly"} & kwargs.keys()
+    with pytest.warns(SwgohComlinkDeprecationWarning) if legacy else contextlib.nullcontext():
+        out = await call(comlink, method, **kwargs)
 
-    request = httpx_mock.get_request()
+    request = http_mock.get_request()
     assert request is not None
     assert request.method == "POST"
     assert str(request.url) == url
@@ -253,9 +258,9 @@ async def test_request_shape(
     ],
 )
 async def test_get_guild_unwraps_guild_key(
-    comlink: Client, call: Call, httpx_mock: HTTPXMock, response: dict[str, Any], expected: dict[str, Any]
+    comlink: Client, call: Call, http_mock: HTTPMock, response: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    httpx_mock.add_response(json=response)
+    http_mock.add_response(json=response)
 
     assert await call(comlink, "get_guild", guild_id="guild-1") == expected
 
@@ -283,9 +288,9 @@ GAME_DATA_RESPONSE = {
     ],
 )
 async def test_get_game_data_strip_empty(
-    comlink: Client, call: Call, httpx_mock: HTTPXMock, kwargs: dict[str, Any], expected: dict[str, Any]
+    comlink: Client, call: Call, http_mock: HTTPMock, kwargs: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    httpx_mock.add_response(json=GAME_DATA_RESPONSE)
+    http_mock.add_response(json=GAME_DATA_RESPONSE)
 
     assert await call(comlink, "get_game_data", version="v1", items="UNITS", **kwargs) == expected
 
@@ -309,39 +314,39 @@ async def test_get_game_data_strip_empty_is_keyword_only(comlink: Client) -> Non
 async def test_missing_version_is_read_from_metadata(
     comlink: Client,
     call: Call,
-    httpx_mock: HTTPXMock,
+    http_mock: HTTPMock,
     method: str,
     metadata: dict[str, str],
     endpoint: str,
     payload_key: str,
     version: str,
 ) -> None:
-    httpx_mock.add_response(url=METADATA_URL, json=metadata)
-    httpx_mock.add_response(url=f"{URL}/{endpoint}", json={})
+    http_mock.add_response(url=METADATA_URL, json=metadata)
+    http_mock.add_response(url=f"{URL}/{endpoint}", json={})
 
     await call(comlink, method)
 
-    first, second = httpx_mock.get_requests()
+    first, second = http_mock.get_requests()
     assert str(first.url) == METADATA_URL
     assert str(second.url) == f"{URL}/{endpoint}"
     assert json.loads(second.content)["payload"][payload_key] == version
 
 
-async def test_get_enums_sends_get_without_body(comlink: Client, call: Call, httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=METADATA_URL, json=METADATA)
-    httpx_mock.add_response(url=ENUMS_URL, json={"CombatType": {"1": "CHARACTER"}})
+async def test_get_enums_sends_get_without_body(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
+    http_mock.add_response(url=METADATA_URL, json=METADATA)
+    http_mock.add_response(url=ENUMS_URL, json={"CombatType": {"1": "CHARACTER"}})
 
     out = await call(comlink, "get_enums")
 
-    request = httpx_mock.get_request(url=ENUMS_URL)
+    request = http_mock.get_request(url=ENUMS_URL)
     assert request is not None
     assert request.method == "GET"
     assert request.content == b""
     assert out == {"CombatType": {"1": "CHARACTER"}}
 
 
-async def test_get_latest_game_data_version(comlink: Client, call: Call, httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(json={"latestGamedataVersion": "game-v2", "latestLocalizationBundleVersion": "lang-v2"})
+async def test_get_latest_game_data_version(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
+    http_mock.add_response(json={"latestGamedataVersion": "game-v2", "latestLocalizationBundleVersion": "lang-v2"})
 
     assert await call(comlink, "get_latest_game_data_version") == {"game": "game-v2", "language": "lang-v2"}
 
@@ -349,8 +354,8 @@ async def test_get_latest_game_data_version(comlink: Client, call: Call, httpx_m
 # ── Errors ───────────────────────────────────────────────────────────────
 
 
-async def test_request_error_raises_comlink_exception(comlink: Client, call: Call, httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_exception(httpx.ConnectError("Connection refused"), is_reusable=True)
+async def test_request_error_raises_comlink_exception(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
+    http_mock.add_exception(httpx.ConnectError("Connection refused"), is_reusable=True)
 
     with pytest.raises(SwgohComlinkException):
         await call(comlink, "get_enums")
@@ -372,12 +377,12 @@ async def test_request_error_raises_comlink_exception(comlink: Client, call: Cal
     ],
 )
 async def test_invalid_arguments_raise_before_any_request(
-    comlink: Client, call: Call, httpx_mock: HTTPXMock, method: str, kwargs: dict[str, Any]
+    comlink: Client, call: Call, http_mock: HTTPMock, method: str, kwargs: dict[str, Any]
 ) -> None:
     with pytest.raises(SwgohComlinkValueError):
         await call(comlink, method, **kwargs)
 
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []
 
 
 @pytest.mark.parametrize(
@@ -388,13 +393,13 @@ async def test_invalid_arguments_raise_before_any_request(
     ],
 )
 async def test_unknown_leaderboard_name_lists_valid_names(
-    comlink: Client, call: Call, httpx_mock: HTTPXMock, kwargs: dict[str, Any], valid_names: str
+    comlink: Client, call: Call, http_mock: HTTPMock, kwargs: dict[str, Any], valid_names: str
 ) -> None:
     with pytest.raises(SwgohComlinkValueError, match=valid_names) as excinfo:
         await call(comlink, "get_leaderboard", leaderboard_type=6, **kwargs)
 
     assert not isinstance(excinfo.value, KeyError)
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []
 
 
 # ── Authentication ───────────────────────────────────────────────────────
@@ -425,13 +430,13 @@ def _comlink_signature(request: httpx.Request, secret_key: str) -> str:
     ],
 )
 async def test_hmac_signature_matches_the_request_sent(
-    make_comlink: Callable[..., Client], call: Call, httpx_mock: HTTPXMock, method: str, kwargs: dict[str, Any]
+    make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock, method: str, kwargs: dict[str, Any]
 ) -> None:
-    httpx_mock.add_response(json=METADATA, is_reusable=True)
+    http_mock.add_response(json=METADATA, is_reusable=True)
 
     await call(make_comlink(access_key="pub", secret_key="priv"), method, **kwargs)
 
-    requests = httpx_mock.get_requests()
+    requests = http_mock.get_requests()
     assert requests
     for request in requests:
         expected = f"HMAC-SHA256 Credential=pub,Signature={_comlink_signature(request, 'priv')}"
@@ -467,9 +472,9 @@ async def test_verify_ssl_reaches_both_http_clients(
 # Kept per client: the ``with`` / ``async with`` statement is the behavior under test.
 
 
-def test_sync_context_manager_closes_clients(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=METADATA_URL, json=METADATA)
-    httpx_mock.add_response(url=ENUMS_URL, json={"CombatType": 1})
+def test_sync_context_manager_closes_clients(http_mock: HTTPMock) -> None:
+    http_mock.add_response(url=METADATA_URL, json=METADATA)
+    http_mock.add_response(url=ENUMS_URL, json={"CombatType": 1})
 
     with SwgohComlink(url=URL) as client:
         assert client.get_enums() == {"CombatType": 1}
@@ -478,9 +483,9 @@ def test_sync_context_manager_closes_clients(httpx_mock: HTTPXMock) -> None:
     assert client.stats_client.is_closed
 
 
-async def test_async_context_manager_closes_clients(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=METADATA_URL, json=METADATA)
-    httpx_mock.add_response(url=ENUMS_URL, json={"CombatType": 1})
+async def test_async_context_manager_closes_clients(http_mock: HTTPMock) -> None:
+    http_mock.add_response(url=METADATA_URL, json=METADATA)
+    http_mock.add_response(url=ENUMS_URL, json={"CombatType": 1})
 
     async with SwgohComlinkAsync(url=URL) as client:
         assert await client.get_enums() == {"CombatType": 1}
@@ -490,11 +495,11 @@ async def test_async_context_manager_closes_clients(httpx_mock: HTTPXMock) -> No
 
 
 @pytest.mark.parametrize("payload", [{}, {"name": "café 🚀", "nested": ["日本語", {}]}])
-async def test_hmac_covers_exact_transmitted_bytes(make_comlink, call, httpx_mock, payload):
+async def test_hmac_covers_exact_transmitted_bytes(make_comlink, call, http_mock, payload):
     client = make_comlink(access_key="test-key", secret_key="test-secret")
-    httpx_mock.add_response(json={})
+    http_mock.add_response(json={})
     await call(client, "_post", endpoint="getGuilds", payload=payload)
-    request = httpx_mock.get_request()
+    request = http_mock.get_request()
     digest = hmac.new(b"test-secret", digestmod=hashlib.sha256)
     digest.update(request.headers["X-Date"].encode())
     digest.update(b"POST/getGuilds")
@@ -504,8 +509,8 @@ async def test_hmac_covers_exact_transmitted_bytes(make_comlink, call, httpx_moc
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
-async def test_non_json_payload_raises_library_error(make_comlink, call, httpx_mock, value):
+async def test_non_json_payload_raises_library_error(make_comlink, call, http_mock, value):
     client = make_comlink()
     with pytest.raises(SwgohComlinkValueError, match="cannot be sent as JSON"):
         await call(client, "_post", endpoint="getGuilds", payload={"value": value})
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []

@@ -16,8 +16,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from .exceptions import (
+    SwgohComlinkConnectionError,
     SwgohComlinkHTTPError,
     SwgohComlinkRateLimitError,
+    SwgohComlinkTransportError,
     SwgohComlinkTypeError,
     SwgohComlinkUnavailableError,
     SwgohComlinkValueError,
@@ -46,13 +48,17 @@ class RetryPolicy:
     ``SwgohComlinkAsync``. Without one (the default) the clients make exactly
     one attempt per call and never wait.
 
-    Only two failures are retried, both of which mean the call was not carried
-    out: rate refusals (:class:`~swgoh_comlink.exceptions.SwgohComlinkRateLimitError`)
-    and HTTP 503 (:class:`~swgoh_comlink.exceptions.SwgohComlinkUnavailableError`).
-    Client errors, other server errors and transport failures are raised at once.
+    Only failures that mean the call was not carried out are retried: rate refusals
+    (:class:`~swgoh_comlink.exceptions.SwgohComlinkRateLimitError`), HTTP 503
+    (:class:`~swgoh_comlink.exceptions.SwgohComlinkUnavailableError`) and, when
+    ``retry_connect_errors`` is set, failures to connect
+    (:class:`~swgoh_comlink.exceptions.SwgohComlinkConnectionError`). Client errors,
+    other server errors and every other transport failure are raised at once. A
+    timeout or broken connection after the request was sent is never retried,
+    because the service may already have acted on it.
 
-    The game meters calls per session and per RPC, and refuses with
-    ``Rate exceeded!`` at roughly 15 calls a second to one RPC. A
+    The game limits how fast each endpoint may be called, and refuses with
+    ``Rate exceeded!`` at roughly 15 calls a second to one endpoint. A
     ``min_interval`` of 0.4 s keeps a burst to one endpoint well under that.
 
     A rate refusal also holds back the endpoint it came from: until the retry wait
@@ -84,6 +90,10 @@ class RetryPolicy:
             wait: ``0.2`` turns a 5 s wait into 5 to 6 s. Extra time only, so a retry
             never starts before the backoff or ``Retry-After`` wait. ``0``
             disables it. [Default: 0.2]
+        retry_connect_errors: Retry failures to connect, including connect timeouts and
+            timeouts waiting for a pooled connection, using the ``backoff`` schedule
+            and ``attempts`` limit. Such a failure never holds back the endpoint.
+            [Default: False]
 
     Raises:
         SwgohComlinkValueError: If a numeric field is negative, non-finite, or
@@ -109,6 +119,7 @@ class RetryPolicy:
     min_interval: float = 0.0
     unpaced_endpoints: frozenset[str] = field(default_factory=frozenset)
     jitter: float = 0.2
+    retry_connect_errors: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.attempts, bool) or not isinstance(self.attempts, int):
@@ -141,11 +152,13 @@ class RetryPolicy:
             if not (math.isfinite(value) and value >= 0):
                 raise SwgohComlinkValueError(f"RetryPolicy.{name} must be a finite, non-negative number of seconds.")
 
-    def retry_delay(self, error: SwgohComlinkHTTPError, attempt: int) -> float | None:
+    def retry_delay(self, error: SwgohComlinkHTTPError | SwgohComlinkTransportError, attempt: int) -> float | None:
         """Return how long to wait before retrying a failed attempt, or ``None`` to give up.
 
         Args:
-            error: The exception raised by the attempt that failed.
+            error: The exception raised by the attempt that failed: an HTTP error or a transport error.
+                Only a :class:`~swgoh_comlink.exceptions.SwgohComlinkConnectionError` is retryable among
+                transport errors, and only when ``retry_connect_errors`` is set.
             attempt: The 1-based number of the attempt that failed.
 
         Returns:
@@ -153,9 +166,9 @@ class RetryPolicy:
             not retryable or no attempts remain.
 
         Examples:
-            >>> import httpx
+            >>> import httpx2
             >>> from swgoh_comlink.exceptions import SwgohComlinkHTTPError
-            >>> error = SwgohComlinkHTTPError.from_response(httpx.Response(429))
+            >>> error = SwgohComlinkHTTPError.from_response(httpx2.Response(429))
             >>> RetryPolicy().retry_delay(error, attempt=1)
             5.0
             >>> RetryPolicy(attempts=1).retry_delay(error, attempt=1) is None
@@ -163,6 +176,11 @@ class RetryPolicy:
         """
         if attempt >= self.attempts:
             return None
+        if isinstance(error, SwgohComlinkTransportError):
+            # A failure to connect carries no Retry-After; any later transport failure may have reached the
+            # service, so it is never retried.
+            retryable = self.retry_connect_errors and isinstance(error, SwgohComlinkConnectionError)
+            return self._backoff_delay(attempt) if retryable else None
         retryable = (self.retry_rate_limited and isinstance(error, SwgohComlinkRateLimitError)) or (
             self.retry_unavailable and isinstance(error, SwgohComlinkUnavailableError)
         )
@@ -170,6 +188,10 @@ class RetryPolicy:
             return None
         if self.respect_retry_after and error.retry_after is not None:
             return min(error.retry_after, self.max_retry_after)
+        return self._backoff_delay(attempt)
+
+    def _backoff_delay(self, attempt: int) -> float:
+        """The ``backoff`` wait after attempt number *attempt*; the last value repeats, an empty schedule is 0."""
         if not self.backoff:
             return 0.0
         return self.backoff[min(attempt, len(self.backoff)) - 1]
@@ -277,11 +299,14 @@ class _RetryStep:
     hold: bool
 
 
-def _retry_step(policy: RetryPolicy, error: SwgohComlinkHTTPError, attempt: int) -> _RetryStep | None:
+def _retry_step(
+    policy: RetryPolicy, error: SwgohComlinkHTTPError | SwgohComlinkTransportError, attempt: int
+) -> _RetryStep | None:
     """Decide whether attempt number *attempt*, which failed with *error*, is retried.
 
     Returns ``None`` to give up. A rate refusal asks for a hold on its endpoint, so concurrent callers back
-    off together; any other retryable error is waited out by the failed caller alone.
+    off together; any other retryable error, a failure to connect included, is waited out by the failed
+    caller alone.
     """
     delay = policy.retry_delay(error, attempt)
     if delay is None:

@@ -1,6 +1,51 @@
 # CHANGELOG
 
 <!-- insertion marker -->
+<a name="v2.10.0"></a>
+
+## [v2.10.0](https://github.com/swgoh-utils/comlink-python/compare/v2.9.0...v2.10.0) (2026-12-05)
+
+### Features
+
+- **core:** warn on spellings removed in v3 and teach swgoh-migrate to find them ([0f4a94b](https://github.com/swgoh-utils/comlink-python/commit/0f4a94b70a1a1e2bc6d8e1793fc3cb1c904bfefd))
+- **core:** make network failures identifiable and controllable ([b99e574](https://github.com/swgoh-utils/comlink-python/commit/b99e574bd62fa98abd909e5a381be6211f00b07d))
+- **typing:** expose real client constructor and aliased method signatures ([7596499](https://github.com/swgoh-utils/comlink-python/commit/75964995e5e508b9174d5d0030b783009b3382cd))
+- **client:** add health checks and deprecate get_name_spaces ([cd25bd4](https://github.com/swgoh-utils/comlink-python/commit/cd25bd4f74c6c38e2ee3dcd63d0414cd73205dfe))
+- **core:** publish the enums cache as one CachedEnums record ([f507275](https://github.com/swgoh-utils/comlink-python/commit/f5072750d92905addccde32012bbca75ab273fad))
+- flag httpx usage in swgoh-migrate ([d3df234](https://github.com/swgoh-utils/comlink-python/commit/d3df23456ef9fea38500dd53952dd47dd34cc2ee))
+- **deps:** switch to httpx2 with a deprecated httpx fallback ([af0e5ba](https://github.com/swgoh-utils/comlink-python/commit/af0e5ba7ac599c9f51d8ff9b652e8dbba4e7c61f))
+
+### Bug Fixes
+
+- **helpers:** return the playable unit from get_unit_from_skill and name all 18 omicron modes ([b0dece9](https://github.com/swgoh-utils/comlink-python/commit/b0dece901f8580a3d038057b31132571bab7b50f))
+- **statcalc:** handle raw crew, unknown roster units and missing async game data ([6644189](https://github.com/swgoh-utils/comlink-python/commit/66441892ba3b571dc06ff69d001defffde6f3429))
+- **core:** stop an unrecognised items name silently fetching all game data ([06faf6e](https://github.com/swgoh-utils/comlink-python/commit/06faf6e96908cef373366393ddc3a76ee5b758e9))
+- **statcalc:** replace game data atomically and keep one data set per calculation ([a141de7](https://github.com/swgoh-utils/comlink-python/commit/a141de7dc3077788a3aa55761a96995f9cce68dc))
+
+### Code Refactoring
+
+- **core:** import httpx through a single backend module ([56fc26a](https://github.com/swgoh-utils/comlink-python/commit/56fc26ad3b6557952fdcc260fd5aa9daf8ffeacd))
+
+### Performance Improvements
+
+- **statcalc:** run async calculations on a per-calculator executor ([f2d174e](https://github.com/swgoh-utils/comlink-python/commit/f2d174e180d02a363d1de42cc543b6b83889d7f9))
+- **helpers:** cut the GAC bracket scan's requests ([3845fcd](https://github.com/swgoh-utils/comlink-python/commit/3845fcddcf1a256446897240c15e988d5c4fb171))
+- **helpers:** make get_function_name cheap and stop eager debug formatting ([12261cf](https://github.com/swgoh-utils/comlink-python/commit/12261cfc9c57e707c9d8f7113fd365f70ff77276))
+- **statcalc:** memoize skill GP and update base stats in place ([5d4c542](https://github.com/swgoh-utils/comlink-python/commit/5d4c542c4f85a2689186b6ec81c54cc940b3f7ff))
+
+### Docs
+
+- give each class one heading on the StatCalc and Exceptions API pages ([0bd4ad6](https://github.com/swgoh-utils/comlink-python/commit/0bd4ad62bc5abcce28518c840cd190f0d82763bd))
+- **helpers:** give each helper one heading on the API page ([003e6ec](https://github.com/swgoh-utils/comlink-python/commit/003e6ec73450736c2a0f70f1e3d94fdcbf096f58))
+- state free-threaded Python support (beta) in the README and docs home ([b59718b](https://github.com/swgoh-utils/comlink-python/commit/b59718b760588ed2691e1df20b40c3f81e2b2be0))
+- **helpers:** use plain wording for payload values and rate limits ([4edbdb1](https://github.com/swgoh-utils/comlink-python/commit/4edbdb183113d8b28ab7aff5902b7c82aa7ea7a1))
+- **helpers:** describe missing fields in terms of the service response ([78ec652](https://github.com/swgoh-utils/comlink-python/commit/78ec6521c64b6e4bb87969899293b1be5711118d))
+- add configuration, retries, errors and game data guides for 2.10 ([42daeb6](https://github.com/swgoh-utils/comlink-python/commit/42daeb67418713e874fd71d1e254889799bcb81c))
+- **examples:** pass the Comlink port as an integer ([1448864](https://github.com/swgoh-utils/comlink-python/commit/1448864c4e90bd06c3be7b8ccf0116fee6b83dc0))
+- say which httpx the http_mock table means ([a6cef60](https://github.com/swgoh-utils/comlink-python/commit/a6cef60f1e75885ab6249d854004f733eabb7923))
+- document what can be shared between threads ([3c27829](https://github.com/swgoh-utils/comlink-python/commit/3c2782927f71e5f0740aeabd437f35a8fa86c1a0))
+- document the httpx2 migration ([2f35b6f](https://github.com/swgoh-utils/comlink-python/commit/2f35b6f76c1109e3d47385169202e727ac84608c))
+
 <a name="v2.9.0"></a>
 
 ## [v2.9.0](https://github.com/swgoh-utils/comlink-python/compare/v2.8.0...v2.9.0) (2026-11-23)

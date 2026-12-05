@@ -6,30 +6,36 @@ Synchronous Python 3 interface for swgoh-comlink.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
+import warnings
 from typing import Any, cast
-
-import httpx
 
 from . import retry as _retry
 from ._base import (
-    DEFAULT_TIMEOUT,
-    GAME_DATA_TIMEOUT,
+    DEFAULT_VERSION_CACHE_TTL,
+    CachedEnums,
     SwgohComlinkBase,
     _bounded_error_response,
     _CachedVersions,
     _declared_length,
+    _deprecated_method_alias,
     _lookup_name,
     _PreparedRequest,
+    _stacklevel_outside_package,
     param_alias,
 )
+from ._http import httpx
 from .exceptions import (
+    SwgohComlinkConnectionError,
+    SwgohComlinkDeprecationWarning,
     SwgohComlinkException,
     SwgohComlinkHTTPError,
     SwgohComlinkValueError,
 )
 from .helpers import Constants, DataItems
+from .retry import RetryPolicy
 
 __all__ = ["SwgohComlink"]
 
@@ -64,12 +70,33 @@ class SwgohComlink(SwgohComlinkBase):
             to this size. [Default: None, no limit]
         max_game_data_bytes (int | None): Keyword-only. The same limit for /data (``get_game_data``), whose
             responses are far larger than any other endpoint's. [Default: None, no limit]
-        limits (httpx.Limits | None): Keyword-only. Connection pool limits for both underlying httpx clients,
-            such as ``httpx.Limits(keepalive_expiry=30)``. Timeouts are not affected.
-            [Default: None, the httpx defaults: 100 connections, 20 kept alive, idle ones closed after 5 s]
+        limits (httpx2.Limits | None): Keyword-only. Connection pool limits for both underlying httpx2 clients,
+            such as ``httpx2.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30)``.
+            Give all three fields: one left out means no limit, not the default. Timeouts are not affected.
+            A legacy ``httpx.Limits`` is converted with a ``SwgohComlinkDeprecationWarning`` until v3.
+            [Default: None, the httpx2 defaults: 100 connections, 20 kept alive, idle ones closed after 5 s]
+        timeout (float | httpx2.Timeout | None): Keyword-only. Timeout, in seconds, for requests to every
+            endpoint except /data, including the stats service. A single number bounds each phase on its own:
+            connecting, waiting for a free pooled connection, sending and each read, so an unreachable host
+            takes up to that long to fail. Pass an ``httpx2.Timeout`` to set the phases apart, such as
+            ``httpx2.Timeout(120, connect=5)``; a ``Timeout`` is passed through as given, unchecked, and
+            ``httpx2.Timeout(None)`` disables timeouts. A timeout raises ``SwgohComlinkTimeoutError``.
+            [Default: None, 120 seconds for every phase]
+        game_data_timeout (float | httpx2.Timeout | None): Keyword-only. The same for /data
+            (``get_game_data``), whose responses take far longer than any other endpoint's.
+            [Default: None, 300 seconds for every phase]
+
+    Raises:
+        SwgohComlinkValueError: If 'url' is not an http or https URL with a host (unless 'host' is given), a
+            URL cannot be parsed, or a timeout or size limit is not positive.
+        SwgohComlinkTypeError: If 'retry', 'limits', a timeout or a size limit has the wrong type.
 
     Notes:
-        If the 'host' parameter is provided, the 'url' and 'stats_url' parameters are ignored.
+        If the 'host' parameter is provided, the 'url' and 'stats_url' parameters are ignored. An IPv6 address
+        can be passed as 'host' with or without brackets.
+
+        A network failure raises ``SwgohComlinkTransportError``; its subclasses ``SwgohComlinkConnectionError``
+        (the request was never sent) and ``SwgohComlinkTimeoutError`` identify failures to connect and timeouts.
 
     Examples:
         Basic usage::
@@ -86,22 +113,56 @@ class SwgohComlink(SwgohComlinkBase):
     __comlink_type__ = "SwgohComlink"
     _log = logger
 
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**kwargs)
+    def __init__(
+        self,
+        url: str = "http://localhost:3000",
+        stats_url: str = "http://localhost:3223",
+        access_key: str | None = None,
+        secret_key: str | None = None,
+        host: str | None = None,
+        port: int | None = None,
+        stats_port: int | None = None,
+        verify_ssl: bool = True,
+        version_cache_ttl: float = DEFAULT_VERSION_CACHE_TTL,
+        *,
+        retry: RetryPolicy | None = None,
+        max_response_bytes: int | None = None,
+        max_game_data_bytes: int | None = None,
+        limits: httpx.Limits | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        game_data_timeout: float | httpx.Timeout | None = None,
+    ) -> None:
+        super().__init__(
+            url=url,
+            stats_url=stats_url,
+            access_key=access_key,
+            secret_key=secret_key,
+            host=host,
+            port=port,
+            stats_port=stats_port,
+            verify_ssl=verify_ssl,
+            version_cache_ttl=version_cache_ttl,
+            retry=retry,
+            max_response_bytes=max_response_bytes,
+            max_game_data_bytes=max_game_data_bytes,
+            limits=limits,
+            timeout=timeout,
+            game_data_timeout=game_data_timeout,
+        )
         self._version_lock = threading.Lock()
         self._enums_lock = threading.Lock()
         self.client = httpx.Client(
             base_url=self.url_base,
             headers={"Content-Type": "application/json"},
             verify=self.verify_ssl,
-            timeout=DEFAULT_TIMEOUT,
+            timeout=self._client_timeout,
             **self._pool_limits,
         )
         self.stats_client = httpx.Client(
             base_url=self.stats_url_base,
             headers={"Content-Type": "application/json"},
             verify=self.verify_ssl,
-            timeout=DEFAULT_TIMEOUT,
+            timeout=self._client_timeout,
             **self._pool_limits,
         )
 
@@ -112,8 +173,17 @@ class SwgohComlink(SwgohComlinkBase):
         self.close()
 
     def close(self) -> None:
-        """Close the underlying HTTP client connections."""
-        self.client.close()
+        """Close the underlying HTTP client connections.
+
+        The stats client is closed even when closing the main client fails; that first failure is raised.
+        """
+        try:
+            self.client.close()
+        except BaseException:
+            # The first failure is the one to report; a second one would only hide it.
+            with contextlib.suppress(Exception):
+                self.stats_client.close()
+            raise
         self.stats_client.close()
 
     def _request(
@@ -122,24 +192,26 @@ class SwgohComlink(SwgohComlinkBase):
         endpoint: str = "",
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
-        timeout: float | None = None,
+        timeout: float | httpx.Timeout | None = None,
     ) -> dict[str, Any] | list[Any]:
         """Send an HTTP request to the comlink service: the single gateway for all HTTP communication.
 
-        Each attempt waits for admission (pacing and rate holds), is sent, and on an HTTP error asks the
-        shared retry core in ``_base`` whether to try again, so both clients retry identically.
+        Each attempt waits for admission (pacing and rate holds), is sent, and on an HTTP error or a failure to
+        connect asks the shared retry core in ``_base`` whether to try again, so both clients retry identically.
 
         Raises:
             SwgohComlinkHTTPError: When the service answers with an HTTP error status, after any retries
                 allowed by the client's retry policy. Subclasses identify rate refusals, HTTP 503 and 4xx.
-            SwgohComlinkException: On any network or decoding error.
+            SwgohComlinkTransportError: On a network failure. ``SwgohComlinkConnectionError`` (retried when the
+                policy sets ``retry_connect_errors``) and ``SwgohComlinkTimeoutError`` identify its kind.
+            SwgohComlinkDecodeError: When the response is not a JSON object or array.
         """
         attempt, extra = 1, 0.0
         while True:
             self._admit(endpoint, stats, extra)
             try:
                 return self._send(method, endpoint, payload, stats, timeout)
-            except SwgohComlinkHTTPError as exc:
+            except (SwgohComlinkHTTPError, SwgohComlinkConnectionError) as exc:
                 extra = self._retry_wait(exc, attempt, endpoint, stats)
                 if extra is None:
                     raise
@@ -166,7 +238,7 @@ class SwgohComlink(SwgohComlinkBase):
         endpoint: str,
         payload: dict[str, Any] | list[Any] | None,
         stats: bool,
-        timeout: float | None,
+        timeout: float | httpx.Timeout | None,
     ) -> dict[str, Any] | list[Any]:
         """Make one attempt at a request. Headers, including the HMAC signature, are rebuilt per attempt."""
         request = self._prepare_request(method, endpoint, payload, stats, timeout)
@@ -178,7 +250,7 @@ class SwgohComlink(SwgohComlinkBase):
             else:
                 response, content = self._receive_limited(client, request, endpoint, request.limit)
         except httpx.RequestError as e:
-            raise SwgohComlinkException(e) from e
+            raise self._transport_error(e, request.method, endpoint, request.stats) from e
         return self._interpret_response(response, content)
 
     def _receive_limited(
@@ -213,7 +285,7 @@ class SwgohComlink(SwgohComlinkBase):
         endpoint: str = "",
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
-        timeout: float | None = None,
+        timeout: float | httpx.Timeout | None = None,
     ) -> dict[str, Any] | list[Any]:
         """Send a POST request to the comlink service.
 
@@ -272,9 +344,10 @@ class SwgohComlink(SwgohComlinkBase):
         Unlike most endpoints, ``/enums`` uses a GET request.
 
         The response is cached on the instance as ``enums``, with the game data version it was fetched
-        under as ``enums_version``. Later calls return the cached response while the game data version is
-        unchanged and fetch it again once it changes. The version is read through the instance version
-        cache (see ``version_cache_ttl``), so a check usually makes no request. When the version cannot be
+        under as ``enums_version``; ``enums_cache`` holds both in one record, published by one assignment.
+        Later calls return the cached response while the game data version is unchanged and fetch it
+        again once it changes. The version is read through the instance version cache (see
+        ``version_cache_ttl``), so a check usually makes no request. When the version cannot be
         determined, the enums are fetched and returned without being cached.
 
         Args:
@@ -289,14 +362,16 @@ class SwgohComlink(SwgohComlinkBase):
                 version = self._get_versions(refresh=refresh).require_game()
             except SwgohComlinkException:
                 return cast(dict[str, Any], self._request(method="GET", endpoint="enums"))
-            if not refresh and self.enums is not None and self.enums_version == version:
-                return self.enums
+            cached = self._enums_cache
+            if not refresh and cached.enums is not None and cached.version == version:
+                return cached.enums
             enums = cast(dict[str, Any], self._request(method="GET", endpoint="enums"))
-            self.enums, self.enums_version = enums, version
+            # One assignment, so a reader of enums_cache never sees this response with another version.
+            self._enums_cache = CachedEnums(enums=enums, version=version)
             return enums
 
     # alias for non PEP usage of direct endpoint calls
-    getEnums = get_enums
+    getEnums = _deprecated_method_alias(get_enums)
 
     def get_events(self, enums: bool = False) -> dict[str, list[Any]]:
         """
@@ -312,7 +387,7 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, list[Any]], self._post(endpoint="getEvents", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getEvents = get_events
+    getEvents = _deprecated_method_alias(get_events)
 
     def get_game_data(
         self,
@@ -355,11 +430,11 @@ class SwgohComlink(SwgohComlinkBase):
             items=items,
             device_platform=device_platform,
         )
-        game_data = cast(dict[str, Any], self._post(endpoint="data", payload=payload, timeout=GAME_DATA_TIMEOUT))
+        game_data = cast(dict[str, Any], self._post(endpoint="data", payload=payload, timeout=self._data_timeout))
         return self._strip_empty_collections(game_data) if strip_empty else game_data
 
     # alias for non PEP usage of direct endpoint calls
-    getGameData = get_game_data
+    getGameData = _deprecated_method_alias(get_game_data)
 
     def get_localization(
         self, localization_id: str | None = None, locale: str | None = None, unzip: bool = False, enums: bool = False
@@ -386,8 +461,8 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="localization", payload=payload))
 
     # aliases for non PEP usage of direct endpoint calls
-    getLocalization = get_localization
-    getLocalizationBundle = get_localization
+    getLocalization = _deprecated_method_alias(get_localization)
+    getLocalizationBundle = _deprecated_method_alias(get_localization)
     get_localization_bundle = get_localization
 
     def get_game_metadata(self, client_specs: dict[str, Any] | None = None, enums: bool = False) -> dict[str, Any]:
@@ -415,8 +490,8 @@ class SwgohComlink(SwgohComlinkBase):
         return metadata
 
     # alias for non PEP usage of direct endpoint calls
-    getGameMetaData = get_game_metadata
-    getMetaData = get_game_metadata
+    getGameMetaData = _deprecated_method_alias(get_game_metadata)
+    getMetaData = _deprecated_method_alias(get_game_metadata)
     get_metadata = get_game_metadata
 
     def get_player(
@@ -437,7 +512,7 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="player", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getPlayer = get_player
+    getPlayer = _deprecated_method_alias(get_player)
 
     @param_alias(param="player_details_only", alias="playerDetailsOnly")
     def get_player_arena(
@@ -466,8 +541,8 @@ class SwgohComlink(SwgohComlinkBase):
     # alias to allow for get_arena() calls as a shortcut for get_player_arena() and non PEP variations
     get_arena = get_player_arena
     get_player_arena_profile = get_player_arena
-    getPlayerArena = get_player_arena
-    getPlayerArenaProfile = get_player_arena
+    getPlayerArena = _deprecated_method_alias(get_player_arena)
+    getPlayerArenaProfile = _deprecated_method_alias(get_player_arena)
 
     @param_alias(param="include_recent_guild_activity_info", alias="includeRecent")
     def get_guild(
@@ -496,7 +571,7 @@ class SwgohComlink(SwgohComlinkBase):
         return guild
 
     # alias for non PEP usage of direct endpoint calls
-    getGuild = get_guild
+    getGuild = _deprecated_method_alias(get_guild)
 
     def get_guilds_by_name(
         self, name: str, start_index: int = 0, count: int = 10, enums: bool = False
@@ -520,7 +595,7 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="getGuilds", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildByName = get_guilds_by_name
+    getGuildByName = _deprecated_method_alias(get_guilds_by_name)
 
     def get_guilds_by_criteria(
         self, search_criteria: dict[str, Any], start_index: int = 0, count: int = 10, enums: bool = False
@@ -544,7 +619,7 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="getGuilds", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildByCriteria = get_guilds_by_criteria
+    getGuildByCriteria = _deprecated_method_alias(get_guilds_by_criteria)
 
     def get_leaderboard(
         self,
@@ -589,9 +664,9 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="getLeaderboard", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getLeaderboard = get_leaderboard
+    getLeaderboard = _deprecated_method_alias(get_leaderboard)
     get_gac_leaderboard = get_leaderboard
-    getGacLeaderboard = get_leaderboard
+    getGacLeaderboard = _deprecated_method_alias(get_leaderboard)
 
     def get_guild_leaderboard(
         self, leaderboard_id: list[dict[str, Any]], count: int = 200, enums: bool = False
@@ -611,10 +686,35 @@ class SwgohComlink(SwgohComlinkBase):
         return cast(dict[str, Any], self._post(endpoint="getGuildLeaderboard", payload=payload))
 
     # alias for non PEP usage of direct endpoint calls
-    getGuildLeaderboard = get_guild_leaderboard
+    getGuildLeaderboard = _deprecated_method_alias(get_guild_leaderboard)
 
     def get_name_spaces(self, only_compatible: bool = False, enums: bool = False) -> dict[str, Any]:
-        """Fetches namespaces based on the specified filter criteria."""
+        """Fetches namespaces based on the specified filter criteria.
+
+        .. deprecated:: 2.10
+            The ``/getNameSpaces`` route has been removed from the Comlink service, so current releases answer
+            HTTP 404. The method still sends the same request and returns the same result against an older
+            service, but emits a ``SwgohComlinkDeprecationWarning``. It will be removed in v3; there is no
+            replacement.
+
+        Args:
+            only_compatible: Whether to return only compatible namespaces. [Default: False]
+            enums: Whether to translate enum values to text. [Default: False]
+
+        Returns:
+            A dictionary containing the namespaces.
+
+        Raises:
+            SwgohComlinkClientError: When the service no longer has the route (HTTP 404).
+            SwgohComlinkHTTPError: On any other HTTP error status.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        warnings.warn(
+            "get_name_spaces() is deprecated: the /getNameSpaces route has been removed from the Comlink service. "
+            "The method will be removed in v3 and there is no replacement.",
+            SwgohComlinkDeprecationWarning,
+            stacklevel=_stacklevel_outside_package(),
+        )
         payload = {"payload": {"onlyCompatible": only_compatible}, "enums": enums}
         return cast(dict[str, Any], self._post(endpoint="getNameSpaces", payload=payload))
 
@@ -627,6 +727,40 @@ class SwgohComlink(SwgohComlinkBase):
             "enums": enums,
         }
         return cast(dict[str, Any], self._post(endpoint="getSegmentedContent", payload=payload))
+
+    # ── Health checks ────────────────────────────────────────────────────
+
+    def get_livez(self) -> dict[str, Any]:
+        """Check that the Comlink service process is alive (``GET /livez``).
+
+        The probe is a single attempt: it is never retried and never paced, whatever the client's retry policy,
+        so an unhealthy service is reported at once.
+
+        Returns:
+            The decoded JSON body, ``{"status": "ok"}`` when the service is alive.
+
+        Raises:
+            SwgohComlinkHTTPError: When the service answers with an HTTP error status. Subclasses identify
+                rate refusals, HTTP 503 and 4xx.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        return cast(dict[str, Any], self._send("GET", "livez", None, False, None))
+
+    def get_readyz(self) -> dict[str, Any]:
+        """Check that the Comlink service is ready to answer game requests (``GET /readyz``).
+
+        The probe is a single attempt: it is never retried and never paced, whatever the client's retry policy,
+        so a service that is still starting up raises ``SwgohComlinkUnavailableError`` (HTTP 503) at once.
+
+        Returns:
+            The decoded JSON body, ``{"status": "ok"}`` when the service is ready.
+
+        Raises:
+            SwgohComlinkHTTPError: When the service answers with an HTTP error status. Subclasses identify
+                rate refusals, HTTP 503 and 4xx.
+            SwgohComlinkException: On any network or decoding error.
+        """
+        return cast(dict[str, Any], self._send("GET", "readyz", None, False, None))
 
     # ── Helper methods ───────────────────────────────────────────────────
 
@@ -645,4 +779,4 @@ class SwgohComlink(SwgohComlinkBase):
         return {"game": versions.require_game(), "language": versions.require_language()}
 
     # alias for shorthand call
-    getVersion = get_latest_game_data_version
+    getVersion = _deprecated_method_alias(get_latest_game_data_version)

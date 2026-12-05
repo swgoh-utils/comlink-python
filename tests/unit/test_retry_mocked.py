@@ -8,13 +8,12 @@ import logging
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 
-import httpx
 import pytest
-from pytest_httpx import HTTPXMock
 
 from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink import _base as base_module
 from swgoh_comlink import retry as retry_module
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
     SwgohComlinkClientError,
     SwgohComlinkException,
@@ -22,6 +21,7 @@ from swgoh_comlink.exceptions import (
     SwgohComlinkRateLimitError,
     SwgohComlinkUnavailableError,
 )
+from tests.http_mock import HTTPMock
 
 URL = "http://localhost:3000"
 RATE_EXCEEDED = {"code": "GAME_6", "message": "Rate exceeded!"}
@@ -59,9 +59,9 @@ def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     ],
 )
 def test_sync_raises_typed_error(
-    httpx_mock: HTTPXMock, status: int, body: dict[str, str], expected: type[SwgohComlinkHTTPError]
+    http_mock: HTTPMock, status: int, body: dict[str, str], expected: type[SwgohComlinkHTTPError]
 ) -> None:
-    httpx_mock.add_response(status_code=status, json=body, headers={"Retry-After": "2"})
+    http_mock.add_response(status_code=status, json=body, headers={"Retry-After": "2"})
 
     with pytest.raises(expected) as exc_info:
         SwgohComlink(url=URL).get_player(allycode=123456789)
@@ -88,9 +88,9 @@ def test_sync_raises_typed_error(
     ],
 )
 async def test_async_raises_typed_error(
-    httpx_mock: HTTPXMock, status: int, body: dict[str, str], expected: type[SwgohComlinkHTTPError]
+    http_mock: HTTPMock, status: int, body: dict[str, str], expected: type[SwgohComlinkHTTPError]
 ) -> None:
-    httpx_mock.add_response(status_code=status, json=body, headers={"Retry-After": "2"})
+    http_mock.add_response(status_code=status, json=body, headers={"Retry-After": "2"})
 
     async with SwgohComlinkAsync(url=URL) as client:
         with pytest.raises(expected) as exc_info:
@@ -105,17 +105,17 @@ async def test_async_raises_typed_error(
     assert isinstance(error.__cause__, httpx.HTTPStatusError)
 
 
-def test_sync_message_is_unchanged(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=f"{URL}/metadata", json=METADATA)
-    httpx_mock.add_response(url=f"{URL}/enums", status_code=500, text="Internal Server Error")
+def test_sync_message_is_unchanged(http_mock: HTTPMock) -> None:
+    http_mock.add_response(url=f"{URL}/metadata", json=METADATA)
+    http_mock.add_response(url=f"{URL}/enums", status_code=500, text="Internal Server Error")
 
     with pytest.raises(SwgohComlinkException, match=r"^HTTP 500: Internal Server Error$"):
         SwgohComlink(url=URL).get_enums()
 
 
-async def test_async_message_is_unchanged(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=f"{URL}/metadata", json=METADATA)
-    httpx_mock.add_response(url=f"{URL}/enums", status_code=500, text="Internal Server Error")
+async def test_async_message_is_unchanged(http_mock: HTTPMock) -> None:
+    http_mock.add_response(url=f"{URL}/metadata", json=METADATA)
+    http_mock.add_response(url=f"{URL}/enums", status_code=500, text="Internal Server Error")
 
     async with SwgohComlinkAsync(url=URL) as client:
         with pytest.raises(SwgohComlinkException, match=r"^HTTP 500: Internal Server Error$"):
@@ -125,67 +125,67 @@ async def test_async_message_is_unchanged(httpx_mock: HTTPXMock) -> None:
 # ── Retry is off by default ──────────────────────────────────────────────
 
 
-def test_sync_no_retry_by_default(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=429, headers={"Retry-After": "1"})
+def test_sync_no_retry_by_default(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=429, headers={"Retry-After": "1"})
 
     with pytest.raises(SwgohComlinkRateLimitError):
         SwgohComlink(url=URL).get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 1
+    assert len(http_mock.get_requests()) == 1
     assert waits == []
 
 
-async def test_async_no_retry_by_default(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
+async def test_async_no_retry_by_default(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
 
     async with SwgohComlinkAsync(url=URL) as client:
         with pytest.raises(SwgohComlinkUnavailableError):
             await client.get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 1
+    assert len(http_mock.get_requests()) == 1
     assert waits == []
 
 
 # ── Retrying ─────────────────────────────────────────────────────────────
 
 
-def test_sync_retries_429_then_succeeds(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=429)
-    httpx_mock.add_response(json={"name": "Test Player"})
+def test_sync_retries_429_then_succeeds(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=429)
+    http_mock.add_response(json={"name": "Test Player"})
 
     out = SwgohComlink(url=URL, retry=RetryPolicy()).get_player(allycode=123456789)
 
     assert out == {"name": "Test Player"}
-    assert len(httpx_mock.get_requests()) == 2
+    assert len(http_mock.get_requests()) == 2
     assert waits == [5.0]
 
 
-async def test_async_retries_429_then_succeeds(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=429)
-    httpx_mock.add_response(json={"name": "Test Player"})
+async def test_async_retries_429_then_succeeds(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=429)
+    http_mock.add_response(json={"name": "Test Player"})
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy()) as client:
         out = await client.get_player(allycode=123456789)
 
     assert out == {"name": "Test Player"}
-    assert len(httpx_mock.get_requests()) == 2
+    assert len(http_mock.get_requests()) == 2
     assert waits == [5.0]
 
 
-def test_sync_honours_and_clamps_retry_after(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
-    httpx_mock.add_response(status_code=429, headers={"Retry-After": "3600"})
-    httpx_mock.add_response(json={"latestGamedataVersion": "1"})
+def test_sync_honours_and_clamps_retry_after(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
+    http_mock.add_response(status_code=429, headers={"Retry-After": "3600"})
+    http_mock.add_response(json={"latestGamedataVersion": "1"})
 
     SwgohComlink(url=URL, retry=RetryPolicy(max_retry_after=30.0)).get_game_metadata()
 
     assert waits == [1.0, 30.0]
 
 
-async def test_async_honours_and_clamps_retry_after(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
-    httpx_mock.add_response(status_code=429, headers={"Retry-After": "3600"})
-    httpx_mock.add_response(json={"latestGamedataVersion": "1"})
+async def test_async_honours_and_clamps_retry_after(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=503, json=UNAVAILABLE, headers={"Retry-After": "1"})
+    http_mock.add_response(status_code=429, headers={"Retry-After": "3600"})
+    http_mock.add_response(json={"latestGamedataVersion": "1"})
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy(max_retry_after=30.0)) as client:
         await client.get_game_metadata()
@@ -193,60 +193,60 @@ async def test_async_honours_and_clamps_retry_after(httpx_mock: HTTPXMock, waits
     assert waits == [1.0, 30.0]
 
 
-def test_sync_rate_refusal_backs_off_then_stands(httpx_mock: HTTPXMock, waits: list[float]) -> None:
+def test_sync_rate_refusal_backs_off_then_stands(http_mock: HTTPMock, waits: list[float]) -> None:
     for _ in range(3):
-        httpx_mock.add_response(status_code=502, json=RATE_EXCEEDED)
+        http_mock.add_response(status_code=502, json=RATE_EXCEEDED)
 
     with pytest.raises(SwgohComlinkRateLimitError) as exc_info:
         SwgohComlink(url=URL, retry=RetryPolicy(attempts=3)).get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 3
+    assert len(http_mock.get_requests()) == 3
     assert waits == [5.0, 10.0]
     assert isinstance(exc_info.value.__cause__, httpx.HTTPStatusError)
 
 
-async def test_async_rate_refusal_backs_off_then_stands(httpx_mock: HTTPXMock, waits: list[float]) -> None:
+async def test_async_rate_refusal_backs_off_then_stands(http_mock: HTTPMock, waits: list[float]) -> None:
     for _ in range(3):
-        httpx_mock.add_response(status_code=502, json=RATE_EXCEEDED)
+        http_mock.add_response(status_code=502, json=RATE_EXCEEDED)
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy(attempts=3)) as client:
         with pytest.raises(SwgohComlinkRateLimitError):
             await client.get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 3
+    assert len(http_mock.get_requests()) == 3
     assert waits == [5.0, 10.0]
 
 
 @pytest.mark.parametrize(("status", "expected"), [(400, SwgohComlinkClientError), (500, SwgohComlinkHTTPError)])
 def test_sync_no_retry_on_client_or_server_error(
-    httpx_mock: HTTPXMock, waits: list[float], status: int, expected: type[SwgohComlinkHTTPError]
+    http_mock: HTTPMock, waits: list[float], status: int, expected: type[SwgohComlinkHTTPError]
 ) -> None:
-    httpx_mock.add_response(status_code=status, json={"code": "X", "message": "no"})
+    http_mock.add_response(status_code=status, json={"code": "X", "message": "no"})
 
     with pytest.raises(expected):
         SwgohComlink(url=URL, retry=RetryPolicy()).get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 1
+    assert len(http_mock.get_requests()) == 1
     assert waits == []
 
 
 @pytest.mark.parametrize(("status", "expected"), [(400, SwgohComlinkClientError), (500, SwgohComlinkHTTPError)])
 async def test_async_no_retry_on_client_or_server_error(
-    httpx_mock: HTTPXMock, waits: list[float], status: int, expected: type[SwgohComlinkHTTPError]
+    http_mock: HTTPMock, waits: list[float], status: int, expected: type[SwgohComlinkHTTPError]
 ) -> None:
-    httpx_mock.add_response(status_code=status, json={"code": "X", "message": "no"})
+    http_mock.add_response(status_code=status, json={"code": "X", "message": "no"})
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy()) as client:
         with pytest.raises(expected):
             await client.get_player(allycode=123456789)
 
-    assert len(httpx_mock.get_requests()) == 1
+    assert len(http_mock.get_requests()) == 1
     assert waits == []
 
 
-def test_sync_no_retry_on_transport_error(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(url=f"{URL}/metadata", json=METADATA)
-    httpx_mock.add_exception(httpx.ConnectError("Connection refused"), url=f"{URL}/enums")
+def test_sync_no_retry_on_transport_error(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(url=f"{URL}/metadata", json=METADATA)
+    http_mock.add_exception(httpx.ConnectError("Connection refused"), url=f"{URL}/enums")
 
     with pytest.raises(SwgohComlinkException) as exc_info:
         SwgohComlink(url=URL, retry=RetryPolicy()).get_enums()
@@ -255,9 +255,9 @@ def test_sync_no_retry_on_transport_error(httpx_mock: HTTPXMock, waits: list[flo
     assert waits == []
 
 
-async def test_async_no_retry_on_transport_error(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(url=f"{URL}/metadata", json=METADATA)
-    httpx_mock.add_exception(httpx.ConnectError("Connection refused"), url=f"{URL}/enums")
+async def test_async_no_retry_on_transport_error(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(url=f"{URL}/metadata", json=METADATA)
+    http_mock.add_exception(httpx.ConnectError("Connection refused"), url=f"{URL}/enums")
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy()) as client:
         with pytest.raises(SwgohComlinkException) as exc_info:
@@ -268,10 +268,10 @@ async def test_async_no_retry_on_transport_error(httpx_mock: HTTPXMock, waits: l
 
 
 def test_sync_retry_re_signs_each_attempt(
-    httpx_mock: HTTPXMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
+    http_mock: HTTPMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE)
-    httpx_mock.add_response(json={"name": "Test Player"})
+    http_mock.add_response(status_code=503, json=UNAVAILABLE)
+    http_mock.add_response(json={"name": "Test Player"})
     # A wall clock that moves on between attempts, so a reused signature would show.
     ticks = iter([1_700_000_000.0, 1_700_000_005.0])
     monkeypatch.setattr(base_module, "time", SimpleNamespace(time=lambda: next(ticks)))
@@ -279,7 +279,7 @@ def test_sync_retry_re_signs_each_attempt(
     client = SwgohComlink(url=URL, access_key="access", secret_key="secret", retry=RetryPolicy())
     client.get_player(allycode=123456789)
 
-    first, second = httpx_mock.get_requests()
+    first, second = http_mock.get_requests()
     assert first.headers["X-Date"] == "1700000000000"
     assert second.headers["X-Date"] == "1700000005000"
     assert first.headers["Authorization"] != second.headers["Authorization"]
@@ -289,9 +289,9 @@ def test_sync_retry_re_signs_each_attempt(
 
 
 def test_sync_logs_when_retries_run_out(
-    httpx_mock: HTTPXMock, waits: list[float], caplog: pytest.LogCaptureFixture
+    http_mock: HTTPMock, waits: list[float], caplog: pytest.LogCaptureFixture
 ) -> None:
-    httpx_mock.add_response(status_code=429, is_reusable=True)
+    http_mock.add_response(status_code=429, is_reusable=True)
 
     with caplog.at_level(logging.INFO, logger="swgoh_comlink"), pytest.raises(SwgohComlinkRateLimitError):
         SwgohComlink(url=URL, retry=RetryPolicy(attempts=2)).get_player(allycode=123456789)
@@ -300,9 +300,9 @@ def test_sync_logs_when_retries_run_out(
 
 
 async def test_async_logs_when_retries_run_out(
-    httpx_mock: HTTPXMock, waits: list[float], caplog: pytest.LogCaptureFixture
+    http_mock: HTTPMock, waits: list[float], caplog: pytest.LogCaptureFixture
 ) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE, is_reusable=True)
+    http_mock.add_response(status_code=503, json=UNAVAILABLE, is_reusable=True)
 
     with caplog.at_level(logging.INFO, logger="swgoh_comlink"):
         async with SwgohComlinkAsync(url=URL, retry=RetryPolicy(attempts=2)) as client:
@@ -313,9 +313,9 @@ async def test_async_logs_when_retries_run_out(
 
 
 def test_no_give_up_log_without_a_retry(
-    httpx_mock: HTTPXMock, waits: list[float], caplog: pytest.LogCaptureFixture
+    http_mock: HTTPMock, waits: list[float], caplog: pytest.LogCaptureFixture
 ) -> None:
-    httpx_mock.add_response(status_code=400, is_reusable=True)
+    http_mock.add_response(status_code=400, is_reusable=True)
 
     with caplog.at_level(logging.INFO, logger="swgoh_comlink"):
         for client in (SwgohComlink(url=URL), SwgohComlink(url=URL, retry=RetryPolicy())):
@@ -328,8 +328,8 @@ def test_no_give_up_log_without_a_retry(
 # ── Pacing ───────────────────────────────────────────────────────────────
 
 
-def test_sync_paces_calls_to_the_same_endpoint(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
+def test_sync_paces_calls_to_the_same_endpoint(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
 
     client = SwgohComlink(url=URL, retry=RetryPolicy(min_interval=0.4, unpaced_endpoints=frozenset({"guild"})))
     for _ in range(3):
@@ -341,9 +341,9 @@ def test_sync_paces_calls_to_the_same_endpoint(httpx_mock: HTTPXMock, waits: lis
 
 
 async def test_async_paces_concurrent_calls_in_order(
-    httpx_mock: HTTPXMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
+    http_mock: HTTPMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    httpx_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
+    http_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
     real_sleep = asyncio.sleep
 
     async def scaled_sleep(seconds: float) -> None:
@@ -358,14 +358,14 @@ async def test_async_paces_concurrent_calls_in_order(
         await asyncio.gather(*(client.get_player(allycode=code) for code in allycodes))
 
     assert waits == [pytest.approx(0.4), pytest.approx(0.8)]
-    sent = [json.loads(request.content)["payload"]["allyCode"] for request in httpx_mock.get_requests()]
+    sent = [json.loads(request.content)["payload"]["allyCode"] for request in http_mock.get_requests()]
     assert sent == [str(code) for code in allycodes]
 
 
 async def test_async_cancelled_wait_gives_its_slot_back(
-    httpx_mock: HTTPXMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
+    http_mock: HTTPMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    httpx_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
+    http_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
     parked = asyncio.Event()
 
     async def blocking_sleep(seconds: float) -> None:
@@ -386,12 +386,12 @@ async def test_async_cancelled_wait_gives_its_slot_back(
         assert client._pace_delay("player", stats=False) == pytest.approx(0.4)
 
     assert waits == [pytest.approx(0.4)]
-    assert len(httpx_mock.get_requests()) == 1
+    assert len(http_mock.get_requests()) == 1
 
 
-def test_sync_pacing_applies_to_retries(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=429, headers={"Retry-After": "0"})
-    httpx_mock.add_response(json={"name": "Test Player"})
+def test_sync_pacing_applies_to_retries(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=429, headers={"Retry-After": "0"})
+    http_mock.add_response(json={"name": "Test Player"})
 
     SwgohComlink(url=URL, retry=RetryPolicy(min_interval=0.4)).get_player(allycode=123456789)
 
@@ -403,9 +403,9 @@ def test_sync_pacing_applies_to_retries(httpx_mock: HTTPXMock, waits: list[float
 
 
 async def test_async_cancelled_batch_leaves_no_phantom_slots(
-    httpx_mock: HTTPXMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
+    http_mock: HTTPMock, waits: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    httpx_mock.add_response(json={"name": "Test Player"})
+    http_mock.add_response(json={"name": "Test Player"})
     parked: list[float] = []
     all_parked = asyncio.Event()
 
@@ -462,9 +462,9 @@ def _refuse_together(count: int) -> Callable[[httpx.Request], Awaitable[httpx.Re
 
 @pytest.mark.parametrize(("jitter", "spread"), [(0.0, False), (0.2, True)])
 async def test_async_refusals_together_retry_spread_out(
-    httpx_mock: HTTPXMock, waits: list[float], monkeypatch: pytest.MonkeyPatch, jitter: float, spread: bool
+    http_mock: HTTPMock, waits: list[float], monkeypatch: pytest.MonkeyPatch, jitter: float, spread: bool
 ) -> None:
-    httpx_mock.add_callback(_refuse_together(20), is_reusable=True)
+    http_mock.add_callback(_refuse_together(20), is_reusable=True)
     draws = iter(n / 20 for n in range(20))
     monkeypatch.setattr(retry_module, "_random", lambda: next(draws))
 
@@ -472,7 +472,7 @@ async def test_async_refusals_together_retry_spread_out(
         await asyncio.gather(*(client.get_player(allycode=100000000 + n) for n in range(20)))
 
     # Twenty requests refused at the same moment, then one retry wait each.
-    assert len(httpx_mock.get_requests()) == 40 and len(waits) == 20
+    assert len(http_mock.get_requests()) == 40 and len(waits) == 20
     # Every retry waits at least the backoff; jitter only ever adds time.
     assert min(waits) == pytest.approx(5.0)
     if spread:
@@ -483,8 +483,8 @@ async def test_async_refusals_together_retry_spread_out(
         assert set(waits) == {5.0}
 
 
-def test_sync_rate_refusal_holds_back_later_calls_to_the_endpoint(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_callback(_refuse_first(1), is_reusable=True)
+def test_sync_rate_refusal_holds_back_later_calls_to_the_endpoint(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_callback(_refuse_first(1), is_reusable=True)
     client = SwgohComlink(url=URL, retry=RetryPolicy())
 
     client.get_player(allycode=123456789)  # refused once, retried after 5 s
@@ -494,8 +494,8 @@ def test_sync_rate_refusal_holds_back_later_calls_to_the_endpoint(httpx_mock: HT
     client.close()
 
 
-def test_sync_rate_refusal_does_not_hold_unpaced_endpoints(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_callback(_refuse_first(1), is_reusable=True)
+def test_sync_rate_refusal_does_not_hold_unpaced_endpoints(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_callback(_refuse_first(1), is_reusable=True)
     client = SwgohComlink(url=URL, retry=RetryPolicy(unpaced_endpoints=frozenset({"player"})))
 
     client.get_player(allycode=123456789)
@@ -506,9 +506,9 @@ def test_sync_rate_refusal_does_not_hold_unpaced_endpoints(httpx_mock: HTTPXMock
     client.close()
 
 
-def test_retry_policy_assigned_after_construction_still_waits(httpx_mock: HTTPXMock, waits: list[float]) -> None:
+def test_retry_policy_assigned_after_construction_still_waits(http_mock: HTTPMock, waits: list[float]) -> None:
     """The pacer is built in __init__, so a policy assigned later retries without holding the endpoint."""
-    httpx_mock.add_callback(_refuse_first(1), is_reusable=True)
+    http_mock.add_callback(_refuse_first(1), is_reusable=True)
     client = SwgohComlink(url=URL)
     client.retry_policy = RetryPolicy()
 
@@ -517,12 +517,12 @@ def test_retry_policy_assigned_after_construction_still_waits(httpx_mock: HTTPXM
 
     # The refused call waits out its own retry; with no pacer, the next call is not held.
     assert waits == [5.0]
-    assert len(httpx_mock.get_requests()) == 3
+    assert len(http_mock.get_requests()) == 3
     client.close()
 
 
-async def test_async_rate_refusal_holds_back_concurrent_callers(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_callback(_refuse_first(1), is_reusable=True)
+async def test_async_rate_refusal_holds_back_concurrent_callers(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_callback(_refuse_first(1), is_reusable=True)
 
     async with SwgohComlinkAsync(url=URL, retry=RetryPolicy()) as client:
         await client.get_player(allycode=123456789)
@@ -532,9 +532,9 @@ async def test_async_rate_refusal_holds_back_concurrent_callers(httpx_mock: HTTP
     assert waits == [5.0, 5.0, 5.0, 5.0]
 
 
-def test_unavailable_is_not_held(httpx_mock: HTTPXMock, waits: list[float]) -> None:
-    httpx_mock.add_response(status_code=503, json=UNAVAILABLE)
-    httpx_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
+def test_unavailable_is_not_held(http_mock: HTTPMock, waits: list[float]) -> None:
+    http_mock.add_response(status_code=503, json=UNAVAILABLE)
+    http_mock.add_response(json={"name": "Test Player"}, is_reusable=True)
     client = SwgohComlink(url=URL, retry=RetryPolicy())
 
     client.get_player(allycode=123456789)

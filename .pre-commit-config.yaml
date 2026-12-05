@@ -55,8 +55,11 @@ repos:
         name: ty check
         entry: uv run ty check
         language: system
-        files: ^src/swgoh_comlink/
+        # Checks the whole project, as CI does: a change to src/ can break a test, so the hook
+        # runs whenever any Python file is staged, but never receives a file list.
         types: [python]
+        pass_filenames: false
+        require_serial: true
 
   # ── Commitlint (CI's Commit Lint job runs this exact hook) ────────────
   # Every version is pinned here and nowhere else: .github/workflows/commitlint.yml

@@ -5,11 +5,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import httpx
 import pytest
 
 from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink import retry as retry_module
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
     SwgohComlinkHTTPError,
     SwgohComlinkTypeError,
@@ -92,8 +92,9 @@ def test_wrong_types_raise(kwargs: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("client_cls", [SwgohComlink, SwgohComlinkAsync])
 def test_client_rejects_non_policy_retry(client_cls: type[SwgohComlink] | type[SwgohComlinkAsync]) -> None:
+    not_a_policy: Any = {"attempts": 3}  # the wrong type on purpose, so hidden from type checkers
     with pytest.raises(SwgohComlinkTypeError):
-        client_cls(retry={"attempts": 3})
+        client_cls(retry=not_a_policy)
 
 
 @pytest.mark.parametrize("client_cls", [SwgohComlink, SwgohComlinkAsync])

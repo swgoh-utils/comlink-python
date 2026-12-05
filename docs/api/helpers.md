@@ -9,6 +9,10 @@ All public names are importable directly from `swgoh_comlink.helpers`:
 from swgoh_comlink.helpers import DataItems, Constants, sanitize_allycode
 ```
 
+Helpers that read game data take collections, not a client. The
+[table in Fetching Game Data](../game-data.md#which-collections-each-helper-needs) lists the
+`DataItems` members to request for each one.
+
 ### Sync and async clients
 
 Helpers that make requests take a client as their first argument. Each one has an `async_` twin,
@@ -75,15 +79,14 @@ in about 2.4 seconds, versus about 147 MB in about 12.5 seconds for
     `-1`, because `enum` now turns a negative flag value into the union of every
     defined bit. The client still sends `-1` for `DataItems.ALL` and `items="ALL"`.
 
-Use `DataItems.members()` to list all available member names.
+Use `DataItems.members()` to list all available member names. For how `items` strings
+resolve, and what each request costs, see [Fetching Game Data](../game-data.md).
 
-::: swgoh_comlink.helpers._data_items.DataItems
+::: swgoh_comlink.helpers._data_items.DataItems.members
     options:
       show_root_heading: true
       show_root_full_path: false
-      show_if_no_docstring: false
-      members:
-        - members
+      heading_level: 3
 
 ---
 
@@ -104,12 +107,20 @@ Constants.MAX_VALUES       # {"GEAR_TIER": 13, "UNIT_LEVEL": 85, ...}
 # Resolve a collection name to its integer value
 Constants.get("UNITS")              # "137438953472"
 Constants.get("UnitDefinitions")    # "137438953472" (legacy name)
+Constants.get("units")              # "137438953472" (v2.10: the case does not matter)
 ```
+
+From v2.10, `get()` matches names whatever their case, trying the exact spelling first, and
+raises `SwgohComlinkTypeError` (a `TypeError`) for a name that is not a string.
+`get_names()` lists only the names `get()` resolves, each once. The lookup tables
+(`LEAGUES`, `STATS`, `MAX_VALUES` and the others) are read as attributes, as above, and are no
+longer in that list.
 
 ::: swgoh_comlink.helpers._constants.Constants
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 3
       show_if_no_docstring: false
       members:
         - get
@@ -125,36 +136,47 @@ General-purpose validation and conversion helpers.
 
 ::: swgoh_comlink.helpers._utils.sanitize_allycode
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### human_time
 
 ::: swgoh_comlink.helpers._utils.human_time
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### convert_relic_tier
 
 ::: swgoh_comlink.helpers._utils.convert_relic_tier
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### validate_file_path
 
 ::: swgoh_comlink.helpers._utils.validate_file_path
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_enum_key_by_value
 
 ::: swgoh_comlink.helpers._utils.get_enum_key_by_value
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+
+### get_function_name
+
+Returns the name of the function that called it, followed by `()`, for error messages. In
+v2.10 it reads the caller's code object directly and costs the same however deep the call
+stack is, about 4,000 times less than before; the result is unchanged.
+
+::: swgoh_comlink.helpers._utils.get_function_name
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -166,11 +188,11 @@ not need a comlink instance.
 
 | Payload quirk | Helper |
 |---------------|--------|
-| `int64` values arrive as strings (`"1655938556"`) | `as_int` |
+| Large integers arrive as strings (`"1655938556"`) | `as_int` |
 | Ids such as `matchId` sometimes arrive as integers | `as_id` |
-| Enums arrive as an int, a numeric string, the member name, or a decoder-style name such as `CURRENCYTYPE_SHARDCURRENCY` | `parse_enum`, `as_scalar` |
+| Enums arrive as an int, a numeric string, the member name, or a type-prefixed name such as `CURRENCYTYPE_SHARDCURRENCY` | `parse_enum`, `as_scalar` |
 | Timestamps are seconds (`guildJoinTime`, Conquest `lastRefreshTime`) or milliseconds (`lastActivityTime`), and `0` means "no time" | `as_epoch` |
-| A repeated field with one element can decode as a single object | `as_list` |
+| A list with one element can arrive as a single object | `as_list` |
 | Unit identifiers are `"BASEID:SEVEN_STAR"` or a bare `"BASEID"` | `base_id` |
 
 ```python
@@ -197,57 +219,57 @@ parse_enum("CURRENCYTYPE_SHARDCURRENCY", currency)  # 'SHARD_CURRENCY'
 
 ::: swgoh_comlink.helpers._wire.as_int
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### as_str
 
 ::: swgoh_comlink.helpers._wire.as_str
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### as_id
 
 ::: swgoh_comlink.helpers._wire.as_id
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### as_scalar
 
 ::: swgoh_comlink.helpers._wire.as_scalar
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### as_epoch
 
 ::: swgoh_comlink.helpers._wire.as_epoch
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### as_list
 
 ::: swgoh_comlink.helpers._wire.as_list
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### base_id
 
 ::: swgoh_comlink.helpers._wire.base_id
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### parse_enum
 
 ::: swgoh_comlink.helpers._wire.parse_enum
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -257,15 +279,15 @@ parse_enum("CURRENCYTYPE_SHARDCURRENCY", currency)  # 'SHARD_CURRENCY'
 
 ::: swgoh_comlink.helpers._arena.get_arena_payout
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_max_rank_jump
 
 ::: swgoh_comlink.helpers._arena.get_max_rank_jump
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -274,21 +296,45 @@ parse_enum("CURRENCYTYPE_SHARDCURRENCY", currency)  # 'SHARD_CURRENCY'
 Functions for working with Grand Arena Championships data. Functions prefixed
 with `async_` accept a `SwgohComlinkAsync` instance and must be awaited.
 
+### How brackets are requested
+
+`get_gac_brackets` requests each bracket once, from bracket 0 up:
+
+- **With no `limit`**, it finds the last non-empty bracket by exponential probing and binary
+  search, then requests the brackets below it that the search did not already fetch. The
+  result runs from bracket 0 to that last bracket, so an empty bracket in between is
+  included as an empty list. The async helper keeps up to 50 requests in flight.
+- **With `limit=n`**, it skips that search and requests brackets in order until it has
+  `n` of them or meets an empty one. It costs about `n` requests, `limit=1` costs one, and
+  the result stops at the first empty bracket, so on data with a gap it holds only the
+  brackets before the gap. Before v2.10 it cost `n` plus 12 to 17 requests and returned
+  every bracket up to `limit`, empty ones included.
+- **With `limit=n` on the async helper**, bracket 0 is requested alone, so an empty league
+  costs one request. The rest follow in phases of 1, 2, 4, ... brackets, with at most 12
+  requests in flight, and the scan stops after the first phase that holds an empty bracket.
+  That keeps the requests wasted past the last bracket to about 12, at the price of a
+  limited scan of a large league taking longer than an unlimited one would.
+- A `league` that is not a known league name (compared without regard to case) logs one
+  warning, since an empty result may mean the name is wrong. The name is still sent as given.
+
+`get_current_gac_event` skips events that have no `type`, and reads the type as a number or
+as its name, so it also works on `enums=True` data.
+
 ### Sync
 
 #### get_current_gac_event
 
 ::: swgoh_comlink.helpers._gac.get_current_gac_event
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 #### get_gac_brackets
 
 ::: swgoh_comlink.helpers._gac.get_gac_brackets
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### Async
 
@@ -296,15 +342,15 @@ with `async_` accept a `SwgohComlinkAsync` instance and must be awaited.
 
 ::: swgoh_comlink.helpers._gac.async_get_current_gac_event
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 #### async_get_gac_brackets
 
 ::: swgoh_comlink.helpers._gac.async_get_gac_brackets
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### Utilities
 
@@ -312,22 +358,22 @@ with `async_` accept a `SwgohComlinkAsync` instance and must be awaited.
 
 ::: swgoh_comlink.helpers._gac.convert_league_to_int
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 #### convert_divisions_to_int
 
 ::: swgoh_comlink.helpers._gac.convert_divisions_to_int
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 #### search_gac_brackets
 
 ::: swgoh_comlink.helpers._gac.search_gac_brackets
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -368,12 +414,13 @@ displayed.
 
 ::: swgoh_comlink.helpers._events.get_event_schedule
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._events.ScheduledEvent
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -411,8 +458,8 @@ the older units it lends to players for its episodes.
 
 ::: swgoh_comlink.helpers._eras.get_era_units
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -424,8 +471,8 @@ the older units it lends to players for its episodes.
 
 ::: swgoh_comlink.helpers._guild.get_guild_members
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### Async
 
@@ -433,8 +480,8 @@ the older units it lends to players for its episodes.
 
 ::: swgoh_comlink.helpers._guild.async_get_guild_members
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_guild_activity
 
@@ -469,32 +516,37 @@ for member in activity["members"]:
 
 ::: swgoh_comlink.helpers._guild.get_guild_activity
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._guild.GuildActivity
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._guild.GuildMemberActivity
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._guild.TerritoryBattleResult
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._guild.TerritoryWarResult
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._guild.RaidResult
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -508,8 +560,8 @@ and data-transformation functions and do not require a comlink instance.
 
 ::: swgoh_comlink.helpers._conquest.calc_current_stamina
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### calc_stamina_full_time
 
@@ -529,8 +581,8 @@ time_left = max(full_at - datetime.now(timezone.utc), timedelta(0))
 
 ::: swgoh_comlink.helpers._conquest.calc_stamina_full_time
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_conquest_feats
 
@@ -563,12 +615,13 @@ for feat in feats:
 
 ::: swgoh_comlink.helpers._conquest.get_conquest_feats
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._conquest.ConquestFeat
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -641,63 +694,70 @@ for zone in get_tb_platoon_definitions(definitions, loc, tb_id="t05D"):
 
 ::: swgoh_comlink.helpers._territory_battle.get_tb_star_thresholds
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBZoneStars
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_tb_mission_requirements
 
 ::: swgoh_comlink.helpers._territory_battle.get_tb_mission_requirements
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBMissionRequirement
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBCategory
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBMandatoryUnit
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_tb_mission_scores
 
 ::: swgoh_comlink.helpers._territory_battle.get_tb_mission_scores
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBMissionScore
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_tb_platoon_definitions
 
 ::: swgoh_comlink.helpers._territory_battle.get_tb_platoon_definitions
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBReconZone
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._territory_battle.TBPlatoon
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -705,49 +765,51 @@ for zone in get_tb_platoon_definitions(definitions, loc, tb_id="t05D"):
 ## Game Data Helpers
 
 Pure data-transformation functions for working with game data collections.
-These do not require a comlink instance.
+These do not require a comlink instance. The
+[table in Fetching Game Data](../game-data.md#which-collections-each-helper-needs) says
+which `DataItems` to request for each.
 
 ### get_raid_leaderboard_ids
 
 ::: swgoh_comlink.helpers._game_data.get_raid_leaderboard_ids
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### create_localized_unit_name_dictionary
 
 ::: swgoh_comlink.helpers._game_data.create_localized_unit_name_dictionary
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_playable_units
 
 ::: swgoh_comlink.helpers._game_data.get_playable_units
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_current_datacron_sets
 
 ::: swgoh_comlink.helpers._game_data.get_current_datacron_sets
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_datacron_dismantle_value
 
 ::: swgoh_comlink.helpers._game_data.get_datacron_dismantle_value
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_datacron_dismantle_total
 
 ::: swgoh_comlink.helpers._game_data.get_datacron_dismantle_total
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_localization_dictionary
 
@@ -773,17 +835,19 @@ limit the transport's response buffering.
 
 ::: swgoh_comlink.helpers._game_data.get_localization_dictionary
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._game_data.async_get_localization_dictionary
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._game_data.LocalizationLimits
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -816,15 +880,15 @@ get_game_config_int(metadata, "max-datacron-currency")   # 100000000
 
 ::: swgoh_comlink.helpers._game_config.get_game_config
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_game_config_int
 
 ::: swgoh_comlink.helpers._game_config.get_game_config_int
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -861,7 +925,8 @@ for ability in get_unit_abilities(
     omicron_mode=8,
 ):
     omicron_tier = next(tier for tier in ability["tiers"] if tier["is_omicron"])
-    print(ability["unit_name"], ability["name"], OMICRON_MODE[ability["omicron_mode"]])
+    mode = ability["omicron_mode"]
+    print(ability["unit_name"], ability["name"], OMICRON_MODE.get(mode, f"Mode {mode}"))
     print("   ", omicron_tier["upgrade"])
 ```
 
@@ -873,17 +938,19 @@ for ability in get_unit_abilities(
 
 ::: swgoh_comlink.helpers._abilities.get_unit_abilities
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._abilities.UnitAbility
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._abilities.AbilityTier
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_named_effects
@@ -902,12 +969,13 @@ print(effects["Potency Up"]["description"])
 
 ::: swgoh_comlink.helpers._abilities.get_named_effects
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._abilities.NamedEffect
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -960,8 +1028,9 @@ names.get(6, "")                           # None: XP names no particular item
 
 ::: swgoh_comlink.helpers._items.ItemNames
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
+      heading_level: 4
 
 ### get_named_rewards
 
@@ -991,12 +1060,13 @@ for campaign_map in events["campaignMap"]:
 
 ::: swgoh_comlink.helpers._items.get_named_rewards
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._items.NamedReward
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_mod_catalog
@@ -1018,37 +1088,40 @@ for equipped in player["rosterUnit"][0]["equippedStatMod"]:
 
 ::: swgoh_comlink.helpers._items.get_mod_catalog
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._items.ModCatalog
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._items.ModSet
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._items.ModDefinition
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_data_disc_names
 
 ::: swgoh_comlink.helpers._items.get_data_disc_names
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_player_title_names
 
 ::: swgoh_comlink.helpers._items.get_player_title_names
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -1107,65 +1180,71 @@ print(f"{total['credits']:,} credits", total["materials"], total["equipment"])
 
 ::: swgoh_comlink.helpers._upgrades.get_unit_gear_tiers
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._upgrades.GearTier
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_gear_craft_tree
 
 ::: swgoh_comlink.helpers._upgrades.get_gear_craft_tree
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._upgrades.GearCraftNode
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_relic_promotion_costs
 
 ::: swgoh_comlink.helpers._upgrades.get_relic_promotion_costs
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._upgrades.RelicPromotionCost
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_ability_upgrade_costs
 
 ::: swgoh_comlink.helpers._upgrades.get_ability_upgrade_costs
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._upgrades.AbilityUpgradeCosts
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._upgrades.AbilityUpgradeTier
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### sum_upgrade_costs
 
 ::: swgoh_comlink.helpers._upgrades.sum_upgrade_costs
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._upgrades.UpgradeCost
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -1174,39 +1253,59 @@ print(f"{total['credits']:,} credits", total["materials"], total["equipment"])
 
 Functions for querying omicron skill data from game data collections.
 
+From v2.10 these helpers no longer raise `KeyError` when a skill or tier leaves out a field
+they read (`omicronMode`, `isOmicronTier`, `id`). A mode number and its name select the same
+skills, so they work on game data fetched with `enums=True`, where `omicronMode` is a name.
+`OMICRON_MODE` names all 18 modes, so `get_omicron_breakdown` labels the eight modes it used to
+call `"Mode <n>"` (2, 3, 5, 6, 10, 13, 16 and 17); a mode a newer game version adds is still
+labelled `"Mode <n>"`, unless you pass `mode_names=`.
+
 ### get_tw_omicrons
 
 ::: swgoh_comlink.helpers._omicron.get_tw_omicrons
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_omicron_skills
 
 ::: swgoh_comlink.helpers._omicron.get_omicron_skills
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_omicron_skill_tier
 
 ::: swgoh_comlink.helpers._omicron.get_omicron_skill_tier
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### is_omicron_skill
 
 ::: swgoh_comlink.helpers._omicron.is_omicron_skill
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### get_unit_from_skill
 
+Finds the unit that owns a skill, as a `Unit` named tuple of `baseId` and `nameKey`. From
+v2.10 it matches `skillReference[].skillId` only, where it used to match the skill id as any
+value in a `skillReference` entry. A skill is often referenced by several base ids: the
+playable unit, a non-obtainable `PVE_` mirror the AI uses, and sometimes an event copy. The
+playable unit is preferred, as in `get_omicron_breakdown`, so the result can differ from the
+first match that earlier versions returned.
+
 ::: swgoh_comlink.helpers._omicron.get_unit_from_skill
     options:
+      show_root_heading: false
+      show_root_toc_entry: false
+
+::: swgoh_comlink.helpers._omicron.Unit
+    options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ### get_omicron_breakdown
@@ -1249,27 +1348,31 @@ concurrently.
 
 ::: swgoh_comlink.helpers._omicron.get_omicron_breakdown
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ::: swgoh_comlink.helpers._omicron.OmicronBreakdown
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._omicron.OmicronModeBreakdown
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._omicron.OmicronSkillStats
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ::: swgoh_comlink.helpers._omicron.OmicronMember
     options:
       show_root_heading: true
+      heading_level: 4
       show_root_full_path: false
 
 ---
@@ -1313,32 +1416,42 @@ Supported markup:
 | `[y=X] [/y]` | Font scaling (web output uses inline `font-size`) |
 | `\n` | Literal backslash-n escape -> newline |
 
+A closing tag with nothing open, such as a stray `[/b]`, adds nothing to `discord` and `web`
+output from v2.10; it used to write a closer such as `**` or `</b>`. Terminal output is
+unchanged.
+
 The `[c]...[/c]` wrapper is optional — bare `[FF0000]` takes effect on its
 own, and `[-]` clears the active color whether or not you're inside a `[c]`
 block.
 
 ::: swgoh_comlink.helpers._localization.parse_swgoh_string
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
 ## Decorators
 
+Both decorators keep the decorated function's signature and return type for type checkers.
+On an `async def` function (v2.10), they time and log the awaited call, so an error from a
+wrong call is raised when the coroutine is awaited, not when it is created.
+`func_debug_logger` formats nothing unless `DEBUG` logging is enabled, and cuts a logged
+result longer than 2,000 characters.
+
 ### func_timer
 
 ::: swgoh_comlink.helpers._decorators.func_timer
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ### func_debug_logger
 
 ::: swgoh_comlink.helpers._decorators.func_debug_logger
     options:
-      show_root_heading: true
-      show_root_full_path: false
+      show_root_heading: false
+      show_root_toc_entry: false
 
 ---
 
@@ -1357,7 +1470,7 @@ accessible via `Constants` for backward compatibility.
 | `UNIT_RARITY` | Rarity integer to star count mapping |
 | `UNIT_RARITY_NAMES` | Rarity integer to display name mapping |
 | `LANGUAGES` | Supported game language codes |
-| `OMICRON_MODE` | Omicron mode IDs to game mode names |
+| `OMICRON_MODE` | Omicron mode IDs to game mode names (all 18 modes from v2.10) |
 | `ITEM_TYPES` | `ItemType` number to enum member name (a snapshot of `get_enums()`) |
 | `CURRENCY_TYPES` | `CurrencyType` number to enum member name (a snapshot of `get_enums()`) |
 | `CURRENCY_NAMES` | `CurrencyType` member name to English display name |

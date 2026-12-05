@@ -280,6 +280,15 @@ def get_playable_units(units_collection: list[dict[str, Any]]) -> list[dict[str,
     A unit is playable when it is obtainable and its ``obtainableTime`` is ``"0"``. Event and Galactic
     Legend template variants carry a far-future ``obtainableTime`` instead. A missing ``obtainableTime``
     (older game data) counts as ``"0"``, and ``rarity`` may be ``7`` or ``"SEVEN_STAR"`` (``enums=True``).
+
+    Args:
+        units_collection: The game data 'units' collection.
+
+    Returns:
+        The rows of `units_collection` for playable units at seven stars, in their original order.
+
+    Raises:
+        SwgohComlinkValueError: If `units_collection` is not a list.
     """
     if not isinstance(units_collection, list):
         raise SwgohComlinkValueError(f"'units_collection' must be a list, not {type(units_collection)}")

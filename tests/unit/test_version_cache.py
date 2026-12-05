@@ -14,16 +14,16 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 import pytest
-from pytest_httpx import HTTPXMock
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
+from tests.http_mock import HTTPMock
 
 Client = SwgohComlink | SwgohComlinkAsync
 Call = Callable[..., Awaitable[Any]]
 
 # Not every test exercises all three mocked endpoints.
-pytestmark = [pytest.mark.httpx_mock(assert_all_responses_were_requested=False)]
+pytestmark = [pytest.mark.http_mock(assert_all_responses_were_requested=False)]
 
 BASE_URL = "http://localhost:3000"
 METADATA = {
@@ -32,96 +32,96 @@ METADATA = {
 }
 
 
-def _metadata_requests(httpx_mock: HTTPXMock) -> list:
-    return [r for r in httpx_mock.get_requests() if r.url.path == "/metadata"]
+def _metadata_requests(http_mock: HTTPMock) -> list:
+    return [r for r in http_mock.get_requests() if r.url.path == "/metadata"]
 
 
-def _mock_endpoints(httpx_mock: HTTPXMock, metadata: dict | None = None) -> None:
-    httpx_mock.add_response(url=f"{BASE_URL}/metadata", json=metadata or METADATA, is_reusable=True)
-    httpx_mock.add_response(url=f"{BASE_URL}/data", json={"units": []}, is_reusable=True)
-    httpx_mock.add_response(url=f"{BASE_URL}/localization", json={"localizationBundle": ""}, is_reusable=True)
+def _mock_endpoints(http_mock: HTTPMock, metadata: dict | None = None) -> None:
+    http_mock.add_response(url=f"{BASE_URL}/metadata", json=metadata or METADATA, is_reusable=True)
+    http_mock.add_response(url=f"{BASE_URL}/data", json={"units": []}, is_reusable=True)
+    http_mock.add_response(url=f"{BASE_URL}/localization", json={"localizationBundle": ""}, is_reusable=True)
 
 
 # ── Cache rules (both clients) ───────────────────────────────────────────
 
 
-async def test_repeated_game_data_calls_hit_metadata_once(comlink: Client, call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_repeated_game_data_calls_hit_metadata_once(comlink: Client, call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
 
     await call(comlink, "get_game_data")
     await call(comlink, "get_game_data")
 
-    assert len(_metadata_requests(httpx_mock)) == 1
+    assert len(_metadata_requests(http_mock)) == 1
 
 
-async def test_cache_shared_between_game_data_and_localization(comlink: Client, call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_cache_shared_between_game_data_and_localization(comlink: Client, call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
 
     await call(comlink, "get_game_data")
     await call(comlink, "get_localization")
 
-    assert len(_metadata_requests(httpx_mock)) == 1
+    assert len(_metadata_requests(http_mock)) == 1
 
 
 async def test_ttl_expiry_triggers_refetch(
-    make_comlink: Callable[..., Client], call: Call, httpx_mock: HTTPXMock, clock: dict[str, float]
+    make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock, clock: dict[str, float]
 ):
-    _mock_endpoints(httpx_mock)
+    _mock_endpoints(http_mock)
     client = make_comlink(version_cache_ttl=60.0)
 
     await call(client, "get_game_data")
     clock["t"] += 59.0
     await call(client, "get_game_data")
-    assert len(_metadata_requests(httpx_mock)) == 1
+    assert len(_metadata_requests(http_mock)) == 1
 
     clock["t"] += 2.0  # past the 60s TTL
     await call(client, "get_game_data")
-    assert len(_metadata_requests(httpx_mock)) == 2
+    assert len(_metadata_requests(http_mock)) == 2
 
 
-async def test_ttl_zero_disables_caching(make_comlink: Callable[..., Client], call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_ttl_zero_disables_caching(make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
     client = make_comlink(version_cache_ttl=0)
 
     await call(client, "get_game_data")
     await call(client, "get_game_data")
 
-    assert len(_metadata_requests(httpx_mock)) == 2
+    assert len(_metadata_requests(http_mock)) == 2
 
 
 async def test_infinite_ttl_caches_forever(
-    make_comlink: Callable[..., Client], call: Call, httpx_mock: HTTPXMock, clock: dict[str, float]
+    make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock, clock: dict[str, float]
 ):
-    _mock_endpoints(httpx_mock)
+    _mock_endpoints(http_mock)
     client = make_comlink(version_cache_ttl=math.inf)
 
     await call(client, "get_game_data")
     clock["t"] += 10**9
     await call(client, "get_game_data")
 
-    assert len(_metadata_requests(httpx_mock)) == 1
+    assert len(_metadata_requests(http_mock)) == 1
 
 
-async def test_invalidate_version_cache_forces_refetch(comlink: Client, call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_invalidate_version_cache_forces_refetch(comlink: Client, call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
 
     await call(comlink, "get_game_data")
     comlink.invalidate_version_cache()
     await call(comlink, "get_game_data")
 
-    assert len(_metadata_requests(httpx_mock)) == 2
+    assert len(_metadata_requests(http_mock)) == 2
 
 
-async def test_get_latest_game_data_version_refresh_bypasses_cache(comlink: Client, call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_get_latest_game_data_version_refresh_bypasses_cache(comlink: Client, call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
 
     versions = await call(comlink, "get_latest_game_data_version")
     assert versions == {"game": "game-v1", "language": "lang-v1"}
     assert await call(comlink, "get_latest_game_data_version") == versions
-    assert len(_metadata_requests(httpx_mock)) == 1
+    assert len(_metadata_requests(http_mock)) == 1
 
     await call(comlink, "get_latest_game_data_version", refresh=True)
-    assert len(_metadata_requests(httpx_mock)) == 2
+    assert len(_metadata_requests(http_mock)) == 2
 
 
 @pytest.mark.parametrize(
@@ -133,28 +133,28 @@ async def test_get_latest_game_data_version_refresh_bypasses_cache(comlink: Clie
     ],
 )
 async def test_get_game_metadata_and_the_cache(
-    comlink: Client, call: Call, httpx_mock: HTTPXMock, enums: bool, metadata_requests: int
+    comlink: Client, call: Call, http_mock: HTTPMock, enums: bool, metadata_requests: int
 ):
-    _mock_endpoints(httpx_mock)
+    _mock_endpoints(http_mock)
 
     await call(comlink, "get_game_metadata", enums=enums)
     await call(comlink, "get_game_data")
 
-    assert len(_metadata_requests(httpx_mock)) == metadata_requests
+    assert len(_metadata_requests(http_mock)) == metadata_requests
 
 
-async def test_explicit_version_skips_metadata_entirely(comlink: Client, call: Call, httpx_mock: HTTPXMock):
-    _mock_endpoints(httpx_mock)
+async def test_explicit_version_skips_metadata_entirely(comlink: Client, call: Call, http_mock: HTTPMock):
+    _mock_endpoints(http_mock)
 
     await call(comlink, "get_game_data", version="explicit-version")
     await call(comlink, "get_localization", localization_id="explicit-loc-id")
 
-    assert len(_metadata_requests(httpx_mock)) == 0
+    assert len(_metadata_requests(http_mock)) == 0
 
 
-async def test_partial_metadata_supports_game_data_only(comlink: Client, call: Call, httpx_mock: HTTPXMock):
+async def test_partial_metadata_supports_game_data_only(comlink: Client, call: Call, http_mock: HTTPMock):
     """A /metadata response missing the localization key still serves get_game_data."""
-    _mock_endpoints(httpx_mock, metadata={"latestGamedataVersion": "game-only"})
+    _mock_endpoints(http_mock, metadata={"latestGamedataVersion": "game-only"})
 
     await call(comlink, "get_game_data")
 
@@ -175,7 +175,7 @@ def test_negative_ttl_rejected(make_comlink: Callable[..., Client]):
 # is mocked, so any request fails the test.
 
 
-def test_sync_caller_waiting_on_the_version_lock_uses_the_stored_versions(httpx_mock: HTTPXMock):
+def test_sync_caller_waiting_on_the_version_lock_uses_the_stored_versions(http_mock: HTTPMock):
     lock = threading.Lock()
     waiting = threading.Event()
 
@@ -202,10 +202,10 @@ def test_sync_caller_waiting_on_the_version_lock_uses_the_stored_versions(httpx_
         client.close()
 
     assert (result["versions"].game, result["versions"].language) == ("game-v1", "lang-v1")
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []
 
 
-async def test_async_caller_waiting_on_the_version_lock_uses_the_stored_versions(httpx_mock: HTTPXMock):
+async def test_async_caller_waiting_on_the_version_lock_uses_the_stored_versions(http_mock: HTTPMock):
     lock = asyncio.Lock()
     waiting = asyncio.Event()
 
@@ -229,4 +229,4 @@ async def test_async_caller_waiting_on_the_version_lock_uses_the_stored_versions
         versions = await second
 
     assert (versions.game, versions.language) == ("game-v1", "lang-v1")
-    assert httpx_mock.get_requests() == []
+    assert http_mock.get_requests() == []

@@ -32,7 +32,7 @@ service with either a full `url`, or a `host` and `port`:
 
 ```python
 comlink = SwgohComlink(url="http://comlink.example.com:3000")
-comlink = SwgohComlink(host="192.168.1.10", port=3000)
+comlink = SwgohComlink(host="comlink.example.com", port=3000)
 ```
 
 When `host` is given, `url` and `stats_url` are ignored.
@@ -44,15 +44,48 @@ turned on only when both keys are set; if only one is set, the client logs a
 warning. The old `ACCESS_KEY` and `SECRET_KEY` names still work but are
 deprecated, and are read only when neither `COMLINK_*` name is set.
 
-See the [API Reference](#swgoh_comlink.swgoh_comlink.SwgohComlink) below for
-every constructor argument.
+`url` must be an `http` or `https` URL with a host; the client raises
+`SwgohComlinkValueError` when it is built otherwise. The
+[Configuration guide](../configuration.md) lists every constructor argument, the environment
+variables, and how `url`, `host` and the ports combine. The
+[API Reference](#swgoh_comlink.swgoh_comlink.SwgohComlink) below has the signatures.
 
 ## Handling Errors
 
 When comlink answers with an HTTP error status, the client raises a
 [typed HTTP error](exceptions.md#http-errors), such as
 `SwgohComlinkRateLimitError` for a rate refusal or `SwgohComlinkClientError`
-for a rejected request. All of them subclass `SwgohComlinkException`.
+for a rejected request. A network failure raises a
+[transport error](exceptions.md#transport-errors):
+`SwgohComlinkConnectionError` when no connection could be made, or
+`SwgohComlinkTimeoutError` when a timeout ran out. All of them subclass
+`SwgohComlinkException`. The [Errors guide](../errors.md) says which to catch and when it
+is safe to repeat a call.
+
+## Timeouts
+
+Requests time out after 120 seconds, and `get_game_data()` after 300. The keyword-only
+`timeout` and `game_data_timeout` arguments change them. A number applies to each phase of
+the request on its own; an `httpx2.Timeout` sets the phases apart, for example a short
+connect timeout. See [Timeouts](../configuration.md#timeouts).
+
+## Health Checks
+
+`get_livez()` asks whether the Comlink service is alive, and `get_readyz()` whether it is
+ready to answer game requests. Each returns the decoded JSON body, `{"status": "ok"}` when
+healthy. They make a single attempt: they are never retried or paced, whatever the client's
+`retry` policy, so a service that is still starting raises
+`SwgohComlinkUnavailableError` at once.
+
+```python
+from swgoh_comlink import SwgohComlink, SwgohComlinkException
+
+with SwgohComlink() as comlink:
+    try:
+        comlink.get_readyz()
+    except SwgohComlinkException as exc:
+        print(f"Comlink is not ready: {exc}")
+```
 
 ## Limiting Response Size
 
@@ -97,6 +130,10 @@ headroom):
 | `get_game_data(request_segment=1)` | 111 MB |
 | `get_game_data()`, all collections | 405 MB |
 
+The 405 MB figure is a full fetch with the default `include_pve_units=True`, from an earlier
+measurement. [Fetching Game Data](../game-data.md#what-a-full-fetch-costs) gives
+348 MB for a fetch with `include_pve_units=False` on game data 0.41.1. Sizes vary with both.
+
 ```python
 from swgoh_comlink import SwgohComlink
 
@@ -110,29 +147,23 @@ larger `max_response_bytes` for it.
 ## Retries and Pacing
 
 By default a client makes exactly one attempt per call and raises the
-[typed HTTP error](exceptions.md#http-errors) on failure. Pass a `RetryPolicy`
+[typed error](exceptions.md) on failure. Pass a `RetryPolicy`
 as the keyword-only `retry` argument to retry the failures that mean the call
 was not carried out:
 
 - rate refusals (`SwgohComlinkRateLimitError`: HTTP 429, or the game's
   `Rate exceeded!`)
 - HTTP 503 (`SwgohComlinkUnavailableError`)
+- failures to connect (`SwgohComlinkConnectionError`), only with
+  `retry_connect_errors=True`
 
-Before each retry the client waits for the `Retry-After` header when the
-response has one (capped at `max_retry_after`), otherwise for the next value
-of `backoff` (5, 10, 20 and 40 seconds by default), plus a random extra of up
-to `jitter` times that wait (20% by default) so that calls refused together do
-not all retry at once. Jitter only adds time: no retry starts before the
-backoff or `Retry-After` wait. Other errors are raised at once.
-
-A rate refusal also holds back the endpoint it came from. Until the retry wait
-has passed, no call to that endpoint starts on the client, whether it is a
-retry or a new call, so concurrent callers back off together rather than
-adding to the refusal. Endpoints listed in `unpaced_endpoints` are never held.
-
-`min_interval` also spaces calls to the same endpoint. The game refuses calls
-with `Rate exceeded!` at roughly 15 calls a second per RPC on one session,
-so 0.4 seconds keeps a burst well under that limit.
+Other errors are raised at once, and a request that was sent and then timed out or
+broke is never retried. Before each retry the client waits for `Retry-After` or the next
+`backoff` value (5, 10, 20 and 40 seconds by default), plus jitter. A rate refusal also
+holds back its endpoint for all callers on the client. `min_interval` spaces calls to the
+same endpoint, so 0.4 seconds keeps a burst well under the game's limit of roughly 15 calls
+a second to one endpoint. The [Retries and Rate Limits guide](../retries.md) explains each of these,
+and gives a policy to start from.
 
 ```python
 from swgoh_comlink import RetryPolicy, SwgohComlink
@@ -166,6 +197,20 @@ with SwgohComlink() as comlink:
 ```
 
 See the [StatCalc API](statcalc.md) for full details.
+
+## Sharing Between Threads
+
+One `SwgohComlink` can be shared between threads. See
+[Threads and Event Loops](../thread-safety.md) for what is safe to share.
+
+`comlink.enums_cache` returns the cached `get_enums()` response and its game
+data version as one record, so the two always belong to the same fetch:
+
+::: swgoh_comlink._base.CachedEnums
+    options:
+      show_root_heading: true
+      show_root_full_path: false
+      show_if_no_docstring: false
 
 ## API Reference
 

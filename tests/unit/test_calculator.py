@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pytest_httpx import HTTPXMock
 
 from swgoh_comlink import StatCalc
 from swgoh_comlink.exceptions import SwgohComlinkValueError
+from tests.http_mock import HTTPMock
 
 _PLAYER_FILE = Path(__file__).resolve().parent.parent / "resources" / "example-player.json"
 
@@ -231,7 +231,7 @@ def test_rename_stats(calc):
 
 def test_require_game_data_raises_without_data():
     sc = StatCalc.__new__(StatCalc)
-    sc._unit_data = None
+    sc._data = None
     with pytest.raises(RuntimeError, match="set_game_data"):
         sc._require_game_data()
 
@@ -256,14 +256,14 @@ def test_set_game_data_rejects_missing_or_none_table(calc, game_data, key):
     assert (sc._unit_data, sc._gear_data, sc._mod_set_data, sc._cr_tables, sc._gp_tables, sc._relic_data) == before
 
 
-def test_game_data_is_fetched_from_github_when_not_given(monkeypatch, game_data, httpx_mock: HTTPXMock):
-    httpx_mock.add_response(url=StatCalc._DEFAULT_GAMEDATA_URL, json={"data": {"unitData": game_data["unitData"]}})
+def test_game_data_is_fetched_from_github_when_not_given(monkeypatch, game_data, http_mock: HTTPMock):
+    http_mock.add_response(url=StatCalc._DEFAULT_GAMEDATA_URL, json={"data": {"unitData": game_data["unitData"]}})
     loaded: list[dict[str, Any]] = []
     monkeypatch.setattr(StatCalc, "set_game_data", lambda self, data: loaded.append(data))
 
     StatCalc()
 
-    assert [str(r.url) for r in httpx_mock.get_requests()] == [StatCalc._DEFAULT_GAMEDATA_URL]
+    assert [str(r.url) for r in http_mock.get_requests()] == [StatCalc._DEFAULT_GAMEDATA_URL]
     assert loaded == [{"unitData": game_data["unitData"]}]  # the {"data": ...} wrapper is unwrapped
 
 

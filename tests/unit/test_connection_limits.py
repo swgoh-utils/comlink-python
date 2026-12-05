@@ -5,11 +5,11 @@ from __future__ import annotations
 import inspect
 from typing import Any
 
-import httpx
 import pytest
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink._base import DEFAULT_TIMEOUT, SwgohComlinkBase
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkTypeError
 
 _MISSING = object()
@@ -84,8 +84,8 @@ def test_limits_is_keyword_only() -> None:
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
 @pytest.mark.parametrize("bad", [{"max_connections": 5}, 5, "limits"])
-def test_limits_must_be_httpx_limits(cls: type[SwgohComlink] | type[SwgohComlinkAsync], bad: Any) -> None:
-    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx.Limits or None"):
+def test_limits_must_be_httpx2_limits(cls: type[SwgohComlink] | type[SwgohComlinkAsync], bad: Any) -> None:
+    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx2.Limits or None"):
         cls(limits=bad)
 
 
