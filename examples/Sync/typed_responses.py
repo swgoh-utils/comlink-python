@@ -1,0 +1,122 @@
+"""
+typed_responses.py
+Three ways to work with a typed get_player() or get_guild() response.
+
+  1. The default call. It still returns a plain dictionary, but the dictionary is annotated with the
+     types in `swgoh_comlink.wire`, so an editor completes the keys and a type checker catches a
+     misspelled one.
+  2. decode_as=<a generated model>. The response is decoded into the classes in
+     `swgoh_comlink.models`, which are read with attributes instead of keys.
+  3. decode_as=<your own type>. Only the fields you declare are built, which is the fastest option
+     when you need a few values from a large response.
+
+Options 2 and 3 need the optional msgspec dependency:
+
+    pip install "swgoh_comlink[msgspec]"
+"""
+
+from collections import Counter
+
+import msgspec
+
+from swgoh_comlink import SwgohComlink, models, wire
+from swgoh_comlink.helpers import convert_relic_tier
+
+# CONFIGURATION
+# Change this to any valid ally code
+ALLY_CODE = 314927874
+
+GALACTIC_POWER = "STAT_GALACTIC_POWER_ACQUIRED_NAME"
+
+comlink = SwgohComlink()
+
+
+# ── 1. The default: a plain dictionary, with types ────────────────────────
+#
+# Nothing changes at runtime: `player` is the same dictionary the library has
+# always returned. What is new is that a type checker knows its shape, so
+# your own functions can name the part of the response they work on.
+
+
+def galactic_power(profile: wire.PlayerProfile) -> int:
+    """Read a player's galactic power from their profile statistics."""
+    # Large numbers arrive as strings, so `value` is typed `str` and needs int().
+    return next((int(stat["value"]) for stat in profile["profileStat"] if stat["nameKey"] == GALACTIC_POWER), 0)
+
+
+player = comlink.get_player(allycode=ALLY_CODE)
+
+print("=== 1. The default dictionary ===")
+print(f"  {player['name']} — GP {galactic_power(player):,}, {len(player['rosterUnit'])} units")
+
+# The types describe the default response. With enums=True the service sends
+# names such as "SEVEN_STAR" where the types say `int`, so that call is
+# annotated as a plain `dict[str, Any]` instead.
+
+
+# ── 2. decode_as with a generated model ───────────────────────────────────
+#
+# `swgoh_comlink.models` has one class for every object in the response. The
+# attribute names are the response keys in snake_case: `rosterUnit` becomes
+# `roster_unit`, and `currentRarity` becomes `current_rarity`.
+#
+# Pass the class itself, not its name in quotes.
+
+typed = comlink.get_player(allycode=ALLY_CODE, decode_as=models.PlayerProfile)
+
+# An object the service left unset is None (a ship has no relic), and a key
+# missing from the response takes a default: "" for text, 0 for a number, []
+# for a list.
+relic_levels = Counter(convert_relic_tier(unit.relic.current_tier) for unit in typed.roster_unit if unit.relic)
+unlocked_skills = sum(len(unit.skill) for unit in typed.roster_unit)
+
+print("\n=== 2. decode_as=models.PlayerProfile ===")
+print(f"  {typed.name} — level {typed.level}, guild {typed.guild_name or 'none'}")
+print(f"  {unlocked_skills} unlocked skills across {len(typed.roster_unit)} units")
+for level in ("10", "9", "8", "7"):
+    print(f"  relic {level:>2}: {relic_levels[level]} units")
+
+# A model converts back to the dictionary the service sent:
+first_unit = typed.roster_unit[0]
+print(f"  first unit's relic as a dictionary: {msgspec.to_builtins(first_unit.relic)}")
+
+
+# ── 3. decode_as with your own type ───────────────────────────────────────
+#
+# A full player profile is several megabytes. When you need a few fields,
+# declare just those: everything else in the response is skipped without
+# being built, which is faster than decoding all of it.
+#
+# `rename="camel"` maps your snake_case attributes to the camelCase keys the
+# service uses. Any type msgspec can decode into works here: a Struct, a
+# dataclass or a TypedDict.
+
+
+class RosterEntry(msgspec.Struct, rename="camel"):
+    definition_id: str
+    current_level: int = 0
+
+
+class Roster(msgspec.Struct, rename="camel"):
+    name: str
+    roster_unit: list[RosterEntry]
+
+
+roster = comlink.get_player(allycode=ALLY_CODE, decode_as=Roster)
+below_max = [entry.definition_id.split(":")[0] for entry in roster.roster_unit if entry.current_level < 85]
+
+print("\n=== 3. decode_as=Roster (your own type) ===")
+print(f"  {roster.name}: {len(below_max)} of {len(roster.roster_unit)} units are below level 85")
+
+
+# ── A guild works the same way ────────────────────────────────────────────
+
+if typed.guild_id:
+    guild = comlink.get_guild(typed.guild_id, decode_as=models.Guild)
+    strongest = sorted(guild.member, key=lambda member: int(member.galactic_power), reverse=True)[:5]
+
+    print("\n=== A guild, decoded into models.Guild ===")
+    if guild.profile:
+        print(f"  {guild.profile.name}: {guild.profile.member_count} members")
+    for member in strongest:
+        print(f"  {member.player_name:<24} GP {int(member.galactic_power):>12,}")
