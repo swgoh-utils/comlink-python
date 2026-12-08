@@ -638,3 +638,46 @@ warning, and runs on `httpx2` only.
 | `DataItems.SEGMENT2` value | `68717379584` | `1125968624222208` (server-aligned) |
 | `DataItems.SEGMENT4` value | `281200098803712` | `7881024469991424` (server-aligned) |
 | `get_game_data(items=)` values | Any bitmask | Any bitmask from 1 to 2<sup>53</sup> − 1, or `-1` |
+
+## 12. Typed responses
+
+The release after v2.10 adds [typed responses](typed-responses.md). Nothing changes at runtime:
+`get_player()` and `get_guild()` return the same dictionaries as before. What changes is how
+they are annotated, from `dict[str, Any]` to the `TypedDict`s `wire.PlayerProfile` and
+`wire.Guild`, so a type checker can report code that passed before.
+
+| A type checker reports | Why | What to do |
+|------------------------|-----|------------|
+| A function of yours annotated `dict` or `dict[str, Any]` does not accept the value from `get_player()` or `get_guild()`. | A `TypedDict` is not a `dict[str, Any]` to a type checker. | Annotate the parameter with the `wire` type, or with `collections.abc.Mapping[str, Any]` if the function only reads it. |
+| `unit["stats"]` or `unit["gp"]` is an unknown key, on a unit you passed to the calculator. | The calculator adds those keys; Comlink's response does not have them. | Read them from the value the calculator returns: `calculated = calc.calc_char_stats(unit)`. |
+| `guild["profile"]["name"]`: the object can be `None`. | Comlink sends `null` for a nested object that is not set. | Check it first: `profile = guild["profile"]`, then `profile["name"] if profile else ...`. |
+| An override of `calc_player_stats()`, `calc_char_stats()`, `calc_ship_stats()`, `calc_char_gp()`, `calc_ship_gp()` or their `acalc_` counterparts is incompatible. | Those methods now also accept the `wire` types, so an override that takes only `dict[str, Any]` accepts less than the method it replaces. | Give the override the same parameter annotations as the method. |
+
+Calls with `enums=True` are still annotated `dict[str, Any]`, and so are the other `get_`
+methods.
+
+The library's own functions take the typed values without a cast: see
+[If your type checker now reports errors](typed-responses.md#if-your-type-checker-now-reports-errors).
+
+### `_request()`, `_send()` and `_post()`
+
+These only matter if you subclass a client and override them. Each gained a keyword-only
+`decode` argument, the function that turns the response body into the value `decode_as` asked
+for, and each is now annotated as returning `Any`:
+
+```diff
+  def _request(
+      self,
+      method: str = "POST",
+      endpoint: str | None = None,
+      payload: dict | list | None = None,
+      stats: bool = False,
+      timeout: float | None = None,
++     *,
++     decode: Callable[[bytes], Any] | None = None,
+- ) -> dict | list:
++ ) -> Any:
+```
+
+An override must accept `decode` and pass it on. One that does not raises `TypeError`, because
+the clients pass the argument even on a call that does not use `decode_as`.

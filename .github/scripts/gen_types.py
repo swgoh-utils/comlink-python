@@ -9,8 +9,13 @@ One walk of the spec writes two modules that describe the same responses, and th
 * ``docs/api/models.md``: the reference page, one table per class giving each attribute, its response key
   and its type.
 
-Only the schemas reachable from :data:`ROOTS` are written. The spec is mapped by these rules, each measured
-against recorded responses:
+The spec is the document Comlink itself serves at ``/openapi.json``, kept in ``docs/ref/openapi.json``. To
+move to a newer Comlink, save that document from it and rerun this script. A spec that describes another
+service, even one with the same schema names, declares keys Comlink does not send and lacks ones it does.
+
+Only the schemas reachable from :data:`ROOTS` are written. The spec is mapped by the rules below. They were
+measured against the responses of a running Comlink for all ten endpoints, and
+``tests/integration/test_typed_models.py`` repeats that check:
 
 * ``integer`` with ``format: int64`` becomes ``str``: Comlink sends 64-bit integers as JSON strings.
 * A reference to an enum schema becomes ``int``, the value sent unless the request sets ``enums: true``.
@@ -20,8 +25,9 @@ against recorded responses:
 
 Usage::
 
-    uv run python .github/scripts/gen_types.py --spec path/to/openapi.json          # rewrite the files
-    uv run python .github/scripts/gen_types.py --spec path/to/openapi.json --check  # exit 1 when one is stale
+    uv run python .github/scripts/gen_types.py           # rewrite the files from docs/ref/openapi.json
+    uv run python .github/scripts/gen_types.py --check   # exit 1 when one is stale
+    uv run python .github/scripts/gen_types.py --spec path/to/openapi.json   # from another copy of the spec
 
 Only the standard library and ``ruff``, already a dev dependency, are used.
 """
@@ -123,10 +129,13 @@ class Spec:
         self._schemas: dict[str, Any] = document["components"]["schemas"]
 
     def response(self, path: str) -> dict[str, Any]:
-        """The schema of the ``200`` JSON response of *path*."""
+        """The schema of the successful JSON response of *path*, which a spec keys ``200`` or ``2XX``."""
         operations = self._paths[path]
-        operation = operations.get("post") or operations["get"]
-        return operation["responses"]["200"]["content"]["application/json"]["schema"]
+        responses = (operations.get("post") or operations["get"])["responses"]
+        success = responses.get("200") or responses.get("2XX")
+        if success is None:
+            raise SystemExit(f"{path}: no 200 or 2XX response in the spec, only {sorted(responses)}.")
+        return success["content"]["application/json"]["schema"]
 
     def component(self, name: str) -> dict[str, Any]:
         return self._schemas[name]
@@ -449,8 +458,12 @@ def render_reference(spec: Spec, models: dict[str, Model], returns: dict[str, st
         "- **Notes** marks what the type alone does not say:\n"
         "    - *int64* is a 64-bit integer, which Comlink sends as a string. Convert it with `int()`.\n"
         "    - *enum* is the number of a member of the named enum. `get_enums()` returns the names.\n"
-        "    - *optional key* is a key Comlink sends only when the request asks for it.\n\n"
-        'A key missing from a response leaves the attribute at its default: `""` for a `str` (`"0"` for an\n'
+        + (
+            "    - *optional key* is a key Comlink sends only when the request asks for it.\n\n"
+            if any(key in NOT_REQUIRED for model in models.values() for key, _ in model.fields)
+            else "\n"
+        )
+        + 'A key missing from a response leaves the attribute at its default: `""` for a `str` (`"0"` for an\n'
         "int64), `0` for an `int`, `0.0` for a `float`, `False` for a `bool`, `[]` for a list, `{}` for a `dict`\n"
         "and `None` for a class.\n\n"
         '"Held by" names the classes with an attribute of that type, so you can find where a class sits in a\n'

@@ -24,8 +24,6 @@ string.
 
 from __future__ import annotations
 
-from typing import Any
-
 import msgspec
 
 __all__ = [
@@ -42,6 +40,7 @@ __all__ = [
     "AdditionalItemModifier",
     "ArtifactDefinition",
     "ArtifactTierDefinition",
+    "BannerIncrement",
     "BattleCondition",
     "BattleDetails",
     "BattleEnvironment",
@@ -131,8 +130,12 @@ __all__ = [
     "EpisodeDefinition",
     "EquipmentDef",
     "EquipmentSlot",
+    "EraArenaDefinition",
+    "EraArenaPlayerProfile",
+    "EraArenaPointStructure",
     "EraDefinition",
     "EraLevelDefinition",
+    "EraUnitStatGroupStatus",
     "EraUnitStatus",
     "EventBonus",
     "EventSampling",
@@ -186,11 +189,13 @@ __all__ = [
     "LeagueDivisionRewardPreview",
     "LightspeedTokenDefinition",
     "LinkedStoreItem",
+    "LoanedEraUnitStatus",
     "LoanedUnitEraDefinition",
     "LookupActionLink",
     "LookupMission",
     "MandatoryDatacron",
     "MandatoryRosterUnit",
+    "MessageContextData",
     "MessageDialog",
     "MissionGrantedAbility",
     "ModRecommendation",
@@ -200,6 +205,12 @@ __all__ = [
     "ModifierLocation",
     "MysteryBoxDefinition",
     "MysteryStatModDefinition",
+    "OverchargeConfig",
+    "OverchargeDefinition",
+    "OverchargePointMissionLookupItem",
+    "OverchargeRecommendation",
+    "OverchargeStatGroup",
+    "OverchargeStatGroupTier",
     "PersistentVfx",
     "PersistentVfxReference",
     "PlayerArenaProfile",
@@ -519,6 +530,13 @@ class ArtifactTierDefinition(_Leaf):
     id: str = ""
     name_key: str = ""
     rarity: int = 0  # enum Rarity
+
+
+class BannerIncrement(_Leaf):
+    """``BannerIncrement`` in the Comlink schema."""
+
+    increment_amount: int = 0
+    increment_percent: int = 0
 
 
 class BattleCondition(_Leaf):
@@ -946,6 +964,7 @@ class ColiseumBossDefinition(_Leaf):
     long_intro_cinematic: str = ""
     medium_intro_cinematic: str = ""
     short_intro_cinematic: str = ""
+    squad_type: int = 0  # enum SquadType
     unit_prefab: str = ""
 
 
@@ -995,6 +1014,8 @@ class ConquestDefinition(_Leaf):
 
     chase_character_texture: str = ""
     conquest_difficulty: list[ConquestDifficulty] = []
+    conquest_pass_popup_background: str = ""
+    conquest_pass_popup_character: str = ""
     consumable_detail: list[ConsumableDetails] = []
     description_key: str = ""
     id: str = ""
@@ -1146,6 +1167,7 @@ class ContextualMessage(_Leaf):
     ftue_sub_step: int = 0
     hide_event: list[str] = []
     id: str = ""
+    message_context_data: MessageContextData | None = None
     next_message_id: str = ""
     next_message_id_decline: str = ""
     point_at: PointAtElement | None = None
@@ -1270,8 +1292,10 @@ class DailyLoginRewardDefinition(_Leaf):
     message: str = ""
     missed_consequence: int = 0  # enum CalendarMissedConsequence
     monthly: bool = False
+    reset_time_offset: str = "0"  # int64
     reward: list[BucketItem] = []
     title: str = ""
+    use_server_reset_time: bool = False
     visual_override: CalendarVisuals | None = None
 
 
@@ -1431,13 +1455,29 @@ class EADPParameters(_Leaf):
     """``EADPParameters`` in the Comlink schema."""
 
     ea_mobile_client_id: str = ""
+    eadp_achievement_code: str = ""
+    eadp_allowed_crypt_key: str = ""
     eadp_base_url: str = ""
     eadp_base_url_client: str = ""
     eadp_client_id: str = ""
+    eadp_client_secret: str = ""
+    eadp_commerce_group_name: str = ""
+    eadp_content_id: str = ""
+    eadp_encrypt_seed: str = ""
+    eadp_ens_api_key: str = ""
+    eadp_ens_api_secret: str = ""
+    eadp_ens_game_id: str = ""
     eadp_env: str = ""
+    eadp_multiplayer_id: str = ""
+    eadp_product_id: str = ""
+    eadp_sell_id: str = ""
+    eadp_title: str = ""
+    eadp_title_id: str = ""
+    eadp_um_client_id: str = ""
     eadp_windows_achievement_code: str = ""
     eadp_windows_commerce_group_name: str = ""
     eadp_windows_content_id: str = ""
+    eadp_windows_encrypt_seed: str = ""
     eadp_windows_multiplayer_id: str = ""
     eadp_windows_title: str = ""
 
@@ -1667,12 +1707,45 @@ class EquipmentSlot(_Leaf):
     slot: int = 0
 
 
+class EraArenaDefinition(_Leaf):
+    """``EraArenaDefinition`` in the Comlink schema."""
+
+    daily_rank_reward_preview: list[RankRewardPreview] = []
+    era_arena_home_environment: str = ""
+    era_arena_panel_texture: str = ""
+    era_battle_environment_collection_id: str = ""
+    point_structure: EraArenaPointStructure | None = None
+    weekly_rank_reward_preview: list[RankRewardPreview] = []
+
+
+class EraArenaPlayerProfile(_Leaf):
+    """``EraArenaPlayerProfile`` in the Comlink schema."""
+
+    previous_day_rank: int = 0
+    previous_day_squad: Squad | None = None
+
+
+class EraArenaPointStructure(_Leaf):
+    """``EraArenaPointStructure`` in the Comlink schema."""
+
+    attempt: int = 0
+    opponent_missing_health: BannerIncrement | None = None
+    opponent_missing_protection: BannerIncrement | None = None
+    player_remaining_health: BannerIncrement | None = None
+    player_remaining_protection: BannerIncrement | None = None
+    player_uninjured_unit: int = 0
+    victory: int = 0
+    win_hard: int = 0
+    win_normal: int = 0
+
+
 class EraDefinition(_Leaf):
     """``EraDefinition`` in the Comlink schema."""
 
     coliseum: ColiseumDefinition | None = None
     end_time_ms: str = "0"  # int64
     episode: list[str] = []
+    era_arena: EraArenaDefinition | None = None
     era_frame_table: str = ""
     era_level: list[EraLevelDefinition] = []
     era_shard_count: int = 0
@@ -1686,10 +1759,13 @@ class EraDefinition(_Leaf):
     icon: str = ""
     id: str = ""
     journey_unit: str = ""
+    large_icon: str = ""
     loaned_unit: list[LoanedUnitEraDefinition] = []
     max_loaned_unit_era_level: int = 0
     missing_journey_unit: bool = False
     name_key: str = ""
+    overcharge_config: OverchargeConfig | None = None
+    shared_category: list[str] = []
     start_time_ms: str = "0"  # int64
     starting_loaned_unit_era_level: int = 0
     total_era_levels_reward_preview: list[RankRewardPreview] = []
@@ -1709,10 +1785,19 @@ class EraLevelDefinition(_Leaf):
     upgrade_recipe_id: str = ""
 
 
+class EraUnitStatGroupStatus(_Leaf):
+    """``EraUnitStatGroupStatus`` in the Comlink schema."""
+
+    id: str = ""
+    level: int = 0
+
+
 class EraUnitStatus(_Leaf):
     """``EraUnitStatus`` in the Comlink schema."""
 
+    applied_overcharge_points: int = 0
     era_level: int = 0
+    stat_group_status: list[EraUnitStatGroupStatus] = []
     unit_base_id: str = ""
 
 
@@ -1734,11 +1819,10 @@ class EventSampling(_Leaf):
     spender_value: int = 0
 
 
-class Events(_Model):
+class Events(_Leaf):
     """The ``/getEvents`` response."""
 
     game_event: list[GameEvent] = []
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class Feat(_Leaf):
@@ -1794,7 +1878,7 @@ class GalacticBundleTab(_Leaf):
     text: str = ""
 
 
-class GameData(_Model):
+class GameData(_Leaf):
     """The ``/data`` response."""
 
     ability: list[Ability] = []
@@ -1843,6 +1927,9 @@ class GameData(_Model):
     mod_recommendation: list[ModRecommendation] = []
     mystery_box: list[MysteryBoxDefinition] = []
     mystery_stat_mod: list[MysteryStatModDefinition] = []
+    overcharge_definition: list[OverchargeDefinition] = []
+    overcharge_point_mission_lookup: OverchargePointMissionLookupItem | None = None
+    overcharge_stat_group: list[OverchargeStatGroup] = []
     persistent_vfx: list[PersistentVfx] = []
     player_portrait: list[PlayerPortraitDefinition] = []
     player_title: list[PlayerTitleDefinition] = []
@@ -1879,7 +1966,6 @@ class GameData(_Model):
     unlock_announcement_definition: list[UnlockAnnouncementDefinition] = []
     war_definition: list[WarDef] = []
     xp_table: list[XpTable] = []
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class GameEvent(_Leaf):
@@ -1953,7 +2039,7 @@ class GameEventInstance(_Leaf):
     unit_daily_usage_cap_key: str = ""
 
 
-class GameMetadata(_Model):
+class GameMetadata(_Leaf):
     """The ``/metadata`` response."""
 
     asset_path: str = ""
@@ -1975,7 +2061,6 @@ class GameMetadata(_Model):
     server_timestamp: str = "0"  # int64
     server_version: str = ""
     tex_format: str = ""
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class GraduatingTerritoryReward(_Leaf):
@@ -2087,11 +2172,10 @@ class GuildLeaderboardId(_Leaf):
     month_offset: int = 0
 
 
-class GuildLeaderboardResponse(_Model):
+class GuildLeaderboardResponse(_Leaf):
     """The ``/getGuildLeaderboard`` response."""
 
     leaderboard: list[GuildLeaderboard] = []
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class GuildMember(_Leaf):
@@ -2114,7 +2198,6 @@ class GuildMember(_Leaf):
     player_title: str = ""
     season_status: list[SeasonStatus] = []
     ship_galactic_power: str = "0"  # int64
-    squad_power: int = 0
 
 
 class GuildMemberContribution(_Leaf):
@@ -2296,13 +2379,12 @@ class GuildRaidStatus(_Leaf):
     tally_end_time: str = "0"  # int64
 
 
-class GuildSearchResults(_Model):
+class GuildSearchResults(_Leaf):
     """The ``/getGuilds`` response."""
 
     guild: list[GuildProfile] = []
     include_starter_guild: bool = False
     total_records: int = 0
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class GuildStat(_Leaf):
@@ -2364,13 +2446,12 @@ class LeaderboardPlayer(_Leaf):
     title: str = ""
 
 
-class LeaderboardResponse(_Model):
+class LeaderboardResponse(_Leaf):
     """The ``/getLeaderboard`` response."""
 
     leaderboard: list[LeaderboardData] = []
     player: list[LeaderboardPlayer] = []
     player_status: LeaderboardStatus | None = None
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class LeaderboardStatus(_Leaf):
@@ -2422,6 +2503,14 @@ class LinkedStoreItem(_Leaf):
     type: int = 0  # enum LinkedStoreItemType
 
 
+class LoanedEraUnitStatus(_Leaf):
+    """``LoanedEraUnitStatus`` in the Comlink schema."""
+
+    applied_overcharge_points: int = 0
+    stat_group_status: list[EraUnitStatGroupStatus] = []
+    unit_base_id: str = ""
+
+
 class LoanedUnitEraDefinition(_Leaf):
     """``LoanedUnitEraDefinition`` in the Comlink schema."""
 
@@ -2456,6 +2545,12 @@ class MandatoryRosterUnit(_Leaf):
 
     id: str = ""
     slot: int = 0
+
+
+class MessageContextData(_Leaf):
+    """``MessageContextData`` in the Comlink schema."""
+
+    reward_preview: list[BucketItem] = []
 
 
 class MessageDialog(_Leaf):
@@ -2548,6 +2643,54 @@ class MysteryStatModDefinition(_Leaf):
     slot_old: int = 0  # enum StatModSlot
 
 
+class OverchargeConfig(_Leaf):
+    """``OverchargeConfig`` in the Comlink schema."""
+
+    max_points: int = 0
+    overcharge_id: str = ""
+    recommendation: list[OverchargeRecommendation] = []
+
+
+class OverchargeDefinition(_Leaf):
+    """``OverchargeDefinition`` in the Comlink schema."""
+
+    id: str = ""
+    levels_per_tier_table_id: str = ""
+    stat_group_id: list[str] = []
+
+
+class OverchargePointMissionLookupItem(_Leaf):
+    """``OverchargePointMissionLookupItem`` in the Comlink schema."""
+
+    action_link_lookup: list[LookupActionLink] = []
+    mission_lookup: list[LookupMission] = []
+    raid_immediate_lookup: list[LookupMission] = []
+    raid_lookup: list[LookupMission] = []
+
+
+class OverchargeRecommendation(_Leaf):
+    """``OverchargeRecommendation`` in the Comlink schema."""
+
+    stat_group_id: list[str] = []
+    unit_id: str = ""
+
+
+class OverchargeStatGroup(_Leaf):
+    """``OverchargeStatGroup`` in the Comlink schema."""
+
+    icon: str = ""
+    id: str = ""
+    name_key: str = ""
+    tier: list[OverchargeStatGroupTier] = []
+
+
+class OverchargeStatGroupTier(_Leaf):
+    """``OverchargeStatGroupTier`` in the Comlink schema."""
+
+    level_cost: int = 0
+    stat_progression: StatProgression | None = None
+
+
 class PersistentVfx(_Leaf):
     """``PersistentVfx`` in the Comlink schema."""
 
@@ -2563,7 +2706,7 @@ class PersistentVfxReference(_Leaf):
     id: str = ""
 
 
-class PlayerArenaProfile(_Model):
+class PlayerArenaProfile(_Leaf):
     """The ``/playerArena`` response."""
 
     ally_code: str = "0"  # int64
@@ -2575,7 +2718,6 @@ class PlayerArenaProfile(_Model):
     player_id: str = ""
     player_rating: PlayerRating | None = None
     pvp_profile: list[PlayerPvpProfile] = []
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class PlayerPortrait(_Leaf):
@@ -2595,11 +2737,13 @@ class PlayerPortraitDefinition(_Leaf):
     obtainable: bool = False
 
 
-class PlayerProfile(_Model):
+class PlayerProfile(_Leaf):
     """The ``/player`` response."""
 
     ally_code: str = "0"  # int64
     datacron: list[Datacron] = []
+    era_arena_profile: EraArenaPlayerProfile | None = None
+    era_status_id: str = ""
     era_unit_status: list[EraUnitStatus] = []
     guild_banner_color: str = ""
     guild_banner_logo: str = ""
@@ -2610,10 +2754,12 @@ class PlayerProfile(_Model):
     last_activity_time: str = "0"  # int64
     level: int = 0
     lifetime_season_score: str = "0"  # int64
+    loaned_era_unit_status: list[LoanedEraUnitStatus] = []
     loaned_unit_era_level: int = 0
     local_time_zone_offset_minutes: int = 0
     name: str = ""
     nucleus_id: str = ""
+    overcharge_points: int = 0
     player_id: str = ""
     player_rating: PlayerRating | None = None
     profile_stat: list[PlayerProfileStat] = []
@@ -2624,7 +2770,6 @@ class PlayerProfile(_Model):
     selected_player_title: PlayerTitle | None = None
     unlocked_player_portrait: list[PlayerPortrait] = []
     unlocked_player_title: list[PlayerTitle] = []
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class PlayerProfileStat(_Leaf):
@@ -2870,6 +3015,7 @@ class Requirement(_Leaf):
 class RequirementItem(_Leaf):
     """``RequirementItem`` in the Comlink schema."""
 
+    date_param: str = "0"  # int64
     id: str = ""
     loc_key: str = ""
     negate: bool = False
@@ -3004,11 +3150,10 @@ class SegmentedContent(_Leaf):
     segments: list[ContentSegment] = []
 
 
-class SegmentedContentResponse(_Model):
+class SegmentedContentResponse(_Leaf):
     """The ``/getSegmentedContent`` response."""
 
     content: SegmentedContent | None = None
-    dynamic_messages: list[dict[str, Any]] = []
 
 
 class ServerProperty(_Leaf):
@@ -3959,6 +4104,7 @@ class UnitBattleStat(_Leaf):
     purchased_ability_id: list[str] = []
     skill: list[Skill] = []
     skip_stats_overwrite: bool = False
+    stat_group_status: list[EraUnitStatGroupStatus] = []
     stat_mod: list[StatMod] = []
     threat_level_override: int = 0  # enum ThreatLevel
     tier: int = 0  # enum UnitTier

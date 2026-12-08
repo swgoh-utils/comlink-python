@@ -884,7 +884,9 @@ class SwgohComlink(SwgohComlinkBase):
             enums: Should enums in response be translated to text. [Default: False]
             decode_as: Keyword-only. A type to decode the guild into in place of a dictionary, such as
                 ``swgoh_comlink.models.Guild`` or a ``msgspec.Struct`` of your own that declares only the
-                fields you read. Needs the optional ``msgspec`` extra. [Defaults to None]
+                fields you read. The type describes the guild itself. A type of your own that declares a
+                ``guild`` key describes the whole ``{"guild": ...}`` response instead, and is decoded from
+                it. Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
             A dictionary containing the guild information, described by ``swgoh_comlink.wire.Guild`` when

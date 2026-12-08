@@ -9,18 +9,16 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar, overload
+from typing import Any, Concatenate, ParamSpec, TypeVar, cast, overload
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
+from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkValueError
 from ..helpers._stat_data import STATS as _CANONICAL_STATS
 from ._datacron import STAT_PERCENT_OF_BASE as _MOD_STAT_PERCENT_OF_BASE
 from ._datacron import STAT_SPLITS as _MOD_STAT_SPLITS
 from ._datacron import resolve_datacron_stats
-
-if TYPE_CHECKING:
-    from .. import wire
 
 # Largest game data body accepted, counted after any Content-Encoding is decoded
 # (gameData.json is about 1.6 MB).
@@ -347,12 +345,14 @@ class StatCalc:
         )
 
     @_one_game_data
-    def calc_char_stats(self, unit: dict[str, Any], datacron: dict[str, Any] | None = None) -> dict[str, Any]:
+    def calc_char_stats(
+        self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Calculate stats and GP for a character unit.
 
         Args:
             unit: Character object in either normalized (`defId`) or raw game
-                format (`definitionId`).
+                format (`definitionId`), such as an entry of a player's `rosterUnit`.
             datacron: Optional datacron object, as found in a player's
                 `datacron` collection. When given, `stats` gains a `datacron`
                 bucket holding what that datacron adds to this unit. The bucket
@@ -361,9 +361,13 @@ class StatCalc:
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
+            Those keys are not part of the service's response, so read them from the returned value.
         """
         self._require_game_data()
         self._LOGGER.debug("Calculating character stats")
+        # A wire.Unit is a plain dict at runtime. The keys added below are not part of its type, which is
+        # why the unit is returned as a dictionary.
+        unit = cast(dict[str, Any], unit)
         char = self._normalize_char(unit)
 
         stats: dict[str, Any] = self._get_char_raw_stats(char)
@@ -384,7 +388,9 @@ class StatCalc:
         return unit
 
     @_one_game_data
-    def calc_ship_stats(self, unit: dict[str, Any], crew_member: list[dict[str, Any]]) -> dict[str, Any]:
+    def calc_ship_stats(
+        self, unit: WireUnit | dict[str, Any], crew_member: list[WireUnit] | list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Calculate stats and GP for a ship unit.
 
         Args:
@@ -396,10 +402,14 @@ class StatCalc:
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
+            Those keys are not part of the service's response, so read them from the returned value.
         """
         self._require_game_data()
         self._LOGGER.debug("Calculating ship stats with %d crew", len(crew_member))
-        ship, crew = self._normalize_ship_and_crew(unit, crew_member)
+        # A wire.Unit is a plain dict at runtime. The keys added below are not part of its type, which is
+        # why the unit is returned as a dictionary.
+        unit = cast(dict[str, Any], unit)
+        ship, crew = self._normalize_ship_and_crew(unit, cast(list[dict[str, Any]], crew_member))
 
         stats: dict[str, Any] = self._get_ship_raw_stats(ship, crew)
         stats = self._calculate_base_stats(stats, ship["level"], ship["defId"])
@@ -503,18 +513,18 @@ class StatCalc:
 
     @overload
     def calc_player_stats(
-        self, /, players: wire.PlayerProfile | dict[str, Any], datacron_id: str | None = None
+        self, /, players: WirePlayerProfile | dict[str, Any], datacron_id: str | None = None
     ) -> dict[str, Any]: ...
 
     @overload
     def calc_player_stats(
-        self, /, players: list[wire.PlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
+        self, /, players: list[WirePlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
     ) -> list[dict[str, Any]]: ...
 
     @_one_game_data
     def calc_player_stats(
         self,
-        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        players: WirePlayerProfile | dict[str, Any] | list[WirePlayerProfile] | list[dict[str, Any]],
         datacron_id: str | None = None,
     ) -> Any:
         """Calculate stats for one or more player payloads.
@@ -582,7 +592,7 @@ class StatCalc:
         return total
 
     @_one_game_data
-    def calc_char_gp(self, char: dict[str, Any]) -> int:
+    def calc_char_gp(self, char: WireUnit | dict[str, Any]) -> int:
         """Calculate GP for a character.
 
         Args:
@@ -592,10 +602,10 @@ class StatCalc:
             Character GP value.
         """
         self._require_game_data()
-        return self._calc_char_gp(self._normalize_char(char))
+        return self._calc_char_gp(self._normalize_char(cast(dict[str, Any], char)))
 
     @_one_game_data
-    def calc_ship_gp(self, ship: dict[str, Any], crew: list[dict[str, Any]]) -> int:
+    def calc_ship_gp(self, ship: WireUnit | dict[str, Any], crew: list[WireUnit] | list[dict[str, Any]]) -> int:
         """Calculate GP for a ship.
 
         Args:
@@ -606,7 +616,9 @@ class StatCalc:
             Ship GP value.
         """
         self._require_game_data()
-        normalized_ship, normalized_crew = self._normalize_ship_and_crew(ship, crew)
+        normalized_ship, normalized_crew = self._normalize_ship_and_crew(
+            cast(dict[str, Any], ship), cast(list[dict[str, Any]], crew)
+        )
         for c in normalized_crew:
             c["gp"] = self._calc_char_gp(c)
         return self._calc_ship_gp(normalized_ship, normalized_crew)

@@ -16,7 +16,7 @@ with SwgohComlink() as comlink:
 Importing `swgoh_comlink.models` needs the optional `msgspec` extra.
 
 The classes are generated from version 0.41.1 of Comlink's OpenAPI description. There are
-321 of them, most of which describe the collections of the game data.
+334 of them, most of which describe the collections of the game data.
 
 ## Responses
 
@@ -50,7 +50,6 @@ Each class below has one row per attribute:
 - **Notes** marks what the type alone does not say:
     - *int64* is a 64-bit integer, which Comlink sends as a string. Convert it with `int()`.
     - *enum* is the number of a member of the named enum. `get_enums()` returns the names.
-    - *optional key* is a key Comlink sends only when the request asks for it.
 
 A key missing from a response leaves the attribute at its default: `""` for a `str` (`"0"` for an
 int64), `0` for an `int`, `0.0` for a `float`, `False` for a `bool`, `[]` for a list, `{}` for a `dict`
@@ -243,6 +242,15 @@ Held by [`GameData`](#gamedata).
 | `name_key` | `nameKey` | `str` |  |
 | `rarity` | `rarity` | `int` | enum `Rarity` |
 
+### `BannerIncrement`
+
+Held by [`EraArenaPointStructure`](#eraarenapointstructure).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `increment_amount` | `incrementAmount` | `int` |  |
+| `increment_percent` | `incrementPercent` | `int` |  |
+
 ### `BattleCondition`
 
 Held by [`Ability`](#ability), [`Effect`](#effect).
@@ -315,7 +323,7 @@ Held by [`GuildRaidStatus`](#guildraidstatus), [`SquadCell`](#squadcell).
 
 ### `BucketItem`
 
-Held by [`AdditionalItemModifier`](#additionalitemmodifier), [`CampaignMap`](#campaignmap), [`CampaignMissionEnemyPreview`](#campaignmissionenemypreview), [`CampaignNode`](#campaignnode), [`CampaignNodeMission`](#campaignnodemission), [`Challenge`](#challenge), [`ConditionalBucket`](#conditionalbucket), [`ConquestMission`](#conquestmission) and 19 more.
+Held by [`AdditionalItemModifier`](#additionalitemmodifier), [`CampaignMap`](#campaignmap), [`CampaignMissionEnemyPreview`](#campaignmissionenemypreview), [`CampaignNode`](#campaignnode), [`CampaignNodeMission`](#campaignnodemission), [`Challenge`](#challenge), [`ConditionalBucket`](#conditionalbucket), [`ConquestMission`](#conquestmission) and 20 more.
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -729,6 +737,7 @@ Held by [`ColiseumDefinition`](#coliseumdefinition).
 | `long_intro_cinematic` | `longIntroCinematic` | `str` |  |
 | `medium_intro_cinematic` | `mediumIntroCinematic` | `str` |  |
 | `short_intro_cinematic` | `shortIntroCinematic` | `str` |  |
+| `squad_type` | `squadType` | `int` | enum `SquadType` |
 | `unit_prefab` | `unitPrefab` | `str` |  |
 
 ### `ColiseumBossRewardTableDefinition`
@@ -790,6 +799,8 @@ Held by [`GameData`](#gamedata).
 |-----------|--------------|------|-------|
 | `chase_character_texture` | `chaseCharacterTexture` | `str` |  |
 | `conquest_difficulty` | `conquestDifficulty` | `list` of [`ConquestDifficulty`](#conquestdifficulty) |  |
+| `conquest_pass_popup_background` | `conquestPassPopupBackground` | `str` |  |
+| `conquest_pass_popup_character` | `conquestPassPopupCharacter` | `str` |  |
 | `consumable_detail` | `consumableDetail` | `list` of [`ConsumableDetails`](#consumabledetails) |  |
 | `description_key` | `descriptionKey` | `str` |  |
 | `id` | `id` | `str` |  |
@@ -967,6 +978,7 @@ Held by [`ContextualMessageGroup`](#contextualmessagegroup).
 | `ftue_sub_step` | `ftueSubStep` | `int` |  |
 | `hide_event` | `hideEvent` | `list` of `str` |  |
 | `id` | `id` | `str` |  |
+| `message_context_data` | `messageContextData` | [`MessageContextData`](#messagecontextdata) or `None` |  |
 | `next_message_id` | `nextMessageId` | `str` |  |
 | `next_message_id_decline` | `nextMessageIdDecline` | `str` |  |
 | `point_at` | `pointAt` | [`PointAtElement`](#pointatelement) or `None` |  |
@@ -1113,8 +1125,10 @@ Held by [`GameData`](#gamedata).
 | `message` | `message` | `str` |  |
 | `missed_consequence` | `missedConsequence` | `int` | enum `CalendarMissedConsequence` |
 | `monthly` | `monthly` | `bool` |  |
+| `reset_time_offset` | `resetTimeOffset` | `str` | int64 |
 | `reward` | `reward` | `list` of [`BucketItem`](#bucketitem) |  |
 | `title` | `title` | `str` |  |
+| `use_server_reset_time` | `useServerResetTime` | `bool` |  |
 | `visual_override` | `visualOverride` | [`CalendarVisuals`](#calendarvisuals) or `None` |  |
 
 ### `Datacron`
@@ -1302,13 +1316,29 @@ Held by [`GameMetadata`](#gamemetadata).
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
 | `ea_mobile_client_id` | `eaMobileClientId` | `str` |  |
+| `eadp_achievement_code` | `eadpAchievementCode` | `str` |  |
+| `eadp_allowed_crypt_key` | `eadpAllowedCryptKey` | `str` |  |
 | `eadp_base_url` | `eadpBaseUrl` | `str` |  |
 | `eadp_base_url_client` | `eadpBaseUrlClient` | `str` |  |
 | `eadp_client_id` | `eadpClientId` | `str` |  |
+| `eadp_client_secret` | `eadpClientSecret` | `str` |  |
+| `eadp_commerce_group_name` | `eadpCommerceGroupName` | `str` |  |
+| `eadp_content_id` | `eadpContentId` | `str` |  |
+| `eadp_encrypt_seed` | `eadpEncryptSeed` | `str` |  |
+| `eadp_ens_api_key` | `eadpEnsApiKey` | `str` |  |
+| `eadp_ens_api_secret` | `eadpEnsApiSecret` | `str` |  |
+| `eadp_ens_game_id` | `eadpEnsGameId` | `str` |  |
 | `eadp_env` | `eadpEnv` | `str` |  |
+| `eadp_multiplayer_id` | `eadpMultiplayerId` | `str` |  |
+| `eadp_product_id` | `eadpProductId` | `str` |  |
+| `eadp_sell_id` | `eadpSellId` | `str` |  |
+| `eadp_title` | `eadpTitle` | `str` |  |
+| `eadp_title_id` | `eadpTitleId` | `str` |  |
+| `eadp_um_client_id` | `eadpUmClientId` | `str` |  |
 | `eadp_windows_achievement_code` | `eadpWindowsAchievementCode` | `str` |  |
 | `eadp_windows_commerce_group_name` | `eadpWindowsCommerceGroupName` | `str` |  |
 | `eadp_windows_content_id` | `eadpWindowsContentId` | `str` |  |
+| `eadp_windows_encrypt_seed` | `eadpWindowsEncryptSeed` | `str` |  |
 | `eadp_windows_multiplayer_id` | `eadpWindowsMultiplayerId` | `str` |  |
 | `eadp_windows_title` | `eadpWindowsTitle` | `str` |  |
 
@@ -1567,6 +1597,44 @@ Held by [`Unit`](#unit), [`UnitBattleStat`](#unitbattlestat).
 | `equipment_id` | `equipmentId` | `str` |  |
 | `slot` | `slot` | `int` |  |
 
+### `EraArenaDefinition`
+
+Held by [`EraDefinition`](#eradefinition).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `daily_rank_reward_preview` | `dailyRankRewardPreview` | `list` of [`RankRewardPreview`](#rankrewardpreview) |  |
+| `era_arena_home_environment` | `eraArenaHomeEnvironment` | `str` |  |
+| `era_arena_panel_texture` | `eraArenaPanelTexture` | `str` |  |
+| `era_battle_environment_collection_id` | `eraBattleEnvironmentCollectionId` | `str` |  |
+| `point_structure` | `pointStructure` | [`EraArenaPointStructure`](#eraarenapointstructure) or `None` |  |
+| `weekly_rank_reward_preview` | `weeklyRankRewardPreview` | `list` of [`RankRewardPreview`](#rankrewardpreview) |  |
+
+### `EraArenaPlayerProfile`
+
+Held by [`PlayerProfile`](#playerprofile).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `previous_day_rank` | `previousDayRank` | `int` |  |
+| `previous_day_squad` | `previousDaySquad` | [`Squad`](#squad) or `None` |  |
+
+### `EraArenaPointStructure`
+
+Held by [`EraArenaDefinition`](#eraarenadefinition).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `attempt` | `attempt` | `int` |  |
+| `opponent_missing_health` | `opponentMissingHealth` | [`BannerIncrement`](#bannerincrement) or `None` |  |
+| `opponent_missing_protection` | `opponentMissingProtection` | [`BannerIncrement`](#bannerincrement) or `None` |  |
+| `player_remaining_health` | `playerRemainingHealth` | [`BannerIncrement`](#bannerincrement) or `None` |  |
+| `player_remaining_protection` | `playerRemainingProtection` | [`BannerIncrement`](#bannerincrement) or `None` |  |
+| `player_uninjured_unit` | `playerUninjuredUnit` | `int` |  |
+| `victory` | `victory` | `int` |  |
+| `win_hard` | `winHard` | `int` |  |
+| `win_normal` | `winNormal` | `int` |  |
+
 ### `EraDefinition`
 
 Held by [`GameData`](#gamedata).
@@ -1576,6 +1644,7 @@ Held by [`GameData`](#gamedata).
 | `coliseum` | `coliseum` | [`ColiseumDefinition`](#coliseumdefinition) or `None` |  |
 | `end_time_ms` | `endTimeMs` | `str` | int64 |
 | `episode` | `episode` | `list` of `str` |  |
+| `era_arena` | `eraArena` | [`EraArenaDefinition`](#eraarenadefinition) or `None` |  |
 | `era_frame_table` | `eraFrameTable` | `str` |  |
 | `era_level` | `eraLevel` | `list` of [`EraLevelDefinition`](#eraleveldefinition) |  |
 | `era_shard_count` | `eraShardCount` | `int` |  |
@@ -1589,10 +1658,13 @@ Held by [`GameData`](#gamedata).
 | `icon` | `icon` | `str` |  |
 | `id` | `id` | `str` |  |
 | `journey_unit` | `journeyUnit` | `str` |  |
+| `large_icon` | `largeIcon` | `str` |  |
 | `loaned_unit` | `loanedUnit` | `list` of [`LoanedUnitEraDefinition`](#loaneduniteradefinition) |  |
 | `max_loaned_unit_era_level` | `maxLoanedUnitEraLevel` | `int` |  |
 | `missing_journey_unit` | `missingJourneyUnit` | `bool` |  |
 | `name_key` | `nameKey` | `str` |  |
+| `overcharge_config` | `overchargeConfig` | [`OverchargeConfig`](#overchargeconfig) or `None` |  |
+| `shared_category` | `sharedCategory` | `list` of `str` |  |
 | `start_time_ms` | `startTimeMs` | `str` | int64 |
 | `starting_loaned_unit_era_level` | `startingLoanedUnitEraLevel` | `int` |  |
 | `total_era_levels_reward_preview` | `totalEraLevelsRewardPreview` | `list` of [`RankRewardPreview`](#rankrewardpreview) |  |
@@ -1613,13 +1685,24 @@ Held by [`EraDefinition`](#eradefinition).
 | `required_rarity` | `requiredRarity` | `int` | enum `Rarity` |
 | `upgrade_recipe_id` | `upgradeRecipeId` | `str` |  |
 
+### `EraUnitStatGroupStatus`
+
+Held by [`EraUnitStatus`](#eraunitstatus), [`LoanedEraUnitStatus`](#loanederaunitstatus), [`UnitBattleStat`](#unitbattlestat).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `id` | `id` | `str` |  |
+| `level` | `level` | `int` |  |
+
 ### `EraUnitStatus`
 
 Held by [`PlayerProfile`](#playerprofile).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
+| `applied_overcharge_points` | `appliedOverchargePoints` | `int` |  |
 | `era_level` | `eraLevel` | `int` |  |
+| `stat_group_status` | `statGroupStatus` | `list` of [`EraUnitStatGroupStatus`](#eraunitstatgroupstatus) |  |
 | `unit_base_id` | `unitBaseId` | `str` |  |
 
 ### `EventBonus`
@@ -1651,7 +1734,6 @@ The `/getEvents` response.
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
 | `game_event` | `gameEvent` | `list` of [`GameEvent`](#gameevent) |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `Feat`
 
@@ -1770,6 +1852,9 @@ The `/data` response.
 | `mod_recommendation` | `modRecommendation` | `list` of [`ModRecommendation`](#modrecommendation) |  |
 | `mystery_box` | `mysteryBox` | `list` of [`MysteryBoxDefinition`](#mysteryboxdefinition) |  |
 | `mystery_stat_mod` | `mysteryStatMod` | `list` of [`MysteryStatModDefinition`](#mysterystatmoddefinition) |  |
+| `overcharge_definition` | `overchargeDefinition` | `list` of [`OverchargeDefinition`](#overchargedefinition) |  |
+| `overcharge_point_mission_lookup` | `overchargePointMissionLookup` | [`OverchargePointMissionLookupItem`](#overchargepointmissionlookupitem) or `None` |  |
+| `overcharge_stat_group` | `overchargeStatGroup` | `list` of [`OverchargeStatGroup`](#overchargestatgroup) |  |
 | `persistent_vfx` | `persistentVfx` | `list` of [`PersistentVfx`](#persistentvfx) |  |
 | `player_portrait` | `playerPortrait` | `list` of [`PlayerPortraitDefinition`](#playerportraitdefinition) |  |
 | `player_title` | `playerTitle` | `list` of [`PlayerTitleDefinition`](#playertitledefinition) |  |
@@ -1806,7 +1891,6 @@ The `/data` response.
 | `unlock_announcement_definition` | `unlockAnnouncementDefinition` | `list` of [`UnlockAnnouncementDefinition`](#unlockannouncementdefinition) |  |
 | `war_definition` | `warDefinition` | `list` of [`WarDef`](#wardef) |  |
 | `xp_table` | `xpTable` | `list` of [`XpTable`](#xptable) |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `GameEvent`
 
@@ -1908,7 +1992,6 @@ The `/metadata` response.
 | `server_timestamp` | `serverTimestamp` | `str` | int64 |
 | `server_version` | `serverVersion` | `str` |  |
 | `tex_format` | `texFormat` | `str` |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `GraduatingTerritoryReward`
 
@@ -2048,7 +2131,6 @@ The `/getGuildLeaderboard` response.
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
 | `leaderboard` | `leaderboard` | `list` of [`GuildLeaderboard`](#guildleaderboard) |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `GuildMember`
 
@@ -2073,7 +2155,6 @@ Held by [`Guild`](#guild).
 | `player_title` | `playerTitle` | `str` |  |
 | `season_status` | `seasonStatus` | `list` of [`SeasonStatus`](#seasonstatus) |  |
 | `ship_galactic_power` | `shipGalacticPower` | `str` | int64 |
-| `squad_power` | `squadPower` | `int` |  |
 
 ### `GuildMemberContribution`
 
@@ -2291,7 +2372,6 @@ The `/getGuilds` response.
 | `guild` | `guild` | `list` of [`GuildProfile`](#guildprofile) |  |
 | `include_starter_guild` | `includeStarterGuild` | `bool` |  |
 | `total_records` | `totalRecords` | `int` |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `GuildStat`
 
@@ -2373,7 +2453,6 @@ The `/getLeaderboard` response.
 | `leaderboard` | `leaderboard` | `list` of [`LeaderboardData`](#leaderboarddata) |  |
 | `player` | `player` | `list` of [`LeaderboardPlayer`](#leaderboardplayer) |  |
 | `player_status` | `playerStatus` | [`LeaderboardStatus`](#leaderboardstatus) or `None` |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `LeaderboardStatus`
 
@@ -2432,6 +2511,16 @@ Held by [`GameData`](#gamedata).
 | `store_item` | `storeItem` | `list` of `str` |  |
 | `type` | `type` | `int` | enum `LinkedStoreItemType` |
 
+### `LoanedEraUnitStatus`
+
+Held by [`PlayerProfile`](#playerprofile).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `applied_overcharge_points` | `appliedOverchargePoints` | `int` |  |
+| `stat_group_status` | `statGroupStatus` | `list` of [`EraUnitStatGroupStatus`](#eraunitstatgroupstatus) |  |
+| `unit_base_id` | `unitBaseId` | `str` |  |
+
 ### `LoanedUnitEraDefinition`
 
 Held by [`EraDefinition`](#eradefinition).
@@ -2443,7 +2532,7 @@ Held by [`EraDefinition`](#eradefinition).
 
 ### `LookupActionLink`
 
-Held by [`CraftingMaterialDef`](#craftingmaterialdef), [`EquipmentDef`](#equipmentdef), [`LightspeedTokenDefinition`](#lightspeedtokendefinition), [`StatModDefinition`](#statmoddefinition).
+Held by [`CraftingMaterialDef`](#craftingmaterialdef), [`EquipmentDef`](#equipmentdef), [`LightspeedTokenDefinition`](#lightspeedtokendefinition), [`OverchargePointMissionLookupItem`](#overchargepointmissionlookupitem), [`StatModDefinition`](#statmoddefinition).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -2452,7 +2541,7 @@ Held by [`CraftingMaterialDef`](#craftingmaterialdef), [`EquipmentDef`](#equipme
 
 ### `LookupMission`
 
-Held by [`CraftingMaterialDef`](#craftingmaterialdef), [`EquipmentDef`](#equipmentdef), [`LightspeedTokenDefinition`](#lightspeedtokendefinition), [`StatModDefinition`](#statmoddefinition).
+Held by [`CraftingMaterialDef`](#craftingmaterialdef), [`EquipmentDef`](#equipmentdef), [`LightspeedTokenDefinition`](#lightspeedtokendefinition), [`OverchargePointMissionLookupItem`](#overchargepointmissionlookupitem), [`StatModDefinition`](#statmoddefinition).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -2477,6 +2566,14 @@ Held by [`EntryCategoryAllowed`](#entrycategoryallowed).
 |-----------|--------------|------|-------|
 | `id` | `id` | `str` |  |
 | `slot` | `slot` | `int` |  |
+
+### `MessageContextData`
+
+Held by [`ContextualMessage`](#contextualmessage).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `reward_preview` | `rewardPreview` | `list` of [`BucketItem`](#bucketitem) |  |
 
 ### `MessageDialog`
 
@@ -2586,6 +2683,66 @@ Held by [`GameData`](#gamedata).
 | `slot` | `slot` | `list` of `int` | enum `StatModSlot` |
 | `slot_old` | `slotOld` | `int` | enum `StatModSlot` |
 
+### `OverchargeConfig`
+
+Held by [`EraDefinition`](#eradefinition).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `max_points` | `maxPoints` | `int` |  |
+| `overcharge_id` | `overchargeId` | `str` |  |
+| `recommendation` | `recommendation` | `list` of [`OverchargeRecommendation`](#overchargerecommendation) |  |
+
+### `OverchargeDefinition`
+
+Held by [`GameData`](#gamedata).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `id` | `id` | `str` |  |
+| `levels_per_tier_table_id` | `levelsPerTierTableId` | `str` |  |
+| `stat_group_id` | `statGroupId` | `list` of `str` |  |
+
+### `OverchargePointMissionLookupItem`
+
+Held by [`GameData`](#gamedata).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `action_link_lookup` | `actionLinkLookup` | `list` of [`LookupActionLink`](#lookupactionlink) |  |
+| `mission_lookup` | `missionLookup` | `list` of [`LookupMission`](#lookupmission) |  |
+| `raid_immediate_lookup` | `raidImmediateLookup` | `list` of [`LookupMission`](#lookupmission) |  |
+| `raid_lookup` | `raidLookup` | `list` of [`LookupMission`](#lookupmission) |  |
+
+### `OverchargeRecommendation`
+
+Held by [`OverchargeConfig`](#overchargeconfig).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `stat_group_id` | `statGroupId` | `list` of `str` |  |
+| `unit_id` | `unitId` | `str` |  |
+
+### `OverchargeStatGroup`
+
+Held by [`GameData`](#gamedata).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `icon` | `icon` | `str` |  |
+| `id` | `id` | `str` |  |
+| `name_key` | `nameKey` | `str` |  |
+| `tier` | `tier` | `list` of [`OverchargeStatGroupTier`](#overchargestatgrouptier) |  |
+
+### `OverchargeStatGroupTier`
+
+Held by [`OverchargeStatGroup`](#overchargestatgroup).
+
+| Attribute | Response key | Type | Notes |
+|-----------|--------------|------|-------|
+| `level_cost` | `levelCost` | `int` |  |
+| `stat_progression` | `statProgression` | [`StatProgression`](#statprogression) or `None` |  |
+
 ### `PersistentVfx`
 
 Held by [`GameData`](#gamedata).
@@ -2620,7 +2777,6 @@ The `/playerArena` response.
 | `player_id` | `playerId` | `str` |  |
 | `player_rating` | `playerRating` | [`PlayerRating`](#playerrating) or `None` |  |
 | `pvp_profile` | `pvpProfile` | `list` of [`PlayerPvpProfile`](#playerpvpprofile) |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `PlayerPortrait`
 
@@ -2651,6 +2807,8 @@ The `/player` response.
 |-----------|--------------|------|-------|
 | `ally_code` | `allyCode` | `str` | int64 |
 | `datacron` | `datacron` | `list` of [`Datacron`](#datacron) |  |
+| `era_arena_profile` | `eraArenaProfile` | [`EraArenaPlayerProfile`](#eraarenaplayerprofile) or `None` |  |
+| `era_status_id` | `eraStatusId` | `str` |  |
 | `era_unit_status` | `eraUnitStatus` | `list` of [`EraUnitStatus`](#eraunitstatus) |  |
 | `guild_banner_color` | `guildBannerColor` | `str` |  |
 | `guild_banner_logo` | `guildBannerLogo` | `str` |  |
@@ -2661,10 +2819,12 @@ The `/player` response.
 | `last_activity_time` | `lastActivityTime` | `str` | int64 |
 | `level` | `level` | `int` |  |
 | `lifetime_season_score` | `lifetimeSeasonScore` | `str` | int64 |
+| `loaned_era_unit_status` | `loanedEraUnitStatus` | `list` of [`LoanedEraUnitStatus`](#loanederaunitstatus) |  |
 | `loaned_unit_era_level` | `loanedUnitEraLevel` | `int` |  |
 | `local_time_zone_offset_minutes` | `localTimeZoneOffsetMinutes` | `int` |  |
 | `name` | `name` | `str` |  |
 | `nucleus_id` | `nucleusId` | `str` |  |
+| `overcharge_points` | `overchargePoints` | `int` |  |
 | `player_id` | `playerId` | `str` |  |
 | `player_rating` | `playerRating` | [`PlayerRating`](#playerrating) or `None` |  |
 | `profile_stat` | `profileStat` | `list` of [`PlayerProfileStat`](#playerprofilestat) |  |
@@ -2675,7 +2835,6 @@ The `/player` response.
 | `selected_player_title` | `selectedPlayerTitle` | [`PlayerTitle`](#playertitle) or `None` |  |
 | `unlocked_player_portrait` | `unlockedPlayerPortrait` | `list` of [`PlayerPortrait`](#playerportrait) |  |
 | `unlocked_player_title` | `unlockedPlayerTitle` | `list` of [`PlayerTitle`](#playertitle) |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `PlayerProfileStat`
 
@@ -2876,7 +3035,7 @@ Held by [`CampaignNodeMission`](#campaignnodemission).
 
 ### `RankRewardPreview`
 
-Held by [`CachedRaidRewards`](#cachedraidrewards), [`CampaignNodeMission`](#campaignnodemission), [`ColiseumBossRewardTableDefinition`](#coliseumbossrewardtabledefinition), [`ColiseumDefinition`](#coliseumdefinition), [`ConquestDifficulty`](#conquestdifficulty), [`EpisodeDefinition`](#episodedefinition), [`EraDefinition`](#eradefinition), [`GameEvent`](#gameevent) and 4 more.
+Held by [`CachedRaidRewards`](#cachedraidrewards), [`CampaignNodeMission`](#campaignnodemission), [`ColiseumBossRewardTableDefinition`](#coliseumbossrewardtabledefinition), [`ColiseumDefinition`](#coliseumdefinition), [`ConquestDifficulty`](#conquestdifficulty), [`EpisodeDefinition`](#episodedefinition), [`EraArenaDefinition`](#eraarenadefinition), [`EraDefinition`](#eradefinition) and 5 more.
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -2973,6 +3132,7 @@ Held by [`Requirement`](#requirement).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
+| `date_param` | `dateParam` | `str` | int64 |
 | `id` | `id` | `str` |  |
 | `loc_key` | `locKey` | `str` |  |
 | `negate` | `negate` | `bool` |  |
@@ -3141,7 +3301,6 @@ The `/getSegmentedContent` response.
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
 | `content` | `content` | [`SegmentedContent`](#segmentedcontent) or `None` |  |
-| `dynamic_messages` | `dynamicMessages` | `list` of `dict[str, Any]` | optional key |
 
 ### `ServerProperty`
 
@@ -3271,7 +3430,7 @@ Held by [`SocialStatus`](#socialstatus).
 
 ### `Squad`
 
-Held by [`ForcedPlayerSquad`](#forcedplayersquad), [`PlayerPvpProfile`](#playerpvpprofile), [`TerritoryWarSquad`](#territorywarsquad).
+Held by [`EraArenaPlayerProfile`](#eraarenaplayerprofile), [`ForcedPlayerSquad`](#forcedplayersquad), [`PlayerPvpProfile`](#playerpvpprofile), [`TerritoryWarSquad`](#territorywarsquad).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -3422,7 +3581,7 @@ Held by [`StatMod`](#statmod).
 
 ### `StatProgression`
 
-Held by [`GameData`](#gamedata).
+Held by [`GameData`](#gamedata), [`OverchargeStatGroupTier`](#overchargestatgrouptier).
 
 | Attribute | Response key | Type | Notes |
 |-----------|--------------|------|-------|
@@ -4264,6 +4423,7 @@ Held by [`SquadCell`](#squadcell), [`TerritoryWarPlayerStatus`](#territorywarpla
 | `purchased_ability_id` | `purchasedAbilityId` | `list` of `str` |  |
 | `skill` | `skill` | `list` of [`Skill`](#skill) |  |
 | `skip_stats_overwrite` | `skipStatsOverwrite` | `bool` |  |
+| `stat_group_status` | `statGroupStatus` | `list` of [`EraUnitStatGroupStatus`](#eraunitstatgroupstatus) |  |
 | `stat_mod` | `statMod` | `list` of [`StatMod`](#statmod) |  |
 | `threat_level_override` | `threatLevelOverride` | `int` | enum `ThreatLevel` |
 | `tier` | `tier` | `int` | enum `UnitTier` |

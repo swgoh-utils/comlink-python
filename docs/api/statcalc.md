@@ -83,9 +83,13 @@ roster = {base_id(unit["definitionId"]): unit for unit in player["rosterUnit"]}
 
 ship = roster["CAPITALFINALIZER"]
 crew = [roster["GENERALHUX"]]
-calc.calc_ship_stats(ship, crew)
-print(ship["gp"], ship["stats"]["final"])
+calculated = calc.calc_ship_stats(ship, crew)
+print(calculated["gp"], calculated["stats"]["final"])
 ```
+
+`calculated` is the same object as `ship`, with `stats` and `gp` added. Read them from the
+returned value: a type checker knows the unit from `get_player()` by the keys Comlink sends,
+and those two are not among them.
 
 The ship must be given exactly the crew members the game data lists for it, or
 `calc_ship_stats` raises `ValueError`. Since v2.10 the crew does not need to go through
@@ -135,9 +139,9 @@ with *this* datacron". Name the one you mean:
 ```python
 player = comlink.get_player(allycode=245866537)
 datacron_id = player["datacron"][0]["id"]
-calc.calc_player_stats(player, datacron_id=datacron_id)
+calculated = calc.calc_player_stats(player, datacron_id=datacron_id)
 
-unit = player["rosterUnit"][0]
+unit = calculated["rosterUnit"][0]
 print(unit["stats"]["final"])     # unchanged by the datacron
 print(unit["stats"]["datacron"])  # what the datacron adds to this unit
 ```

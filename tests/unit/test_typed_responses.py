@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import subprocess
 import sys
+import typing
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, assert_type
+from typing import TYPE_CHECKING, Any, TypedDict, assert_type
 
 import msgspec
 import pytest
@@ -17,7 +21,7 @@ from swgoh_comlink.exceptions import (
     SwgohComlinkTypeError,
     SwgohComlinkValueError,
 )
-from swgoh_comlink.helpers import OmicronBreakdown, get_omicron_breakdown
+from swgoh_comlink.helpers import GuildActivity, OmicronBreakdown, get_guild_activity, get_omicron_breakdown
 from tests.http_mock import HTTPMock
 
 RESOURCES = Path(__file__).resolve().parent.parent / "resources"
@@ -102,7 +106,7 @@ async def test_decode_as_a_callers_own_type_builds_only_its_fields(comlink, call
     )
 
 
-@pytest.mark.parametrize("body", [{"guild": GUILD}, GUILD, {"guild": None, **GUILD}], ids=["wrapped", "bare", "null"])
+@pytest.mark.parametrize("body", [{"guild": GUILD}, GUILD], ids=["wrapped", "bare"])
 async def test_decode_as_unwraps_the_guild(comlink, call, http_mock: HTTPMock, body: dict[str, Any]) -> None:
     http_mock.add_response(json=body)
     guild = await call(comlink, "get_guild", "guild-id", decode_as=models.Guild)
@@ -110,6 +114,45 @@ async def test_decode_as_unwraps_the_guild(comlink, call, http_mock: HTTPMock, b
     assert guild.profile is not None
     assert (guild.profile.name, guild.profile.guild_galactic_power) == ("Test Guild", "512000000")
     assert [member.player_name for member in guild.member] == ["One", "Two"]
+
+
+class GuildResponse(msgspec.Struct):
+    """A caller's own type for the whole ``{"guild": ...}`` response, with a default as a response type might have."""
+
+    guild: dict[str, Any] | None = None
+
+
+@dataclasses.dataclass
+class GuildResponseDataclass:
+    guild: dict[str, Any]
+
+
+class GuildResponseDict(TypedDict):
+    guild: dict[str, Any]
+
+
+@pytest.mark.parametrize(
+    ("target", "read"),
+    [
+        pytest.param(GuildResponse, lambda response: response.guild, id="struct"),
+        pytest.param(GuildResponseDataclass, lambda response: response.guild, id="dataclass"),
+        pytest.param(GuildResponseDict, lambda response: response["guild"], id="typed-dict"),
+    ],
+)
+async def test_decode_as_a_type_that_declares_the_guild_key_gets_the_whole_response(
+    comlink, call, http_mock: HTTPMock, target: type[Any], read: Callable[[Any], Any]
+) -> None:
+    """Such a type describes the wrapper, so the guild is not unwrapped out from under it."""
+    http_mock.add_response(json={"guild": GUILD})
+    response = await call(comlink, "get_guild", "guild-id", decode_as=target)
+    assert read(response) == GUILD
+
+
+async def test_decode_as_a_null_guild_is_a_decode_error(comlink, call, http_mock: HTTPMock) -> None:
+    """The dictionary path returns ``None`` here. A model cannot, so an empty ``Guild`` must not stand in for it."""
+    http_mock.add_response(json={"guild": None})
+    with pytest.raises(SwgohComlinkDecodeError, match=r"Guild: Expected `object`, got `null` - at `\$\.guild`"):
+        await call(comlink, "get_guild", "guild-id", decode_as=models.Guild)
 
 
 async def test_decode_as_sends_the_same_request(comlink, call, http_mock: HTTPMock) -> None:
@@ -133,6 +176,56 @@ async def test_a_response_that_does_not_match_raises_the_decode_error(comlink, c
     assert isinstance(caught.value.__cause__, msgspec.ValidationError)
     assert isinstance(caught.value, ValueError)
     assert "SEVEN_STAR" not in str(caught.value)  # the body is not echoed
+
+
+ERROR_BODY = {"code": 5, "message": "player not found", "details": []}
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "model", "body"),
+    [
+        pytest.param("get_player", {"allycode": 123456789}, models.PlayerProfile, ERROR_BODY, id="error-shaped-body"),
+        pytest.param("get_player", {"allycode": 123456789}, models.Guild, PLAYER, id="another-methods-class"),
+        pytest.param("get_guild", {"guild_id": "guild-id"}, models.Guild, {"guild": ERROR_BODY}, id="wrapped"),
+        pytest.param("get_guild", {"guild_id": "guild-id"}, models.Guild, ERROR_BODY, id="bare"),
+    ],
+)
+async def test_a_generated_model_refuses_an_object_with_none_of_its_keys(
+    comlink, call, http_mock: HTTPMock, method: str, args: dict[str, Any], model: type[Any], body: dict[str, Any]
+) -> None:
+    """Every generated attribute has a default, so without this any JSON object would decode to an empty model."""
+    http_mock.add_response(json=body)
+    with pytest.raises(SwgohComlinkDecodeError, match=f"has none of the keys {model.__name__} declares") as caught:
+        await call(comlink, method, **args, decode_as=model)
+    assert isinstance(caught.value.__cause__, msgspec.ValidationError)
+    assert "player not found" not in str(caught.value)  # the body is not echoed
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "model", "body"),
+    [
+        pytest.param("get_player", {"allycode": 123456789}, models.PlayerProfile, {}, id="empty-object"),
+        pytest.param("get_guild", {"guild_id": "guild-id"}, models.Guild, {"guild": {}}, id="empty-guild"),
+        pytest.param("get_guilds_by_name", {"name": "none"}, models.GuildSearchResults, {"guild": []}, id="no-matches"),
+        pytest.param("get_player", {"allycode": 123456789}, models.PlayerProfile, {"name": ""}, id="default-value"),
+    ],
+)
+async def test_a_generated_model_still_decodes_a_response_that_holds_nothing(
+    comlink, call, http_mock: HTTPMock, method: str, args: dict[str, Any], model: type[Any], body: dict[str, Any]
+) -> None:
+    """Only keys the model does not know are refused. No keys, or its own keys with empty values, is a real answer."""
+    http_mock.add_response(json=body)
+    assert await call(comlink, method, **args, decode_as=model) == model()
+
+
+class OnlyOptional(msgspec.Struct):
+    units: list[int] = []
+
+
+async def test_a_callers_own_type_is_not_checked_for_unrelated_keys(comlink, call, http_mock: HTTPMock) -> None:
+    """A caller says what a type of theirs requires by leaving the default off a field."""
+    http_mock.add_response(json=ERROR_BODY)
+    assert await call(comlink, "get_player", allycode=123456789, decode_as=OnlyOptional) == OnlyOptional()
 
 
 async def test_a_typed_dict_target_is_validated(comlink, call, http_mock: HTTPMock) -> None:
@@ -373,6 +466,41 @@ def test_generated_struct_loses_nothing_from_a_recorded_player() -> None:
     assert _preserved(json.loads(body), msgspec.to_builtins(player))
 
 
+# ── Annotations at runtime ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        StatCalc.calc_char_stats,
+        StatCalc.calc_ship_stats,
+        StatCalc.calc_char_gp,
+        StatCalc.calc_ship_gp,
+        StatCalc.calc_player_stats,
+        StatCalcAsync.acalc_char_stats,
+        StatCalcAsync.acalc_ship_stats,
+        StatCalcAsync.acalc_player_stats,
+        get_omicron_breakdown,
+        get_guild_activity,
+        SwgohComlink.get_player,
+        SwgohComlinkAsync.get_guild,
+    ],
+    ids=lambda function: function.__qualname__,
+)
+def test_annotations_that_name_a_wire_type_can_be_evaluated(function: Callable[..., Any]) -> None:
+    """``wire`` is not imported with the package, so a signature that named it directly would raise NameError."""
+    assert "return" in typing.get_type_hints(function)
+
+
+def test_importing_the_package_does_not_import_the_generated_modules() -> None:
+    script = (
+        "import sys, swgoh_comlink, swgoh_comlink.helpers, swgoh_comlink.StatCalc\n"
+        "loaded = sorted({'swgoh_comlink.wire', 'swgoh_comlink.models', 'msgspec'} & set(sys.modules))\n"
+        "assert not loaded, loaded\n"
+    )
+    subprocess.run([sys.executable, "-c", script], check=True)
+
+
 # ── What type checkers see (checked by ty; never run) ────────────────────
 
 if TYPE_CHECKING:
@@ -406,6 +534,16 @@ if TYPE_CHECKING:
         assert_type(await acalc.acalc_player_stats(player, datacron_id="d"), dict[str, Any])
         assert_type(await acalc.acalc_player_stats([player]), list[dict[str, Any]])
         assert_type(get_omicron_breakdown([player], game["skill"], game["units"]), OmicronBreakdown)
+
+        # A unit of the roster goes to the per-unit methods as it is; what they add is read from their result
+        unit = player["rosterUnit"][0]
+        assert_type(calc.calc_char_stats(unit), dict[str, Any])
+        assert_type(calc.calc_ship_stats(unit, player["rosterUnit"]), dict[str, Any])
+        assert_type(calc.calc_char_gp(unit), int)
+        assert_type(calc.calc_ship_gp(unit, player["rosterUnit"]), int)
+        assert_type(await acalc.acalc_char_stats(unit), dict[str, Any])
+        assert_type(await acalc.acalc_ship_stats(unit, player["rosterUnit"]), dict[str, Any])
+        assert_type(get_guild_activity(sync.get_guild("g")), GuildActivity)
 
     async def _typecheck_every_get_method(sync: SwgohComlink, aio: SwgohComlinkAsync) -> None:
         """Without decode_as the return types are unchanged; with it, each call returns the type it was given."""

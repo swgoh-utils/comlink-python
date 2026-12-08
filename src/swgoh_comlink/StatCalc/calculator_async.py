@@ -11,15 +11,13 @@ import weakref
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, ParamSpec, Self, TypeVar, overload
+from typing import Any, ParamSpec, Self, TypeVar, overload
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
+from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
 from .calculator import _ACTIVE_CALL, _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
-
-if TYPE_CHECKING:
-    from .. import wire
 
 # Worker threads are named "<prefix>_<n>".
 _THREAD_NAME_PREFIX = "swgoh-statcalc"
@@ -340,7 +338,9 @@ class StatCalcAsync(StatCalc):
         """
         await self._run(None, self.set_game_data, game_data)
 
-    async def acalc_char_stats(self, unit: dict[str, Any], datacron: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def acalc_char_stats(
+        self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Run :meth:`calc_char_stats` on the calculator's worker threads.
 
         Concurrent ``acalc_*`` calls are queued (see the class docstring).
@@ -356,7 +356,9 @@ class StatCalcAsync(StatCalc):
         """
         return await self._run(None, self.calc_char_stats, unit, datacron)
 
-    async def acalc_ship_stats(self, unit: dict[str, Any], crew_member: list[dict[str, Any]]) -> dict[str, Any]:
+    async def acalc_ship_stats(
+        self, unit: WireUnit | dict[str, Any], crew_member: list[WireUnit] | list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Run :meth:`calc_ship_stats` on the calculator's worker threads.
 
         Concurrent ``acalc_*`` calls are queued (see the class docstring).
@@ -389,17 +391,17 @@ class StatCalcAsync(StatCalc):
 
     @overload
     async def acalc_player_stats(
-        self, players: wire.PlayerProfile | dict[str, Any], datacron_id: str | None = None
+        self, players: WirePlayerProfile | dict[str, Any], datacron_id: str | None = None
     ) -> dict[str, Any]: ...
 
     @overload
     async def acalc_player_stats(
-        self, players: list[wire.PlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
+        self, players: list[WirePlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
     ) -> list[dict[str, Any]]: ...
 
     async def acalc_player_stats(
         self,
-        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        players: WirePlayerProfile | dict[str, Any] | list[WirePlayerProfile] | list[dict[str, Any]],
         datacron_id: str | None = None,
     ) -> Any:
         """Run :meth:`calc_player_stats` on the calculator's worker threads.

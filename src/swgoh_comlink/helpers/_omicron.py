@@ -4,17 +4,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict
+from typing import Any, NamedTuple, TypedDict
 
+from .._wiretypes import WirePlayerProfile
 from ..exceptions import SwgohComlinkValueError
 from ._game_data import get_playable_units
 from ._localization import _localize
 from ._stat_data import OMICRON_MODE
 from ._utils import get_function_name
 from ._wire import as_int, as_list, as_scalar, as_str, base_id, parse_enum
-
-if TYPE_CHECKING:
-    from .. import wire
 
 # OmicronMode members. omicronMode arrives as a number (enums=False) or a member name (enums=True), bare
 # (TERRITORY_WAR_OMICRON) or type-prefixed (OMICRONMODE_TERRITORYWAROMICRON); parse_enum reads all three.
@@ -333,7 +331,7 @@ def _read_profile(profile: Mapping[str, Any]) -> tuple[set[str], dict[str, int]]
 
 
 def get_omicron_breakdown(
-    player_profiles: list[wire.PlayerProfile] | list[dict[str, Any]],
+    player_profiles: list[WirePlayerProfile] | list[dict[str, Any]],
     skill_list: list[dict[str, Any]],
     unit_list: list[dict[str, Any]],
     *,

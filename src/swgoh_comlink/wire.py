@@ -23,7 +23,7 @@ Comlink sends as ``null`` when it is unset.
 
 from __future__ import annotations
 
-from typing import Any, NotRequired, TypedDict
+from typing import TypedDict
 
 __all__ = [
     "Ability",
@@ -39,6 +39,7 @@ __all__ = [
     "AdditionalItemModifier",
     "ArtifactDefinition",
     "ArtifactTierDefinition",
+    "BannerIncrement",
     "BattleCondition",
     "BattleDetails",
     "BattleEnvironment",
@@ -128,8 +129,12 @@ __all__ = [
     "EpisodeDefinition",
     "EquipmentDef",
     "EquipmentSlot",
+    "EraArenaDefinition",
+    "EraArenaPlayerProfile",
+    "EraArenaPointStructure",
     "EraDefinition",
     "EraLevelDefinition",
+    "EraUnitStatGroupStatus",
     "EraUnitStatus",
     "EventBonus",
     "EventSampling",
@@ -183,11 +188,13 @@ __all__ = [
     "LeagueDivisionRewardPreview",
     "LightspeedTokenDefinition",
     "LinkedStoreItem",
+    "LoanedEraUnitStatus",
     "LoanedUnitEraDefinition",
     "LookupActionLink",
     "LookupMission",
     "MandatoryDatacron",
     "MandatoryRosterUnit",
+    "MessageContextData",
     "MessageDialog",
     "MissionGrantedAbility",
     "ModRecommendation",
@@ -197,6 +204,12 @@ __all__ = [
     "ModifierLocation",
     "MysteryBoxDefinition",
     "MysteryStatModDefinition",
+    "OverchargeConfig",
+    "OverchargeDefinition",
+    "OverchargePointMissionLookupItem",
+    "OverchargeRecommendation",
+    "OverchargeStatGroup",
+    "OverchargeStatGroupTier",
     "PersistentVfx",
     "PersistentVfxReference",
     "PlayerArenaProfile",
@@ -504,6 +517,13 @@ class ArtifactTierDefinition(TypedDict):
     id: str
     nameKey: str
     rarity: int  # enum Rarity
+
+
+class BannerIncrement(TypedDict):
+    """``BannerIncrement`` in the Comlink schema."""
+
+    incrementAmount: int
+    incrementPercent: int
 
 
 class BattleCondition(TypedDict):
@@ -931,6 +951,7 @@ class ColiseumBossDefinition(TypedDict):
     longIntroCinematic: str
     mediumIntroCinematic: str
     shortIntroCinematic: str
+    squadType: int  # enum SquadType
     unitPrefab: str
 
 
@@ -980,6 +1001,8 @@ class ConquestDefinition(TypedDict):
 
     chaseCharacterTexture: str
     conquestDifficulty: list[ConquestDifficulty]
+    conquestPassPopupBackground: str
+    conquestPassPopupCharacter: str
     consumableDetail: list[ConsumableDetails]
     descriptionKey: str
     id: str
@@ -1131,6 +1154,7 @@ class ContextualMessage(TypedDict):
     ftueSubStep: int
     hideEvent: list[str]
     id: str
+    messageContextData: MessageContextData | None
     nextMessageId: str
     nextMessageIdDecline: str
     pointAt: PointAtElement | None
@@ -1255,8 +1279,10 @@ class DailyLoginRewardDefinition(TypedDict):
     message: str
     missedConsequence: int  # enum CalendarMissedConsequence
     monthly: bool
+    resetTimeOffset: str  # int64
     reward: list[BucketItem]
     title: str
+    useServerResetTime: bool
     visualOverride: CalendarVisuals | None
 
 
@@ -1416,13 +1442,29 @@ class EADPParameters(TypedDict):
     """``EADPParameters`` in the Comlink schema."""
 
     eaMobileClientId: str
+    eadpAchievementCode: str
+    eadpAllowedCryptKey: str
     eadpBaseUrl: str
     eadpBaseUrlClient: str
     eadpClientId: str
+    eadpClientSecret: str
+    eadpCommerceGroupName: str
+    eadpContentId: str
+    eadpEncryptSeed: str
+    eadpEnsApiKey: str
+    eadpEnsApiSecret: str
+    eadpEnsGameId: str
     eadpEnv: str
+    eadpMultiplayerId: str
+    eadpProductId: str
+    eadpSellId: str
+    eadpTitle: str
+    eadpTitleId: str
+    eadpUmClientId: str
     eadpWindowsAchievementCode: str
     eadpWindowsCommerceGroupName: str
     eadpWindowsContentId: str
+    eadpWindowsEncryptSeed: str
     eadpWindowsMultiplayerId: str
     eadpWindowsTitle: str
 
@@ -1652,12 +1694,45 @@ class EquipmentSlot(TypedDict):
     slot: int
 
 
+class EraArenaDefinition(TypedDict):
+    """``EraArenaDefinition`` in the Comlink schema."""
+
+    dailyRankRewardPreview: list[RankRewardPreview]
+    eraArenaHomeEnvironment: str
+    eraArenaPanelTexture: str
+    eraBattleEnvironmentCollectionId: str
+    pointStructure: EraArenaPointStructure | None
+    weeklyRankRewardPreview: list[RankRewardPreview]
+
+
+class EraArenaPlayerProfile(TypedDict):
+    """``EraArenaPlayerProfile`` in the Comlink schema."""
+
+    previousDayRank: int
+    previousDaySquad: Squad | None
+
+
+class EraArenaPointStructure(TypedDict):
+    """``EraArenaPointStructure`` in the Comlink schema."""
+
+    attempt: int
+    opponentMissingHealth: BannerIncrement | None
+    opponentMissingProtection: BannerIncrement | None
+    playerRemainingHealth: BannerIncrement | None
+    playerRemainingProtection: BannerIncrement | None
+    playerUninjuredUnit: int
+    victory: int
+    winHard: int
+    winNormal: int
+
+
 class EraDefinition(TypedDict):
     """``EraDefinition`` in the Comlink schema."""
 
     coliseum: ColiseumDefinition | None
     endTimeMs: str  # int64
     episode: list[str]
+    eraArena: EraArenaDefinition | None
     eraFrameTable: str
     eraLevel: list[EraLevelDefinition]
     eraShardCount: int
@@ -1671,10 +1746,13 @@ class EraDefinition(TypedDict):
     icon: str
     id: str
     journeyUnit: str
+    largeIcon: str
     loanedUnit: list[LoanedUnitEraDefinition]
     maxLoanedUnitEraLevel: int
     missingJourneyUnit: bool
     nameKey: str
+    overchargeConfig: OverchargeConfig | None
+    sharedCategory: list[str]
     startTimeMs: str  # int64
     startingLoanedUnitEraLevel: int
     totalEraLevelsRewardPreview: list[RankRewardPreview]
@@ -1694,10 +1772,19 @@ class EraLevelDefinition(TypedDict):
     upgradeRecipeId: str
 
 
+class EraUnitStatGroupStatus(TypedDict):
+    """``EraUnitStatGroupStatus`` in the Comlink schema."""
+
+    id: str
+    level: int
+
+
 class EraUnitStatus(TypedDict):
     """``EraUnitStatus`` in the Comlink schema."""
 
+    appliedOverchargePoints: int
     eraLevel: int
+    statGroupStatus: list[EraUnitStatGroupStatus]
     unitBaseId: str
 
 
@@ -1723,7 +1810,6 @@ class Events(TypedDict):
     """The ``/getEvents`` response."""
 
     gameEvent: list[GameEvent]
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class Feat(TypedDict):
@@ -1828,6 +1914,9 @@ class GameData(TypedDict):
     modRecommendation: list[ModRecommendation]
     mysteryBox: list[MysteryBoxDefinition]
     mysteryStatMod: list[MysteryStatModDefinition]
+    overchargeDefinition: list[OverchargeDefinition]
+    overchargePointMissionLookup: OverchargePointMissionLookupItem | None
+    overchargeStatGroup: list[OverchargeStatGroup]
     persistentVfx: list[PersistentVfx]
     playerPortrait: list[PlayerPortraitDefinition]
     playerTitle: list[PlayerTitleDefinition]
@@ -1864,7 +1953,6 @@ class GameData(TypedDict):
     unlockAnnouncementDefinition: list[UnlockAnnouncementDefinition]
     warDefinition: list[WarDef]
     xpTable: list[XpTable]
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class GameEvent(TypedDict):
@@ -1960,7 +2048,6 @@ class GameMetadata(TypedDict):
     serverTimestamp: str  # int64
     serverVersion: str
     texFormat: str
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class GraduatingTerritoryReward(TypedDict):
@@ -2076,7 +2163,6 @@ class GuildLeaderboardResponse(TypedDict):
     """The ``/getGuildLeaderboard`` response."""
 
     leaderboard: list[GuildLeaderboard]
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class GuildMember(TypedDict):
@@ -2099,7 +2185,6 @@ class GuildMember(TypedDict):
     playerTitle: str
     seasonStatus: list[SeasonStatus]
     shipGalacticPower: str  # int64
-    squadPower: int
 
 
 class GuildMemberContribution(TypedDict):
@@ -2287,7 +2372,6 @@ class GuildSearchResults(TypedDict):
     guild: list[GuildProfile]
     includeStarterGuild: bool
     totalRecords: int
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class GuildStat(TypedDict):
@@ -2355,7 +2439,6 @@ class LeaderboardResponse(TypedDict):
     leaderboard: list[LeaderboardData]
     player: list[LeaderboardPlayer]
     playerStatus: LeaderboardStatus | None
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class LeaderboardStatus(TypedDict):
@@ -2407,6 +2490,14 @@ class LinkedStoreItem(TypedDict):
     type: int  # enum LinkedStoreItemType
 
 
+class LoanedEraUnitStatus(TypedDict):
+    """``LoanedEraUnitStatus`` in the Comlink schema."""
+
+    appliedOverchargePoints: int
+    statGroupStatus: list[EraUnitStatGroupStatus]
+    unitBaseId: str
+
+
 class LoanedUnitEraDefinition(TypedDict):
     """``LoanedUnitEraDefinition`` in the Comlink schema."""
 
@@ -2441,6 +2532,12 @@ class MandatoryRosterUnit(TypedDict):
 
     id: str
     slot: int
+
+
+class MessageContextData(TypedDict):
+    """``MessageContextData`` in the Comlink schema."""
+
+    rewardPreview: list[BucketItem]
 
 
 class MessageDialog(TypedDict):
@@ -2533,6 +2630,54 @@ class MysteryStatModDefinition(TypedDict):
     slotOld: int  # enum StatModSlot
 
 
+class OverchargeConfig(TypedDict):
+    """``OverchargeConfig`` in the Comlink schema."""
+
+    maxPoints: int
+    overchargeId: str
+    recommendation: list[OverchargeRecommendation]
+
+
+class OverchargeDefinition(TypedDict):
+    """``OverchargeDefinition`` in the Comlink schema."""
+
+    id: str
+    levelsPerTierTableId: str
+    statGroupId: list[str]
+
+
+class OverchargePointMissionLookupItem(TypedDict):
+    """``OverchargePointMissionLookupItem`` in the Comlink schema."""
+
+    actionLinkLookup: list[LookupActionLink]
+    missionLookup: list[LookupMission]
+    raidImmediateLookup: list[LookupMission]
+    raidLookup: list[LookupMission]
+
+
+class OverchargeRecommendation(TypedDict):
+    """``OverchargeRecommendation`` in the Comlink schema."""
+
+    statGroupId: list[str]
+    unitId: str
+
+
+class OverchargeStatGroup(TypedDict):
+    """``OverchargeStatGroup`` in the Comlink schema."""
+
+    icon: str
+    id: str
+    nameKey: str
+    tier: list[OverchargeStatGroupTier]
+
+
+class OverchargeStatGroupTier(TypedDict):
+    """``OverchargeStatGroupTier`` in the Comlink schema."""
+
+    levelCost: int
+    statProgression: StatProgression | None
+
+
 class PersistentVfx(TypedDict):
     """``PersistentVfx`` in the Comlink schema."""
 
@@ -2560,7 +2705,6 @@ class PlayerArenaProfile(TypedDict):
     playerId: str
     playerRating: PlayerRating | None
     pvpProfile: list[PlayerPvpProfile]
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class PlayerPortrait(TypedDict):
@@ -2585,6 +2729,8 @@ class PlayerProfile(TypedDict):
 
     allyCode: str  # int64
     datacron: list[Datacron]
+    eraArenaProfile: EraArenaPlayerProfile | None
+    eraStatusId: str
     eraUnitStatus: list[EraUnitStatus]
     guildBannerColor: str
     guildBannerLogo: str
@@ -2595,10 +2741,12 @@ class PlayerProfile(TypedDict):
     lastActivityTime: str  # int64
     level: int
     lifetimeSeasonScore: str  # int64
+    loanedEraUnitStatus: list[LoanedEraUnitStatus]
     loanedUnitEraLevel: int
     localTimeZoneOffsetMinutes: int
     name: str
     nucleusId: str
+    overchargePoints: int
     playerId: str
     playerRating: PlayerRating | None
     profileStat: list[PlayerProfileStat]
@@ -2609,7 +2757,6 @@ class PlayerProfile(TypedDict):
     selectedPlayerTitle: PlayerTitle | None
     unlockedPlayerPortrait: list[PlayerPortrait]
     unlockedPlayerTitle: list[PlayerTitle]
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class PlayerProfileStat(TypedDict):
@@ -2855,6 +3002,7 @@ class Requirement(TypedDict):
 class RequirementItem(TypedDict):
     """``RequirementItem`` in the Comlink schema."""
 
+    dateParam: str  # int64
     id: str
     locKey: str
     negate: bool
@@ -2993,7 +3141,6 @@ class SegmentedContentResponse(TypedDict):
     """The ``/getSegmentedContent`` response."""
 
     content: SegmentedContent | None
-    dynamicMessages: NotRequired[list[dict[str, Any]]]
 
 
 class ServerProperty(TypedDict):
@@ -3944,6 +4091,7 @@ class UnitBattleStat(TypedDict):
     purchasedAbilityId: list[str]
     skill: list[Skill]
     skipStatsOverwrite: bool
+    statGroupStatus: list[EraUnitStatGroupStatus]
     statMod: list[StatMod]
     threatLevelOverride: int  # enum ThreatLevel
     tier: int  # enum UnitTier
