@@ -225,10 +225,11 @@ if not real_player.get("datacron"):
     print("  this player owns no datacrons")
 else:
     chosen = real_player["datacron"][0]
-    calc.calc_player_stats(real_player, datacron_id=chosen["id"])
+    # `stats` is added by the calculator, not sent by the service, so it is read from the returned value.
+    calculated = calc.calc_player_stats(real_player, datacron_id=chosen["id"])
 
-    affected = [unit for unit in real_player["rosterUnit"] if unit.get("stats", {}).get("datacron")]
-    print(f"  {chosen['templateId']} adds stats to {len(affected)} of {len(real_player['rosterUnit'])} units")
+    affected = [unit for unit in calculated["rosterUnit"] if unit.get("stats", {}).get("datacron")]
+    print(f"  {chosen['templateId']} adds stats to {len(affected)} of {len(calculated['rosterUnit'])} units")
     for unit in affected[:3]:
         name = unit["definitionId"].split(":")[0]
         added = ", ".join(f"{stat} +{show(amount)}" for stat, amount in sorted(unit["stats"]["datacron"].items()))

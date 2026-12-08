@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, NamedTuple, TypedDict
 
+from .. import wire
 from ..exceptions import SwgohComlinkValueError
 from ._game_data import get_playable_units
 from ._localization import _localize
@@ -313,7 +314,7 @@ def _owning_units(units: list[dict[str, Any]]) -> dict[str, tuple[str | None, st
     return owners
 
 
-def _read_profile(profile: dict[str, Any]) -> tuple[set[str], dict[str, int]]:
+def _read_profile(profile: Mapping[str, Any]) -> tuple[set[str], dict[str, int]]:
     """A player profile's owned base ids and the tier of each skill in its roster."""
     owned: set[str] = set()
     tiers: dict[str, int] = {}
@@ -330,7 +331,7 @@ def _read_profile(profile: dict[str, Any]) -> tuple[set[str], dict[str, int]]:
 
 
 def get_omicron_breakdown(
-    player_profiles: list[dict[str, Any]],
+    player_profiles: list[wire.PlayerProfile] | list[dict[str, Any]],
     skill_list: list[dict[str, Any]],
     unit_list: list[dict[str, Any]],
     *,

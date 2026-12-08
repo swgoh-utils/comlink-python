@@ -26,7 +26,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from swgoh_comlink import _base
+from swgoh_comlink import _base, wire
 from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning, SwgohComlinkTypeError, SwgohComlinkValueError
 from swgoh_comlink.StatCalc import calculator, calculator_async
 from swgoh_comlink.StatCalc.calculator_async import StatCalcAsync
@@ -688,8 +688,10 @@ class _OverridesPlayerStats(StatCalcAsync):
     seen: list[Any]
 
     def calc_player_stats(
-        self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
-    ) -> dict[str, Any] | list[dict[str, Any]]:
+        self,
+        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        datacron_id: str | None = None,
+    ) -> Any:
         self.seen.append(players)
         return super().calc_player_stats(players, datacron_id)
 

@@ -7,10 +7,11 @@ import json
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Concatenate, ParamSpec, TypeVar
+from typing import Any, Concatenate, ParamSpec, TypeVar, overload
 
+from .. import wire
 from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
@@ -498,14 +499,27 @@ class StatCalc:
 
         return units
 
+    @overload
+    def calc_player_stats(
+        self, /, players: wire.PlayerProfile | dict[str, Any], datacron_id: str | None = None
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def calc_player_stats(
+        self, /, players: list[wire.PlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
+    ) -> list[dict[str, Any]]: ...
+
     @_one_game_data
     def calc_player_stats(
-        self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
-    ) -> dict[str, Any] | list[dict[str, Any]]:
+        self,
+        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        datacron_id: str | None = None,
+    ) -> Any:
         """Calculate stats for one or more player payloads.
 
         Args:
             players: One player object, or a list of player objects, each with a `rosterUnit` element.
+                What ``get_player()`` returns can be passed as it is.
             datacron_id: Optional id of a datacron in each player's own
                 `datacron` collection. When given, every character gains a
                 `datacron` stat bucket, as in :meth:`calc_char_stats`. This
@@ -514,7 +528,9 @@ class StatCalc:
                 :meth:`calc_char_stats` take the datacron object itself.
 
         Returns:
-            The input object with `stats` and `gp` fields added for each player's roster.
+            The input object with `stats` and `gp` fields added for each player's roster. It is typed as a
+            plain dictionary because those fields are not part of the service's response: read them from
+            the returned value.
 
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.
@@ -538,7 +554,7 @@ class StatCalc:
         return players
 
     @staticmethod
-    def _select_datacron(player: dict[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
+    def _select_datacron(player: Mapping[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
         """Return the datacron *datacron_id* from *player*'s collection, or None if no id is given."""
         if datacron_id is None:
             return None

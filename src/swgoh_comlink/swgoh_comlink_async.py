@@ -9,9 +9,11 @@ import asyncio
 import contextlib
 import logging
 import warnings
-from typing import Any, cast
+from collections.abc import Callable
+from typing import Any, Literal, TypeVar, cast, overload
 
 from . import retry as _retry
+from . import wire
 from ._base import (
     DEFAULT_VERSION_CACHE_TTL,
     CachedEnums,
@@ -26,6 +28,7 @@ from ._base import (
     param_alias,
 )
 from ._http import httpx
+from ._typed import body_decoder
 from .exceptions import (
     SwgohComlinkConnectionError,
     SwgohComlinkDeprecationWarning,
@@ -39,6 +42,9 @@ from .retry import RetryPolicy
 __all__ = ["SwgohComlinkAsync"]
 
 logger = logging.getLogger(__name__)
+
+# The type a caller passes as ``decode_as=``, and so the type the call returns.
+_T = TypeVar("_T")
 
 
 class SwgohComlinkAsync(SwgohComlinkBase):
@@ -192,8 +198,12 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
         timeout: float | httpx.Timeout | None = None,
-    ) -> dict[str, Any] | list[Any]:
+        *,
+        decode: Callable[[bytes], Any] | None = None,
+    ) -> Any:
         """Send an HTTP request to the comlink service: the single gateway for all HTTP communication.
+
+        The body is decoded as a JSON object or array, or by *decode* when one is given.
 
         Each attempt waits for admission (pacing and rate holds), is sent, and on an HTTP error or a failure to
         connect asks the shared retry core in ``_base`` whether to try again, so both clients retry identically.
@@ -203,13 +213,13 @@ class SwgohComlinkAsync(SwgohComlinkBase):
                 allowed by the client's retry policy. Subclasses identify rate refusals, HTTP 503 and 4xx.
             SwgohComlinkTransportError: On a network failure. ``SwgohComlinkConnectionError`` (retried when the
                 policy sets ``retry_connect_errors``) and ``SwgohComlinkTimeoutError`` identify its kind.
-            SwgohComlinkDecodeError: When the response is not a JSON object or array.
+            SwgohComlinkDecodeError: When the response is not a JSON object or array, or *decode* rejects it.
         """
         attempt, extra = 1, 0.0
         while True:
             await self._admit(endpoint, stats, extra)
             try:
-                return await self._send(method, endpoint, payload, stats, timeout)
+                return await self._send(method, endpoint, payload, stats, timeout, decode=decode)
             except (SwgohComlinkHTTPError, SwgohComlinkConnectionError) as exc:
                 extra = self._retry_wait(exc, attempt, endpoint, stats)
                 if extra is None:
@@ -238,7 +248,9 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         payload: dict[str, Any] | list[Any] | None,
         stats: bool,
         timeout: float | httpx.Timeout | None,
-    ) -> dict[str, Any] | list[Any]:
+        *,
+        decode: Callable[[bytes], Any] | None = None,
+    ) -> Any:
         """Make one attempt at a request. Headers, including the HMAC signature, are rebuilt per attempt."""
         request = self._prepare_request(method, endpoint, payload, stats, timeout)
         client = self.stats_client if request.stats else self.client
@@ -250,7 +262,7 @@ class SwgohComlinkAsync(SwgohComlinkBase):
                 response, content = await self._receive_limited(client, request, endpoint, request.limit)
         except httpx.RequestError as e:
             raise self._transport_error(e, request.method, endpoint, request.stats) from e
-        return self._interpret_response(response, content)
+        return self._interpret_response(response, content, decode)
 
     async def _receive_limited(
         self, client: httpx.AsyncClient, request: _PreparedRequest, endpoint: str, limit: int
@@ -285,12 +297,16 @@ class SwgohComlinkAsync(SwgohComlinkBase):
         payload: dict[str, Any] | list[Any] | None = None,
         stats: bool = False,
         timeout: float | httpx.Timeout | None = None,
-    ) -> dict[str, Any] | list[Any]:
+        *,
+        decode: Callable[[bytes], Any] | None = None,
+    ) -> Any:
         """Send a POST request to the comlink service.
 
         Convenience wrapper around :meth:`_request`.
         """
-        return await self._request(method="POST", endpoint=endpoint, payload=payload, stats=stats, timeout=timeout)
+        return await self._request(
+            method="POST", endpoint=endpoint, payload=payload, stats=stats, timeout=timeout, decode=decode
+        )
 
     async def _get_versions(self, refresh: bool = False) -> _CachedVersions:
         """Return the current game/localization versions, served from the instance cache.
@@ -495,9 +511,44 @@ class SwgohComlinkAsync(SwgohComlinkBase):
     getMetaData = _deprecated_method_alias(get_game_metadata)
     get_metadata = get_game_metadata
 
+    @overload
     async def get_player(
-        self, allycode: str | int | None = None, player_id: str | None = None, enums: bool = False
-    ) -> dict[str, Any]:
+        self,
+        allycode: str | int | None = None,
+        player_id: str | None = None,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.PlayerProfile: ...
+
+    @overload
+    async def get_player(
+        self,
+        allycode: str | int | None = None,
+        player_id: str | None = None,
+        enums: bool = False,
+        *,
+        decode_as: None = None,
+    ) -> dict[str, Any]: ...
+
+    @overload
+    async def get_player(
+        self,
+        allycode: str | int | None = None,
+        player_id: str | None = None,
+        enums: bool = False,
+        *,
+        decode_as: type[_T],
+    ) -> _T: ...
+
+    async def get_player(
+        self,
+        allycode: str | int | None = None,
+        player_id: str | None = None,
+        enums: bool = False,
+        *,
+        decode_as: type[Any] | None = None,
+    ) -> Any:
         """
         Get player information from game. Either allycode or player_id must be provided.
 
@@ -505,12 +556,20 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             allycode: integer or string representing player allycode
             player_id: string representing player game ID
             enums: boolean [Defaults to False]
+            decode_as: Keyword-only. A type to decode the response into in place of a dictionary, such as
+                ``swgoh_comlink.models.PlayerProfile`` or a ``msgspec.Struct`` of your own that declares only
+                the fields you read. Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the player information.
+            A dictionary containing the player information, described by ``swgoh_comlink.wire.PlayerProfile``
+            when ``enums`` is False. With ``decode_as``, an instance of that type.
+
+        Raises:
+            SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
+            ImportError: With ``decode_as``, when msgspec is not installed. No request is sent.
         """
         payload = self._get_player_payload(allycode=allycode, player_id=player_id, enums=enums)
-        return cast(dict[str, Any], await self._post(endpoint="player", payload=payload))
+        return await self._post(endpoint="player", payload=payload, decode=body_decoder(decode_as))
 
     # alias for non PEP usage of direct endpoint calls
     getPlayer = _deprecated_method_alias(get_player)
@@ -545,10 +604,45 @@ class SwgohComlinkAsync(SwgohComlinkBase):
     getPlayerArena = _deprecated_method_alias(get_player_arena)
     getPlayerArenaProfile = _deprecated_method_alias(get_player_arena)
 
+    @overload
+    async def get_guild(
+        self,
+        guild_id: str,
+        include_recent_guild_activity_info: bool = False,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.Guild: ...
+
+    @overload
+    async def get_guild(
+        self,
+        guild_id: str,
+        include_recent_guild_activity_info: bool = False,
+        enums: bool = False,
+        *,
+        decode_as: None = None,
+    ) -> dict[str, Any]: ...
+
+    @overload
+    async def get_guild(
+        self,
+        guild_id: str,
+        include_recent_guild_activity_info: bool = False,
+        enums: bool = False,
+        *,
+        decode_as: type[_T],
+    ) -> _T: ...
+
     @param_alias(param="include_recent_guild_activity_info", alias="includeRecent")
     async def get_guild(
-        self, guild_id: str, include_recent_guild_activity_info: bool = False, enums: bool = False
-    ) -> dict[str, Any]:
+        self,
+        guild_id: str,
+        include_recent_guild_activity_info: bool = False,
+        enums: bool = False,
+        *,
+        decode_as: type[Any] | None = None,
+    ) -> Any:
         """
         Get guild information for a specific Guild ID.
 
@@ -556,9 +650,18 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             guild_id: String ID of guild to retrieve.
             include_recent_guild_activity_info: boolean [Default: False]
             enums: Should enums in response be translated to text. [Default: False]
+            decode_as: Keyword-only. A type to decode the guild into in place of a dictionary, such as
+                ``swgoh_comlink.models.Guild`` or a ``msgspec.Struct`` of your own that declares only the
+                fields you read. Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the guild information.
+            A dictionary containing the guild information, described by ``swgoh_comlink.wire.Guild`` when
+            ``enums`` is False. With ``decode_as``, an instance of that type. Either way it is the guild
+            itself, not the ``{"guild": ...}`` object the service wraps it in.
+
+        Raises:
+            SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
+            ImportError: With ``decode_as``, when msgspec is not installed. No request is sent.
         """
         if not guild_id:
             raise SwgohComlinkValueError("guild_id must not be empty.")
@@ -566,6 +669,9 @@ class SwgohComlinkAsync(SwgohComlinkBase):
             "payload": {"guildId": guild_id, "includeRecentGuildActivityInfo": include_recent_guild_activity_info},
             "enums": enums,
         }
+        if decode_as is not None:
+            decode = body_decoder(decode_as, unwrap="guild")
+            return await self._post(endpoint="guild", payload=payload, decode=decode)
         guild: dict[str, Any] = cast(dict[str, Any], await self._post(endpoint="guild", payload=payload))
         if "guild" in guild.keys():
             guild = guild["guild"]

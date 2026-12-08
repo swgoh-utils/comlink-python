@@ -8,11 +8,12 @@ import os
 import sys
 import threading
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
-from typing import Any, ParamSpec, Self, TypeVar
+from typing import Any, ParamSpec, Self, TypeVar, overload
 
+from .. import wire
 from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
@@ -384,9 +385,21 @@ class StatCalcAsync(StatCalc):
         """
         return await self._run(None, self.calc_roster_stats, units, datacron)
 
+    @overload
     async def acalc_player_stats(
-        self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
-    ) -> dict[str, Any] | list[dict[str, Any]]:
+        self, players: wire.PlayerProfile | dict[str, Any], datacron_id: str | None = None
+    ) -> dict[str, Any]: ...
+
+    @overload
+    async def acalc_player_stats(
+        self, players: list[wire.PlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
+    ) -> list[dict[str, Any]]: ...
+
+    async def acalc_player_stats(
+        self,
+        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        datacron_id: str | None = None,
+    ) -> Any:
         """Run :meth:`calc_player_stats` on the calculator's worker threads.
 
         A list is calculated one player at a time, in order, so other queued
@@ -400,11 +413,13 @@ class StatCalcAsync(StatCalc):
 
         Args:
             players: One player object, or a list of player objects, each with a `rosterUnit` element.
+                What ``get_player()`` returns can be passed as it is.
             datacron_id: Optional id of a datacron in each player's own
                 `datacron` collection, as in :meth:`calc_player_stats`.
 
         Returns:
-            The input object with `stats` and `gp` fields added for each player's roster.
+            The input object with `stats` and `gp` fields added for each player's roster, typed as a plain
+            dictionary as in :meth:`calc_player_stats`.
 
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.
@@ -426,7 +441,7 @@ class StatCalcAsync(StatCalc):
             await self._run(context, self._calc_listed_player, player, datacron_id)
         return players
 
-    def _calc_listed_player(self, player: dict[str, Any], datacron_id: str | None) -> None:
+    def _calc_listed_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
         """What :meth:`calc_player_stats` does for each player of a list."""
         self.calc_roster_stats(player.get("rosterUnit"), self._select_datacron(player, datacron_id))
 

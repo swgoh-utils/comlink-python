@@ -851,17 +851,25 @@ class SwgohComlinkBase:
         return _PreparedRequest(method, f"/{endpoint}", kwargs, stats, limit_name, limit)
 
     @staticmethod
-    def _interpret_response(response: httpx.Response, content: bytes) -> dict[str, Any] | list[Any]:
+    def _interpret_response(
+        response: httpx.Response, content: bytes, decode: Callable[[bytes], Any] | None = None
+    ) -> Any:
         """Turn a received *response* and its body *content* into the decoded JSON object or array.
+
+        With *decode*, the body is handed to it instead and its result is returned: the typed path behind
+        the clients' ``decode_as=`` argument (see ``_typed.body_decoder``).
 
         Raises:
             SwgohComlinkHTTPError: The response has an HTTP error status (subclass by kind of error).
-            SwgohComlinkDecodeError: The body is not UTF-8 JSON, or not a JSON object or array.
+            SwgohComlinkDecodeError: The body is not UTF-8 JSON, or not a JSON object or array; with *decode*,
+                the body does not match the type being decoded into.
         """
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
             raise SwgohComlinkHTTPError.from_response(e.response) from e
+        if decode is not None:
+            return decode(content)
         try:
             decoded = loads(content.decode("utf-8"))
         except (JSONDecodeError, UnicodeDecodeError) as e:
