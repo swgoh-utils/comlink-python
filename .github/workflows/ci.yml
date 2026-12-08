@@ -43,6 +43,10 @@ jobs:
       - name: Check the generated sync client is current
         run: uv run --no-sync python .github/scripts/unasync.py --check
 
+      - name: Check the generated response types are current
+        # wire.py, models.py and docs/api/models.md against docs/ref/openapi.json.
+        run: uv run --no-sync python .github/scripts/gen_types.py --check
+
       - name: Check uv.lock is current
         run: uv lock --check
 

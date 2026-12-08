@@ -81,10 +81,13 @@ def body_decoder(target: Any | None, unwrap: str | None = None) -> Callable[[byt
             "for example decode_as=models.PlayerProfile, after `from swgoh_comlink import models`."
         )
     msgspec = _msgspec()
-    name = getattr(target, "__name__", None) or repr(target)
+    # A class is named as it is written. Anything else, such as dict[str, str] or Unit | None, is shown
+    # whole: its __name__, where it has one, leaves the parameters out.
+    name = target.__name__ if isinstance(target, type) else repr(target)
     try:
         msgspec.json.Decoder(target)
-    except TypeError as exc:
+    except (TypeError, NameError) as exc:
+        # NameError is an annotation in the type that names something undefined.
         raise SwgohComlinkTypeError(f"decode_as={name} is not a type msgspec can decode into: {exc}") from exc
 
     declared = _declared_keys(target)

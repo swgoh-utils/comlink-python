@@ -97,7 +97,8 @@ async def main() -> None:
         for level in ("10", "9", "8", "7"):
             print(f"  relic {level:>2}: {relic_levels[level]} units")
 
-        # A model converts back to the dictionary the service sent:
+        # A model converts to a dictionary with the service's keys. It has every key the
+        # class declares, so a key the response left out comes back with its default:
         first_unit = typed.roster_unit[0]
         print(f"  first unit's relic as a dictionary: {msgspec.to_builtins(first_unit.relic)}")
 

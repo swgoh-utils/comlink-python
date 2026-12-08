@@ -7,7 +7,7 @@ import json
 import subprocess
 import sys
 import typing
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict, assert_type
 
@@ -23,6 +23,10 @@ from swgoh_comlink.exceptions import (
 )
 from swgoh_comlink.helpers import GuildActivity, OmicronBreakdown, get_guild_activity, get_omicron_breakdown
 from tests.http_mock import HTTPMock
+
+Client = SwgohComlink | SwgohComlinkAsync
+Call = Callable[..., Awaitable[Any]]
+MakeComlink = Callable[..., Client]
 
 RESOURCES = Path(__file__).resolve().parent.parent / "resources"
 
@@ -63,7 +67,9 @@ class Roster(msgspec.Struct, rename="camel"):
 # ── The default path ─────────────────────────────────────────────────────
 
 
-async def test_default_path_still_returns_the_plain_dictionary(comlink, call, http_mock: HTTPMock) -> None:
+async def test_default_path_still_returns_the_plain_dictionary(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     http_mock.add_response(json=PLAYER)
     player = await call(comlink, "get_player", allycode=123456789)
     assert type(player) is dict
@@ -71,7 +77,9 @@ async def test_default_path_still_returns_the_plain_dictionary(comlink, call, ht
 
 
 @pytest.mark.parametrize("body", [{"guild": GUILD}, GUILD], ids=["wrapped", "bare"])
-async def test_default_path_still_unwraps_the_guild(comlink, call, http_mock: HTTPMock, body: dict[str, Any]) -> None:
+async def test_default_path_still_unwraps_the_guild(
+    comlink: Client, call: Call, http_mock: HTTPMock, body: dict[str, Any]
+) -> None:
     http_mock.add_response(json=body)
     assert await call(comlink, "get_guild", "guild-id") == GUILD
 
@@ -80,7 +88,9 @@ async def test_default_path_still_unwraps_the_guild(comlink, call, http_mock: HT
 
 
 @pytest.mark.parametrize("caps", [{}, {"max_response_bytes": 100_000}], ids=["buffered", "capped"])
-async def test_decode_as_generated_struct(make_comlink, call, http_mock: HTTPMock, caps: dict[str, int]) -> None:
+async def test_decode_as_generated_struct(
+    make_comlink: MakeComlink, call: Call, http_mock: HTTPMock, caps: dict[str, int]
+) -> None:
     http_mock.add_response(json=PLAYER)
     player = await call(make_comlink(**caps), "get_player", allycode=123456789, decode_as=models.PlayerProfile)
     assert isinstance(player, models.PlayerProfile)
@@ -97,7 +107,9 @@ async def test_decode_as_generated_struct(make_comlink, call, http_mock: HTTPMoc
     assert not hasattr(player, "added_by_a_later_comlink")
 
 
-async def test_decode_as_a_callers_own_type_builds_only_its_fields(comlink, call, http_mock: HTTPMock) -> None:
+async def test_decode_as_a_callers_own_type_builds_only_its_fields(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     http_mock.add_response(json=PLAYER)
     roster = await call(comlink, "get_player", allycode=123456789, decode_as=Roster)
     assert roster == Roster(
@@ -107,7 +119,9 @@ async def test_decode_as_a_callers_own_type_builds_only_its_fields(comlink, call
 
 
 @pytest.mark.parametrize("body", [{"guild": GUILD}, GUILD], ids=["wrapped", "bare"])
-async def test_decode_as_unwraps_the_guild(comlink, call, http_mock: HTTPMock, body: dict[str, Any]) -> None:
+async def test_decode_as_unwraps_the_guild(
+    comlink: Client, call: Call, http_mock: HTTPMock, body: dict[str, Any]
+) -> None:
     http_mock.add_response(json=body)
     guild = await call(comlink, "get_guild", "guild-id", decode_as=models.Guild)
     assert isinstance(guild, models.Guild)
@@ -140,7 +154,7 @@ class GuildResponseDict(TypedDict):
     ],
 )
 async def test_decode_as_a_type_that_declares_the_guild_key_gets_the_whole_response(
-    comlink, call, http_mock: HTTPMock, target: type[Any], read: Callable[[Any], Any]
+    comlink: Client, call: Call, http_mock: HTTPMock, target: type[Any], read: Callable[[Any], Any]
 ) -> None:
     """Such a type describes the wrapper, so the guild is not unwrapped out from under it."""
     http_mock.add_response(json={"guild": GUILD})
@@ -148,14 +162,14 @@ async def test_decode_as_a_type_that_declares_the_guild_key_gets_the_whole_respo
     assert read(response) == GUILD
 
 
-async def test_decode_as_a_null_guild_is_a_decode_error(comlink, call, http_mock: HTTPMock) -> None:
+async def test_decode_as_a_null_guild_is_a_decode_error(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     """The dictionary path returns ``None`` here. A model cannot, so an empty ``Guild`` must not stand in for it."""
     http_mock.add_response(json={"guild": None})
     with pytest.raises(SwgohComlinkDecodeError, match=r"Guild: Expected `object`, got `null` - at `\$\.guild`"):
         await call(comlink, "get_guild", "guild-id", decode_as=models.Guild)
 
 
-async def test_decode_as_sends_the_same_request(comlink, call, http_mock: HTTPMock) -> None:
+async def test_decode_as_sends_the_same_request(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     http_mock.add_response(json=PLAYER, is_reusable=True)
     await call(comlink, "get_player", allycode=123456789)
     await call(comlink, "get_player", allycode=123456789, decode_as=Roster)
@@ -166,7 +180,9 @@ async def test_decode_as_sends_the_same_request(comlink, call, http_mock: HTTPMo
 # ── decode_as failures ───────────────────────────────────────────────────
 
 
-async def test_a_response_that_does_not_match_raises_the_decode_error(comlink, call, http_mock: HTTPMock) -> None:
+async def test_a_response_that_does_not_match_raises_the_decode_error(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     """An ``enums=True`` response carries names where the generated Structs declare integers."""
     body = json.loads(json.dumps(PLAYER))
     body["rosterUnit"][0]["currentRarity"] = "SEVEN_STAR"
@@ -191,7 +207,13 @@ ERROR_BODY = {"code": 5, "message": "player not found", "details": []}
     ],
 )
 async def test_a_generated_model_refuses_an_object_with_none_of_its_keys(
-    comlink, call, http_mock: HTTPMock, method: str, args: dict[str, Any], model: type[Any], body: dict[str, Any]
+    comlink: Client,
+    call: Call,
+    http_mock: HTTPMock,
+    method: str,
+    args: dict[str, Any],
+    model: type[Any],
+    body: dict[str, Any],
 ) -> None:
     """Every generated attribute has a default, so without this any JSON object would decode to an empty model."""
     http_mock.add_response(json=body)
@@ -211,7 +233,13 @@ async def test_a_generated_model_refuses_an_object_with_none_of_its_keys(
     ],
 )
 async def test_a_generated_model_still_decodes_a_response_that_holds_nothing(
-    comlink, call, http_mock: HTTPMock, method: str, args: dict[str, Any], model: type[Any], body: dict[str, Any]
+    comlink: Client,
+    call: Call,
+    http_mock: HTTPMock,
+    method: str,
+    args: dict[str, Any],
+    model: type[Any],
+    body: dict[str, Any],
 ) -> None:
     """Only keys the model does not know are refused. No keys, or its own keys with empty values, is a real answer."""
     http_mock.add_response(json=body)
@@ -222,19 +250,21 @@ class OnlyOptional(msgspec.Struct):
     units: list[int] = []
 
 
-async def test_a_callers_own_type_is_not_checked_for_unrelated_keys(comlink, call, http_mock: HTTPMock) -> None:
+async def test_a_callers_own_type_is_not_checked_for_unrelated_keys(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     """A caller says what a type of theirs requires by leaving the default off a field."""
     http_mock.add_response(json=ERROR_BODY)
     assert await call(comlink, "get_player", allycode=123456789, decode_as=OnlyOptional) == OnlyOptional()
 
 
-async def test_a_typed_dict_target_is_validated(comlink, call, http_mock: HTTPMock) -> None:
+async def test_a_typed_dict_target_is_validated(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     http_mock.add_response(json=PLAYER)
     with pytest.raises(SwgohComlinkDecodeError, match="missing required field"):
         await call(comlink, "get_player", allycode=123456789, decode_as=wire.PlayerProfile)
 
 
-async def test_malformed_json_raises_the_decode_error(comlink, call, http_mock: HTTPMock) -> None:
+async def test_malformed_json_raises_the_decode_error(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     http_mock.add_response(content=b"<html>error</html>")
     with pytest.raises(SwgohComlinkDecodeError) as caught:
         await call(comlink, "get_player", allycode=123456789, decode_as=Roster)
@@ -242,26 +272,61 @@ async def test_malformed_json_raises_the_decode_error(comlink, call, http_mock: 
     assert "html" not in str(caught.value)
 
 
-async def test_an_http_error_is_raised_before_decoding(comlink, call, http_mock: HTTPMock) -> None:
+async def test_an_http_error_is_raised_before_decoding(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     http_mock.add_response(status_code=400, json={"code": 400, "message": "bad request"})
     with pytest.raises(SwgohComlinkClientError):
         await call(comlink, "get_player", allycode=123456789, decode_as=Roster)
 
 
-async def test_an_undecodable_target_is_refused_before_a_request(comlink, call, http_mock: HTTPMock) -> None:
+async def test_an_undecodable_target_is_refused_before_a_request(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     with pytest.raises(SwgohComlinkTypeError, match="decode_as=5 is not a type"):
         await call(comlink, "get_player", allycode=123456789, decode_as=5)
     assert http_mock.get_requests() == []
 
 
-async def test_a_class_name_given_as_a_string_says_to_pass_the_class(comlink, call, http_mock: HTTPMock) -> None:
+async def test_a_type_naming_something_undefined_is_refused_before_a_request(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
+    # A field whose annotation is the name of a class that does not exist.
+    broken = msgspec.defstruct("Broken", [("unit", "NoSuchType")])
+    with pytest.raises(
+        SwgohComlinkTypeError, match="decode_as=Broken is not a type .*name 'NoSuchType' is not defined"
+    ):
+        await call(comlink, "get_player", allycode=123456789, decode_as=broken)
+    assert http_mock.get_requests() == []
+
+
+@pytest.mark.parametrize(
+    ("target", "shown"),
+    [
+        (Roster, "Roster"),
+        (dict[str, int], "dict[str, int]"),
+        (list[Roster], "list[test_typed_responses.Roster]"),
+        (Roster | None, "test_typed_responses.Roster | None"),
+    ],
+    ids=["class", "dict", "list", "optional"],
+)
+async def test_a_decode_error_names_the_type_in_full(
+    comlink: Client, call: Call, http_mock: HTTPMock, target: Any, shown: str
+) -> None:
+    http_mock.add_response(json="not an object")
+    with pytest.raises(SwgohComlinkDecodeError) as caught:
+        await call(comlink, "get_player", allycode=123456789, decode_as=target)
+    assert f"could not be decoded as {shown}: " in str(caught.value).replace("tests.unit.", "")
+
+
+async def test_a_class_name_given_as_a_string_says_to_pass_the_class(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     with pytest.raises(SwgohComlinkTypeError, match="is a string. Pass the class itself, not its name"):
         await call(comlink, "get_player", allycode=123456789, decode_as="swgoh_comlink.models.PlayerProfile")
     assert http_mock.get_requests() == []
 
 
 async def test_missing_msgspec_is_reported_before_a_request(
-    comlink, call, http_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
+    comlink: Client, call: Call, http_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(sys.modules, "msgspec", None)  # makes `import msgspec` raise ImportError
     with pytest.raises(ImportError, match=r"swgoh_comlink\[msgspec\]"):
@@ -270,7 +335,7 @@ async def test_missing_msgspec_is_reported_before_a_request(
 
 
 async def test_the_default_path_does_not_need_msgspec(
-    comlink, call, http_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
+    comlink: Client, call: Call, http_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setitem(sys.modules, "msgspec", None)
     http_mock.add_response(json={"guild": GUILD})
@@ -375,7 +440,7 @@ DECODABLE = [
 
 @pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
 async def test_decode_as_on_every_get_method(
-    comlink, call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
+    comlink: Client, call: Call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
 ) -> None:
     http_mock.add_response(json=body)
     result = await call(comlink, method, **arguments, decode_as=target)
@@ -387,7 +452,7 @@ async def test_decode_as_on_every_get_method(
 
 @pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
 async def test_decode_as_sends_the_same_request_on_every_get_method(
-    comlink, call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
+    comlink: Client, call: Call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
 ) -> None:
     http_mock.add_response(json=body, is_reusable=True)
     await call(comlink, method, **arguments)
@@ -399,8 +464,8 @@ async def test_decode_as_sends_the_same_request_on_every_get_method(
 
 @pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
 async def test_missing_msgspec_is_reported_before_a_request_on_every_get_method(
-    comlink,
-    call,
+    comlink: Client,
+    call: Call,
     http_mock: HTTPMock,
     monkeypatch: pytest.MonkeyPatch,
     method: str,
@@ -414,13 +479,15 @@ async def test_missing_msgspec_is_reported_before_a_request_on_every_get_method(
     assert http_mock.get_requests() == []
 
 
-async def test_game_data_refuses_strip_empty_with_decode_as(comlink, call, http_mock: HTTPMock) -> None:
+async def test_game_data_refuses_strip_empty_with_decode_as(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
     with pytest.raises(SwgohComlinkValueError, match="strip_empty .* cannot be combined with decode_as"):
         await call(comlink, "get_game_data", version="0.37.1:abc", strip_empty=True, decode_as=models.GameData)
     assert http_mock.get_requests() == []
 
 
-async def test_decoded_metadata_does_not_refresh_the_version_cache(comlink, call, http_mock: HTTPMock) -> None:
+async def test_decoded_metadata_does_not_refresh_the_version_cache(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     body = {"latestGamedataVersion": "0.37.1:abc", "latestLocalizationBundleVersion": "loc-1"}
     http_mock.add_response(json=body, is_reusable=True)
     metadata = await call(comlink, "get_game_metadata", decode_as=models.GameMetadata)
@@ -430,7 +497,9 @@ async def test_decoded_metadata_does_not_refresh_the_version_cache(comlink, call
     assert len(http_mock.get_requests()) == 2
 
 
-async def test_decoded_enums_are_fetched_every_time_and_not_cached(comlink, call, http_mock: HTTPMock) -> None:
+async def test_decoded_enums_are_fetched_every_time_and_not_cached(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
     http_mock.add_response(json={"Rarity": {"SEVEN_STAR": 7}}, is_reusable=True)
     for _ in range(2):
         assert await call(comlink, "get_enums", decode_as=dict[str, dict[str, int]]) == {"Rarity": {"SEVEN_STAR": 7}}

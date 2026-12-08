@@ -527,7 +527,10 @@ def main(argv: list[str] | None = None) -> int:
             path.write_text(expected, encoding="utf-8")
             print(f"wrote {rel}")
     if stale:
-        print(f"\nOut of date: {', '.join(stale)}. Run `uv run python .github/scripts/gen_types.py`.", file=sys.stderr)
+        command = "uv run python .github/scripts/gen_types.py"
+        if args.spec.resolve() != DEFAULT_SPEC:
+            command += f" --spec {args.spec}"
+        print(f"\nOut of date: {', '.join(stale)}. Run `{command}`.", file=sys.stderr)
         return 1
     return 0
 

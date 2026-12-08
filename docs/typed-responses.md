@@ -244,14 +244,24 @@ name_keys = {unit.base_id: unit.name_key for unit in game_data.units}
 
 ### How much faster
 
-Time to decode one recorded response, on one machine with CPython 3.11 and msgspec 0.23.
-The figures leave out the network and vary with the machine, so read them as ratios:
+Time to decode one recorded response with msgspec 0.23, on one machine. Each figure is the
+middle one of repeated runs: 30 for the player profile and 5 for the game data. They leave
+out the network and vary with the machine, so read them as ratios:
 
-| Decoding into | Player profile, 7.3 MB | Full game data, 394 MB |
-|---------------|------------------------|------------------------|
-| A dictionary (the default) | 14.8 ms | 7.2 s |
-| The generated model | 7.3 ms | 3.2 s |
-| A type declaring two or three fields | 3.2 ms | 0.5 s |
+| Python | Decoding into | Player profile, 3.7 MB | Full game data, 394 MB |
+|--------|---------------|------------------------|------------------------|
+| 3.14 | A dictionary (the default) | 15 ms | 1.9 s |
+| 3.14 | The generated model | 5 ms | 0.65 s |
+| 3.14 | A type declaring two fields | 2 ms | 0.2 s |
+| 3.11 | A dictionary (the default) | 15 ms | 7.3 s |
+| 3.11 | The generated model | 7 ms | 3.0 s |
+| 3.11 | A type declaring two fields | 2 ms | 0.2 s |
+
+The Python version matters only for a large response decoded into many objects. Python 3.11
+runs its garbage collector many times while the objects of a full game data response are
+built, which is most of the 7.3 s and the 3.0 s; with the collector turned off the same two
+decodes took 1.3 s and 0.5 s. A type that declares a few fields builds few objects, so it
+takes the same time on both versions.
 
 `decode_as` changes how the response is decoded, not what Comlink sends. To make the
 response itself smaller, see [Fetching Game Data](game-data.md).
@@ -359,8 +369,11 @@ print(msgspec.json.format(msgspec.json.encode(unit.relic), indent=2).decode())
 With [rich](https://rich.readthedocs.io/) installed, `from rich import pretty; pretty.install()`
 makes the REPL print models indented.
 
-`msgspec.to_builtins(player)` turns a whole model back into the dictionary Comlink sent,
-apart from any key the class does not declare.
+`msgspec.to_builtins(player)` turns a whole model into a dictionary with Comlink's keys.
+It is not always the dictionary Comlink sent: it has every key the class declares, with
+the default for each one the response left out, and none of the keys the class does not
+declare. Keep the dictionary from a call without `decode_as` when you need the response
+exactly as it arrived.
 
 ## Where the types come from
 
