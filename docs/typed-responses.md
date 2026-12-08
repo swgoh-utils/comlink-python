@@ -1,0 +1,343 @@
+# Typed Responses
+
+Every client method returns the plain dictionary that Comlink's JSON decodes to. That has not
+changed. This page covers three ways to put types on a response:
+
+| You want | Use | Needs |
+|----------|-----|-------|
+| Key completion and type checking on the dictionary you already get | The default return value of `get_player()` and `get_guild()`, described by `swgoh_comlink.wire` | Nothing |
+| Objects with attributes instead of keys | `decode_as=` with a class from `swgoh_comlink.models` | The `msgspec` extra |
+| A few fields out of a large response, quickly | `decode_as=` with a type of your own | The `msgspec` extra |
+
+`SwgohComlink` and `SwgohComlinkAsync` behave the same way; the async client needs `await`.
+Runnable versions of the code on this page are in
+[`examples/Sync/typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py)
+and
+[`examples/Async/typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py).
+
+## Installing
+
+The typed dictionaries are part of the library and add no dependency. `decode_as` uses
+[msgspec](https://jcristharif.com/msgspec/), which is optional:
+
+```bash
+# Add to a uv-managed project
+uv add "swgoh_comlink[msgspec]"
+
+# Or install with pip
+pip install "swgoh_comlink[msgspec]"
+```
+
+Without it, a call that passes `decode_as` raises `ImportError` before any request is sent.
+Calls that do not pass `decode_as` never import msgspec.
+
+## Typed dictionaries
+
+`get_player()` returns a `wire.PlayerProfile` and `get_guild()` returns a `wire.Guild`. These
+are `TypedDict`s: at runtime the value is the same `dict` as before, and a type checker or
+editor now knows its keys and the type of each value.
+
+```python
+from swgoh_comlink import SwgohComlink, wire
+
+
+def seven_star_count(player: wire.PlayerProfile) -> int:
+    return sum(unit["currentRarity"] == 7 for unit in player["rosterUnit"])
+
+
+with SwgohComlink() as comlink:
+    player = comlink.get_player(allycode=245866537)
+    print(player["name"], seven_star_count(player))
+```
+
+The keys are exactly the ones Comlink sends. Three things about the values are worth knowing:
+
+- **A 64-bit integer is a `str`.** Comlink sends values such as `allyCode`, `galacticPower`
+  and timestamps as JSON strings, so they are typed `str` and need `int()`.
+- **An enum is an `int`.** `currentRarity` is `7`, not `"SEVEN_STAR"`.
+- **A nested object can be `None`.** Comlink sends `null` for an object that is not set: a
+  ship's `relic`, for example. Lists are never `None`; an empty one is `[]`.
+
+With `enums=True` Comlink sends each enum's name instead of its number, which the types do
+not describe. That call is annotated as a plain `dict[str, Any]`.
+
+Only `get_player()` and `get_guild()` are annotated this way. The other methods are still
+annotated `dict[str, Any]`; use `decode_as` to get types from them.
+
+### If your type checker now reports errors
+
+A `TypedDict` is not a `dict[str, Any]` to a type checker, so a function of yours that is
+annotated `dict` or `dict[str, Any]` no longer accepts what `get_player()` returns. Nothing is
+wrong at runtime. Annotate the function with the `wire` type, or with
+`collections.abc.Mapping[str, Any]` if it only reads the value.
+
+`StatCalc.calc_player_stats()`, `StatCalcAsync.acalc_player_stats()` and
+`get_omicron_breakdown()` accept a `wire.PlayerProfile` as it is. The calculator adds `stats`
+and `gp` to each unit, which are not part of Comlink's response, so read them from the value
+the calculator returns: `calculated = calc.calc_player_stats(player)` is a plain
+`dict[str, Any]`.
+
+## `decode_as` with a generated model
+
+`swgoh_comlink.models` has one class for every object in a response. Pass one as `decode_as`
+and the call returns an instance of it:
+
+```python
+from swgoh_comlink import SwgohComlink, models
+
+with SwgohComlink() as comlink:
+    player = comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)
+
+print(player.name, player.level)
+for unit in player.roster_unit[:3]:
+    relic = unit.relic.current_tier if unit.relic else None
+    print(unit.definition_id, unit.current_rarity, relic)
+```
+
+Pass the class itself, not its name in quotes. The call's return type is the class you pass,
+so a type checker knows `player.roster_unit[0].definition_id` is a `str`.
+
+Each class has the same name as its `TypedDict` in `wire`. The attributes are the response
+keys in snake_case: `rosterUnit` becomes `roster_unit`, `currentRarity` becomes
+`current_rarity`. The value types follow the same rules as the typed dictionaries above.
+
+Decoding is forgiving about what Comlink leaves out and adds:
+
+| The response has | The model has |
+|------------------|---------------|
+| A key the class declares | Its value |
+| `null` for an object | `None` |
+| No such key | A default: `""`, `0`, `False`, `[]`, or `None` for an object |
+| A key the class does not declare | Nothing: the key is dropped |
+
+A value of the wrong type is an error; see [Errors](#errors).
+
+These are the classes to pass for each method:
+
+| Method | Class |
+|--------|-------|
+| `get_player()` | `models.PlayerProfile` |
+| `get_player_arena()` | `models.PlayerArenaProfile` |
+| `get_guild()` | `models.Guild` |
+| `get_guilds_by_name()`, `get_guilds_by_criteria()` | `models.GuildSearchResults` |
+| `get_leaderboard()` | `models.LeaderboardResponse` |
+| `get_guild_leaderboard()` | `models.GuildLeaderboardResponse` |
+| `get_events()` | `models.Events` |
+| `get_game_metadata()` | `models.GameMetadata` |
+| `get_game_data()` | `models.GameData` |
+| `get_segmented_content()` | `models.SegmentedContentResponse` |
+
+`get_guild()` returns the guild itself, as it does without `decode_as`, not the
+`{"guild": ...}` object Comlink wraps it in.
+
+The async client works the same way:
+
+```python
+import asyncio
+
+from swgoh_comlink import SwgohComlinkAsync, models
+
+
+async def main() -> None:
+    async with SwgohComlinkAsync() as comlink:
+        player = await comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)
+        guild = await comlink.get_guild(player.guild_id, decode_as=models.Guild)
+
+    strongest = max(guild.member, key=lambda member: int(member.galactic_power))
+    print(strongest.player_name, strongest.galactic_power)
+
+
+asyncio.run(main())
+```
+
+## `decode_as` with your own type
+
+A generated model builds every object in the response. When you read a few fields, declare a
+type with just those. Everything else in the response is skipped without being built.
+
+```python
+import msgspec
+
+from swgoh_comlink import SwgohComlink
+
+
+class RosterEntry(msgspec.Struct, rename="camel"):
+    definition_id: str
+    current_level: int = 0
+
+
+class Roster(msgspec.Struct, rename="camel"):
+    name: str
+    roster_unit: list[RosterEntry]
+
+
+with SwgohComlink() as comlink:
+    roster = comlink.get_player(allycode=245866537, decode_as=Roster)
+
+print(roster.name, len(roster.roster_unit))
+```
+
+`rename="camel"` maps your snake_case attributes to Comlink's camelCase keys. A field
+without a default is required: a response that lacks it is an error. Give a default to any
+field Comlink might leave out.
+
+`decode_as` accepts any type msgspec can decode into, including a dataclass or a `TypedDict`
+whose field names are the response keys, and generic types such as `dict[str, str]` or
+`list[MyUnit]`.
+
+This matters most for game data, which is by far the largest response:
+
+```python
+import msgspec
+
+from swgoh_comlink import SwgohComlink
+from swgoh_comlink.helpers import DataItems
+
+
+class UnitName(msgspec.Struct, rename="camel"):
+    base_id: str = ""
+    name_key: str = ""
+
+
+class Units(msgspec.Struct):
+    units: list[UnitName] = []
+
+
+with SwgohComlink() as comlink:
+    game_data = comlink.get_game_data(items=DataItems.UNITS, include_pve_units=False, decode_as=Units)
+
+name_keys = {unit.base_id: unit.name_key for unit in game_data.units}
+```
+
+### How much faster
+
+Time to decode one recorded response, on one machine with CPython 3.11 and msgspec 0.23.
+The figures leave out the network and vary with the machine, so read them as ratios:
+
+| Decoding into | Player profile, 7.3 MB | Full game data, 394 MB |
+|---------------|------------------------|------------------------|
+| A dictionary (the default) | 14.8 ms | 7.2 s |
+| The generated model | 7.3 ms | 3.2 s |
+| A type declaring two or three fields | 3.2 ms | 0.5 s |
+
+`decode_as` changes how the response is decoded, not what Comlink sends. To make the
+response itself smaller, see [Fetching Game Data](game-data.md).
+
+## Methods without a generated model
+
+Three methods take `decode_as` but have no class in `models`, so you name the shape:
+
+```python
+from swgoh_comlink import SwgohComlink
+
+with SwgohComlink() as comlink:
+    # With unzip=True the response maps each file name to its text.
+    files = comlink.get_localization(locale="ENG_US", unzip=True, decode_as=dict[str, str])
+
+    # Each enum maps its member names to their numbers.
+    enums = comlink.get_enums(decode_as=dict[str, dict[str, int]])
+
+print(sorted(files), len(enums))
+```
+
+`get_unit_stats()` is the third: its response comes from the stats service, so pass a type
+of your own such as `list[MyUnit]`.
+
+`get_name_spaces()`, `get_livez()`, `get_readyz()` and `get_latest_game_data_version()` do
+not take `decode_as`.
+
+## What `decode_as` changes about a call
+
+The request is the same with and without `decode_as`. Three methods do less afterwards:
+
+- **`get_game_data()`** raises `SwgohComlinkValueError` when `strip_empty=True` is also
+  passed. `strip_empty` edits the dictionary, and a decoded response is not one.
+- **`get_game_metadata()`** does not update the client's cached game and localization
+  versions from a decoded response. The next call that needs a version fetches the metadata
+  itself. See [the version cache](game-data.md#the-version-cache).
+- **`get_enums()`** fetches the enums on every call. A decoded response is neither read from
+  the enums cache nor stored in it.
+
+The generated models describe the default `enums=False`. Decoding an `enums=True` response
+into one fails on the first enum attribute, because it holds a name where the class expects
+a number. With `enums=True`, use the dictionary or a type of your own that declares those
+fields as `str`.
+
+## Errors
+
+| Problem | Raised | Request sent? |
+|---------|--------|---------------|
+| msgspec is not installed | `ImportError` | No |
+| `decode_as` is not a type msgspec can decode into, such as a class name in quotes | `SwgohComlinkTypeError` | No |
+| `decode_as` and `strip_empty=True` together | `SwgohComlinkValueError` | No |
+| The response does not match the type | `SwgohComlinkDecodeError` | Yes, carried out |
+
+An HTTP error status is raised as usual, before anything is decoded.
+
+`SwgohComlinkDecodeError` names the type and where in the response the mismatch is. It does
+not include the response body:
+
+```python
+from swgoh_comlink import SwgohComlink, SwgohComlinkDecodeError, models
+
+with SwgohComlink() as comlink:
+    try:
+        comlink.get_player(allycode=245866537, enums=True, decode_as=models.PlayerProfile)
+    except SwgohComlinkDecodeError as exc:
+        print(exc)
+```
+
+```text
+The service response could not be decoded as PlayerProfile: Expected `int`, got `str` - at `$.rosterUnit[0].currentRarity`
+```
+
+msgspec's own exception is kept as `exc.__cause__`. The other exceptions are covered in
+[Errors](errors.md).
+
+## Inspecting a model
+
+Printing a whole player or the game data fills the terminal: the text of one decoded player
+profile runs to megabytes. Go to the part you want first, then:
+
+```python
+import msgspec
+
+from swgoh_comlink import models
+
+# The attribute names of an instance, or the full declaration of a class
+player.__struct_fields__
+msgspec.structs.fields(models.Unit)
+
+# One object and everything under it, as plain dictionaries with Comlink's keys
+unit = player.roster_unit[0]
+msgspec.to_builtins(unit.relic)
+
+# The same as indented JSON
+print(msgspec.json.format(msgspec.json.encode(unit.relic), indent=2).decode())
+```
+
+`msgspec.structs.asdict(unit)` goes one level deep and keeps the snake_case attribute names.
+With [rich](https://rich.readthedocs.io/) installed, `from rich import pretty; pretty.install()`
+makes the REPL print models indented.
+
+`msgspec.to_builtins(player)` turns a whole model back into the dictionary Comlink sent,
+apart from any key the class does not declare.
+
+## Where the types come from
+
+`wire` and `models` are generated from Comlink's OpenAPI description by
+`.github/scripts/gen_types.py`, so the two always declare the same classes and keys. A few
+consequences:
+
+- **A key newer than the types is not in them.** If Comlink starts sending a key the classes
+  do not declare, a model drops it and the typed dictionary does not list it. The dictionary
+  itself still holds the key.
+- **The types say every key is present.** Comlink's description marks nothing as required,
+  so the typed dictionaries treat every key as always there. A response from an older game
+  version can lack a newer key. A model copes, because missing keys take defaults. Passing a
+  `wire` class as `decode_as` does not: it checks the response strictly and fails on a
+  missing key. Prefer `models` for `decode_as`.
+- **Models are left out of garbage collection.** Most generated classes are created with
+  msgspec's `gc=False`, which makes large responses cheaper to decode. A decoded response
+  never contains a reference cycle, so this is safe as long as you do not build one by
+  assigning a model into something it already contains.
