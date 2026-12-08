@@ -1,11 +1,13 @@
 """Generate the response types from the Comlink OpenAPI spec.
 
-One walk of the spec writes two modules that describe the same responses:
+One walk of the spec writes two modules that describe the same responses, and the page that documents them:
 
 * ``swgoh_comlink/wire.py``: ``TypedDict``s keyed exactly as Comlink sends them. They add no runtime cost;
   the clients' default return values are still the plain dictionaries ``json`` builds.
 * ``swgoh_comlink/models.py``: ``msgspec.Struct``s with snake_case attributes, for ``decode_as=``. Importing
   it needs the optional ``msgspec`` extra.
+* ``docs/api/models.md``: the reference page, one table per class giving each attribute, its response key
+  and its type.
 
 Only the schemas reachable from :data:`ROOTS` are written. The spec is mapped by these rules, each measured
 against recorded responses:
@@ -18,7 +20,7 @@ against recorded responses:
 
 Usage::
 
-    uv run python .github/scripts/gen_types.py --spec path/to/openapi.json          # rewrite both modules
+    uv run python .github/scripts/gen_types.py --spec path/to/openapi.json          # rewrite the files
     uv run python .github/scripts/gen_types.py --spec path/to/openapi.json --check  # exit 1 when one is stale
 
 Only the standard library and ``ruff``, already a dev dependency, are used.
@@ -40,6 +42,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "swgoh_comlink"
+REFERENCE = ROOT / "docs" / "api" / "models.md"
 DEFAULT_SPEC = ROOT / "docs" / "ref" / "openapi.json"
 
 
@@ -77,6 +80,9 @@ ROOTS: tuple[Root, ...] = (
 
 #: Keys Comlink sends only when the request asks for them.
 NOT_REQUIRED: frozenset[str] = frozenset({"dynamicMessages"})
+
+#: How many holders of a class the reference page names before it counts the rest.
+MAX_USERS = 8
 
 HEADER = (
     "# GENERATED from the Comlink OpenAPI spec {version} by .github/scripts/gen_types.py. "
@@ -346,6 +352,113 @@ def render_models(spec: Spec, models: dict[str, Model], returns: dict[str, str])
     )
 
 
+def _anchor(name: str) -> str:
+    """The id MkDocs gives the heading of class *name* on the reference page."""
+    return name.lower()
+
+
+def _type_cell(kind: FieldType, *, nullable_ref: bool) -> str:
+    """The type of a property as Markdown, with each class linked to its own table."""
+    if kind.kind == "ref":
+        link = f"[`{kind.name}`](#{_anchor(kind.name)})"
+        return f"{link} or `None`" if nullable_ref else link
+    if kind.kind == "list" and kind.item is not None:
+        return f"`list` of {_type_cell(kind.item, nullable_ref=False)}"
+    return f"`{_annotation(kind, nullable_ref=False)}`"
+
+
+def _note_cell(key: str, kind: FieldType) -> str:
+    """The wire facts the type cannot show, for the Notes column."""
+    inner = kind.item if kind.kind == "list" and kind.item is not None else kind
+    notes = []
+    if inner.kind == "int64":
+        notes.append("int64")
+    if inner.kind == "enum":
+        notes.append(f"enum `{inner.name}`")
+    if key in NOT_REQUIRED:
+        notes.append("optional key")
+    return ", ".join(notes)
+
+
+def _users(models: dict[str, Model]) -> dict[str, list[str]]:
+    """For each model, the names of the models with a property that holds it, in name order."""
+    users: dict[str, set[str]] = {name: set() for name in models}
+    for model in models.values():
+        for _, kind in model.fields:
+            inner = kind
+            while inner.kind == "list" and inner.item is not None:
+                inner = inner.item
+            if inner.kind == "ref":
+                users[inner.name].add(model.name)
+    return {name: sorted(holders) for name, holders in users.items()}
+
+
+def render_reference(spec: Spec, models: dict[str, Model], returns: dict[str, str]) -> str:
+    """The source of ``docs/api/models.md``."""
+    anchors = [_anchor(name) for name in models]
+    if len(set(anchors)) != len(anchors):
+        raise SystemExit("Two class names differ only by case, so their headings would share an anchor.")
+    users = _users(models)
+    width = max(len(path) for path in returns)
+    endpoints = "\n".join(
+        f"| `{path}`{' ' * (width - len(path))} | [`{name}`](#{_anchor(name)}) |" for path, name in returns.items()
+    )
+    sections: list[str] = []
+    for name in sorted(models):
+        model = models[name]
+        lines = [f"### `{name}`", ""]
+        if name in returns.values():
+            lines += [model.source.replace("``", "`"), ""]
+        if holders := users[name]:
+            shown = ", ".join(f"[`{holder}`](#{_anchor(holder)})" for holder in holders[:MAX_USERS])
+            more = f" and {len(holders) - MAX_USERS} more" if len(holders) > MAX_USERS else ""
+            lines += [f"Held by {shown}{more}.", ""]
+        lines += ["| Attribute | Response key | Type | Notes |", "|-----------|--------------|------|-------|"]
+        lines += [
+            f"| `{snake(key)}` | `{key}` | {_type_cell(kind, nullable_ref=True)} | {_note_cell(key, kind)} |"
+            for key, kind in model.fields
+        ]
+        sections.append("\n".join(lines))
+    return (
+        "# Models API\n\n"
+        f"<!-- {HEADER.format(version=spec.version).removeprefix('# ').strip()} -->\n\n"
+        "The classes in `swgoh_comlink.models`, which you pass as `decode_as` to get objects with attributes\n"
+        "in place of a dictionary. [Typed Responses](../typed-responses.md) explains how to use them; this page\n"
+        "lists what each one holds.\n\n"
+        "```python\n"
+        "from swgoh_comlink import SwgohComlink, models\n\n"
+        "with SwgohComlink() as comlink:\n"
+        "    player = comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)\n"
+        "```\n\n"
+        "Importing `swgoh_comlink.models` needs the optional `msgspec` extra.\n\n"
+        f"The classes are generated from version {spec.version} of Comlink's OpenAPI description. There are\n"
+        f"{len(models)} of them, most of which describe the collections of the game data.\n\n"
+        "## Responses\n\n"
+        "The class for a whole response, by Comlink endpoint. The\n"
+        "[table in Typed Responses](../typed-responses.md#decode_as-with-a-generated-model) gives the client\n"
+        "method for each.\n\n"
+        f"| Endpoint{' ' * (width - 6)} | Class |\n|{'-' * (width + 4)}|-------|\n{endpoints}\n\n"
+        "## Reading the tables\n\n"
+        "Each class below has one row per attribute:\n\n"
+        "- **Attribute** is the name on the model: `player.roster_unit`.\n"
+        "- **Response key** is the key Comlink sends, and the key of the `TypedDict` with the same class name\n"
+        '  in `swgoh_comlink.wire`: `player["rosterUnit"]`.\n'
+        "- **Type** is the attribute's type. A class name links to that class's table. An attribute that\n"
+        "  holds another class directly can be `None`, because Comlink sends `null` for an object that is\n"
+        "  not set. One inside a list cannot.\n"
+        "- **Notes** marks what the type alone does not say:\n"
+        "    - *int64* is a 64-bit integer, which Comlink sends as a string. Convert it with `int()`.\n"
+        "    - *enum* is the number of a member of the named enum. `get_enums()` returns the names.\n"
+        "    - *optional key* is a key Comlink sends only when the request asks for it.\n\n"
+        'A key missing from a response leaves the attribute at its default: `""` for a `str` (`"0"` for an\n'
+        "int64), `0` for an `int`, `0.0` for a `float`, `False` for a `bool`, `[]` for a list, `{}` for a `dict`\n"
+        "and `None` for a class.\n\n"
+        '"Held by" names the classes with an attribute of that type, so you can find where a class sits in a\n'
+        "response.\n\n"
+        "## Classes\n\n" + "\n\n".join(sections) + "\n"
+    )
+
+
 def _ruff(source: str, filename: Path) -> str:
     """Import-sort and format *source* with the project's ruff settings."""
     ruff = shutil.which("ruff")
@@ -364,20 +477,23 @@ def _ruff(source: str, filename: Path) -> str:
 
 
 def generate(spec_path: Path) -> dict[Path, str]:
-    """The text of each generated module, by its path."""
+    """The text of each generated file, by its path."""
     spec = Spec(json.loads(spec_path.read_text(encoding="utf-8")))
     models, returns = collect(spec, ROOTS)
     sources = {
         PACKAGE / "wire.py": render_wire(spec, models, returns),
         PACKAGE / "models.py": render_models(spec, models, returns),
     }
-    return {path: _ruff(source, path) for path, source in sources.items()}
+    return {
+        **{path: _ruff(source, path) for path, source in sources.items()},
+        REFERENCE: render_reference(spec, models, returns),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate the response types from the Comlink OpenAPI spec.")
     parser.add_argument("--spec", type=Path, default=DEFAULT_SPEC, help="the OpenAPI document [docs/ref/openapi.json]")
-    parser.add_argument("--check", action="store_true", help="exit 1 and print a diff when a module is stale")
+    parser.add_argument("--check", action="store_true", help="exit 1 and print a diff when a file is stale")
     args = parser.parse_args(argv)
     if not args.spec.is_file():
         parser.error(f"no OpenAPI document at {args.spec}: pass --spec")

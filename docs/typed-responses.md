@@ -80,7 +80,8 @@ the calculator returns: `calculated = calc.calc_player_stats(player)` is a plain
 ## `decode_as` with a generated model
 
 `swgoh_comlink.models` has one class for every object in a response. Pass one as `decode_as`
-and the call returns an instance of it:
+and the call returns an instance of it. The [Models API](api/models.md) lists every class and
+its attributes.
 
 ```python
 from swgoh_comlink import SwgohComlink, models
@@ -126,6 +127,8 @@ These are the classes to pass for each method:
 | `get_game_metadata()` | `models.GameMetadata` |
 | `get_game_data()` | `models.GameData` |
 | `get_segmented_content()` | `models.SegmentedContentResponse` |
+
+Each class name in the [Models API](api/models.md#responses) links to its attributes.
 
 `get_guild()` returns the guild itself, as it does without `decode_as`, not the
 `{"guild": ...}` object Comlink wraps it in.
@@ -326,8 +329,8 @@ apart from any key the class does not declare.
 ## Where the types come from
 
 `wire` and `models` are generated from Comlink's OpenAPI description by
-`.github/scripts/gen_types.py`, so the two always declare the same classes and keys. A few
-consequences:
+`.github/scripts/gen_types.py`, so the two always declare the same classes and keys. The same
+run writes the [Models API](api/models.md) page. A few consequences:
 
 - **A key newer than the types is not in them.** If Comlink starts sending a key the classes
   do not declare, a model drops it and the typed dictionary does not list it. The dictionary
