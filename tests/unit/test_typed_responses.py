@@ -156,6 +156,12 @@ async def test_an_undecodable_target_is_refused_before_a_request(comlink, call, 
     assert http_mock.get_requests() == []
 
 
+async def test_a_class_name_given_as_a_string_says_to_pass_the_class(comlink, call, http_mock: HTTPMock) -> None:
+    with pytest.raises(SwgohComlinkTypeError, match="is a string. Pass the class itself, not its name"):
+        await call(comlink, "get_player", allycode=123456789, decode_as="swgoh_comlink.models.PlayerProfile")
+    assert http_mock.get_requests() == []
+
+
 async def test_missing_msgspec_is_reported_before_a_request(
     comlink, call, http_mock: HTTPMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

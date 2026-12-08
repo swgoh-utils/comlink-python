@@ -51,6 +51,11 @@ def body_decoder(target: Any | None, unwrap: str | None = None) -> Callable[[byt
     """
     if target is None:
         return None
+    if isinstance(target, str):
+        raise SwgohComlinkTypeError(
+            f"decode_as={target!r} is a string. Pass the class itself, not its name: "
+            "for example decode_as=models.PlayerProfile, after `from swgoh_comlink import models`."
+        )
     msgspec = _msgspec()
     name = getattr(target, "__name__", None) or repr(target)
     try:
