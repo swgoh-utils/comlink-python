@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from collections.abc import Coroutine
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, overload
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
 
+from .._wiretypes import WireGuild
 from ..exceptions import SwgohComlinkValueError
 from ._utils import _client_kind, get_function_name, sanitize_allycode
 from ._wire import as_int, parse_enum
@@ -198,7 +199,7 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def get_guild_activity(guild: dict[str, Any]) -> GuildActivity:
+def get_guild_activity(guild: WireGuild | dict[str, Any]) -> GuildActivity:
     """Summarize a guild's recent Territory Battles, Territory Wars and raid, and its members.
 
     The recent results are only present when the guild was requested with
@@ -232,6 +233,8 @@ def get_guild_activity(guild: dict[str, Any]) -> GuildActivity:
     """
     if not isinstance(guild, dict):
         raise SwgohComlinkValueError(f"{get_function_name()}: 'guild' must be a dictionary, not {type(guild)}")
+    # Read as a plain dictionary: the keys below include ones the wire type does not declare.
+    guild = cast(dict[str, Any], guild)
     if isinstance(guild.get("guild"), dict):
         guild = guild["guild"]
     profile: dict[str, Any] = raw if isinstance(raw := guild.get("profile"), dict) else {}

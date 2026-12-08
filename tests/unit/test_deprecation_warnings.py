@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, assert_type
 import pytest
 
 import swgoh_comlink
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
+from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning, wire
 from swgoh_comlink.exceptions import SwgohComlinkValueError
 from swgoh_comlink.migrate._rules import CAMEL_CASE_METHODS
 from swgoh_comlink.migrate._scanner import scan_directory
@@ -258,12 +258,12 @@ def test_bound_alias_signature_drops_self(client: Client) -> None:
 if TYPE_CHECKING:
 
     async def _typecheck_aliases_keep_the_target_signature(sync: SwgohComlink, aio: SwgohComlinkAsync) -> None:
-        assert_type(sync.getPlayer(allycode=ALLYCODE), dict[str, Any])
-        assert_type(sync.getGuild("g", include_recent_guild_activity_info=True), dict[str, Any])
+        assert_type(sync.getPlayer(allycode=ALLYCODE), wire.PlayerProfile)
+        assert_type(sync.getGuild("g", include_recent_guild_activity_info=True), wire.Guild)
         assert_type(sync.getVersion(refresh=True), dict[str, Any])
         assert_type(sync.getEvents(), dict[str, list[Any]])
-        assert_type(aio.getPlayer(allycode=ALLYCODE), CoroutineType[Any, Any, dict[str, Any]])
-        assert_type(await aio.getPlayer(allycode=ALLYCODE), dict[str, Any])
+        assert_type(aio.getPlayer(allycode=ALLYCODE), CoroutineType[Any, Any, wire.PlayerProfile])
+        assert_type(await aio.getPlayer(allycode=ALLYCODE), wire.PlayerProfile)
         assert_type(await aio.getPlayerArena(allycode=ALLYCODE, player_details_only=True), dict[str, Any])
         assert_type(await aio.getEvents(), dict[str, list[Any]])
 

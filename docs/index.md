@@ -21,6 +21,7 @@ For runnable code samples covering common tasks, see the [Examples](examples.md)
 - [Retries and Rate Limits](retries.md) — what `RetryPolicy` retries, how it waits and paces, and a policy to start from.
 - [Errors](errors.md) — the exception tree, what each class means, and how to handle them.
 - [Fetching Game Data](game-data.md) — what a full fetch costs, and how to ask for less.
+- [Typed Responses](typed-responses.md) — typed dictionaries, and `decode_as` to get models or your own types back. The [Models API](api/models.md) lists every generated class.
 - [Logging](logging.md) — enabling and shaping the library's log output.
 - [Threads and Event Loops](thread-safety.md) — what you can share between threads and tasks.
 - [Examples](examples.md) — runnable scripts for common tasks.

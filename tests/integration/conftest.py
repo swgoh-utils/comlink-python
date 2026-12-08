@@ -21,7 +21,8 @@ from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 
 Client = SwgohComlink | SwgohComlinkAsync
 
-COMLINK_URL = "http://localhost:3000"
+# Set COMLINK_URL to run against a Comlink that is not on this machine.
+COMLINK_URL = os.environ.get("COMLINK_URL", "http://localhost:3000")
 COMLINK_HMAC_URL = "http://localhost:3001"
 HMAC_ACCESS_KEY = os.environ.get("HMAC_ACCESS_KEY", "")
 HMAC_SECRET_KEY = os.environ.get("HMAC_SECRET_KEY", "")

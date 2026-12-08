@@ -32,8 +32,8 @@ spellings removed in v3. See [Deprecations](deprecations.md).
 
 | Exception | Raised when | Request sent? | What to do |
 |-----------|-------------|---------------|------------|
-| `SwgohComlinkValueError` | An argument has an invalid value, such as a bad allycode, an unknown league or a `url` without a host. Also raised when a response is over `max_response_bytes` or `max_game_data_bytes`. | No, except for a size limit | Fix the call. For a size limit, raise the limit. |
-| `SwgohComlinkTypeError` | An argument has the wrong type. | No | Fix the call. |
+| `SwgohComlinkValueError` | An argument has an invalid value, such as a bad allycode, an unknown league or a `url` without a host, or two arguments that cannot be combined. Also raised when a response is over `max_response_bytes` or `max_game_data_bytes`. | No, except for a size limit | Fix the call. For a size limit, raise the limit. |
+| `SwgohComlinkTypeError` | An argument has the wrong type, including a `decode_as` that is not a type msgspec can decode into. | No | Fix the call. |
 | `SwgohComlinkRateLimitError` | HTTP 429, or the game's `Rate exceeded!` refusal (sent as HTTP 502). | Yes, not carried out | Wait and repeat. A `RetryPolicy` does it for you. |
 | `SwgohComlinkUnavailableError` | HTTP 503: Comlink is busy or not ready. | Yes, not carried out | Wait and repeat. A `RetryPolicy` does it for you. |
 | `SwgohComlinkClientError` | Any other 4xx: Comlink rejected the request. | Yes, rejected | Do not repeat it unchanged. Read `detail`. |
@@ -42,7 +42,7 @@ spellings removed in v3. See [Deprecations](deprecations.md).
 | `SwgohComlinkTimeoutError` | A timeout ran out after the request was sent: sending it or waiting for the response. | Maybe | Comlink may have acted on it. Repeat only if that is safe. |
 | `SwgohComlinkConnectTimeoutError` | Connecting, or waiting for a pooled connection, timed out. | No | Same as `SwgohComlinkConnectionError`. |
 | `SwgohComlinkTransportError` | Any other network failure: the connection broke in transit, the server broke the HTTP protocol, too many redirects. | Maybe | Same as `SwgohComlinkTimeoutError`. |
-| `SwgohComlinkDecodeError` | A success response whose body is not UTF-8 JSON, or is a JSON scalar. | Yes, carried out | Report it; the service answered with something unexpected. |
+| `SwgohComlinkDecodeError` | A success response whose body is not UTF-8 JSON, or is a JSON scalar. With `decode_as`, a response that does not match the type. | Yes, carried out | Report it; the service answered with something unexpected. With `decode_as`, check the type against the message: see [Typed Responses](typed-responses.md#errors). |
 | `SwgohComlinkException` | Raised on its own in rare cases, such as a `/metadata` response that lacks the version a call needs. | Yes | Report it. |
 
 ## What `except SwgohComlinkException` catches
@@ -63,6 +63,8 @@ a subclass of the other, so `except SwgohComlinkValueError` does not catch a dec
   [Errors](api/statcalc.md#errors) in the StatCalc API.
 - `asyncio.CancelledError` and `KeyboardInterrupt`.
 - An `ImportError` at import time for a bad `SWGOH_COMLINK_HTTP_BACKEND`.
+- An `ImportError` from a call that passes `decode_as` when the optional `msgspec` package is not
+  installed. It is raised before any request is sent. See [Typed Responses](typed-responses.md#installing).
 
 A network failure never reaches your code as an `httpx2` exception. If you catch
 `SwgohComlinkException` where you used to catch `requests.RequestException`, you still see

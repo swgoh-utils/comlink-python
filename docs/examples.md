@@ -22,6 +22,7 @@ These examples use `SwgohComlink` — the synchronous client. Simple blocking ca
 | [`get_location_bundle_adv.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/get_location_bundle_adv.py) | Advanced localization bundle retrieval |
 | [`get_latest_game_data_version.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/get_latest_game_data_version.py) | Get current game data and language version strings |
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/search_for_guilds.py) | Search for guilds by name or criteria |
+| [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py) | Read `get_player()` and `get_guild()` as typed dictionaries, generated models or your own types |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_stats_local.py) | Calculate character stats locally using `StatCalc` |
 
 ### Quick start
@@ -52,6 +53,7 @@ These examples use `SwgohComlinkAsync` — the asynchronous client. Supports con
 | [`get_location_bundle.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_location_bundle.py) | Retrieve the full localization bundle (zipped or unzipped) |
 | [`get_latest_game_data_version.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/get_latest_game_data_version.py) | Get current game data and language version strings |
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/search_for_guilds.py) | Search for guilds by name or criteria |
+| [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py) | Read `get_player()` and `get_guild()` as typed dictionaries, generated models or your own types |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_stats_local.py) | Calculate character stats locally using `StatCalcAsync` |
 | [`concurrent_requests.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/concurrent_requests.py) | Fetch multiple players in parallel with `asyncio.gather()` |
 | [`streaming_guild_roster.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/streaming_guild_roster.py) | Fetch all guild members concurrently with `asyncio.TaskGroup` |

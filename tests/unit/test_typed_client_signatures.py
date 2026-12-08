@@ -16,7 +16,7 @@ import pytest
 import swgoh_comlink
 import swgoh_comlink.exceptions
 import swgoh_comlink.helpers
-from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, _base
+from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, _base, wire
 from swgoh_comlink._base import SwgohComlinkBase, param_alias
 from swgoh_comlink.helpers import Unit, get_unit_from_skill
 from tests.http_mock import HTTPMock
@@ -270,9 +270,9 @@ def test_class_level_aliases_are_the_decorated_methods(cls: type[Client], alias_
 def test_get_guild_types_and_alias_sync(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
     client = SwgohComlink()
-    assert_type(client.get_guild("g"), dict[str, Any])
+    assert_type(client.get_guild("g"), wire.Guild)
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(client.getGuild("g"), dict[str, Any])
+        assert_type(client.getGuild("g"), wire.Guild)
     legacy: dict[str, Any] = {"includeRecent": True}
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
         assert client.get_guild("g", **legacy) == {"id": "g"}
@@ -284,9 +284,9 @@ def test_get_guild_types_and_alias_sync(http_mock: HTTPMock) -> None:
 async def test_get_guild_types_and_alias_async(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
     client = SwgohComlinkAsync()
-    assert_type(await client.get_guild("g"), dict[str, Any])
+    assert_type(await client.get_guild("g"), wire.Guild)
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(await client.getGuild("g"), dict[str, Any])
+        assert_type(await client.getGuild("g"), wire.Guild)
     legacy: dict[str, Any] = {"includeRecent": True}
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
         assert await client.get_guild("g", **legacy) == {"id": "g"}

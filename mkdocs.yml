@@ -31,6 +31,7 @@ nav:
       - "Retries and Rate Limits": retries.md
       - "Errors": errors.md
       - "Fetching Game Data": game-data.md
+      - "Typed Responses": typed-responses.md
       - "Logging": logging.md
       - "Threads and Event Loops": thread-safety.md
       - "Examples": examples.md
@@ -39,6 +40,7 @@ nav:
       - "SwgohComlinkAsync": api/async.md
       - "StatCalc": api/statcalc.md
       - "Helpers": api/helpers.md
+      - "Models": api/models.md
       - "Exceptions": api/exceptions.md
 
 extra:

@@ -29,6 +29,9 @@ uv add swgoh_comlink
 pip install swgoh_comlink
 ```
 
+Decoding responses into typed objects with `decode_as` (see [Typed Responses](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md)) needs the optional
+`msgspec` extra: `uv add "swgoh_comlink[msgspec]"` or `pip install "swgoh_comlink[msgspec]"`.
+
 Full documentation, including the API reference, is at
 [swgoh-utils.github.io/comlink-python](https://swgoh-utils.github.io/comlink-python/).
 
@@ -44,7 +47,7 @@ player_data = comlink.get_player(allycode=245866537)
 player_name = player_data['name']
 guild_id = player_data['guildId']
 guild = comlink.get_guild(guild_id=guild_id)
-guild_name = guild['profile']['name']
+member_names = [member['playerName'] for member in guild['member']]
 ```
 
 With a custom comlink URL:
@@ -101,7 +104,7 @@ async with SwgohComlinkAsync() as comlink:
     player_name = player_data['name']
     guild_id = player_data['guildId']
     guild = await comlink.get_guild(guild_id=guild_id)
-    guild_name = guild['profile']['name']
+    member_names = [member['playerName'] for member in guild['member']]
 ```
 
 Without a context manager, call `aclose()` when done:
@@ -268,27 +271,29 @@ cache above, so it usually makes no request.
 
 ## Available Methods
 
-Methods available on both `SwgohComlink` and `SwgohComlinkAsync` (async methods use `await`):
+Methods available on both `SwgohComlink` and `SwgohComlinkAsync` (async methods use `await`). `decode_as` is
+keyword-only and optional; see
+[Typed Responses](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md):
 
 | Method | Description |
 |--------|-------------|
-| `get_player(allycode, player_id, enums)` | Get player data by allycode or player ID |
-| `get_player_arena(allycode, player_id, player_details_only, enums)` | Get player arena profile |
-| `get_guild(guild_id, include_recent_guild_activity_info, enums)` | Get guild data by guild ID |
-| `get_guilds_by_name(name, start_index, count, enums)` | Search guilds by name |
-| `get_guilds_by_criteria(search_criteria, start_index, count, enums)` | Search guilds by criteria |
-| `get_game_data(version, include_pve_units, request_segment, enums, items, device_platform, *, strip_empty)` | Get game data collections (select them with `items=DataItems...`; `strip_empty=True` drops the empty ones) |
-| `get_game_metadata(client_specs, enums)` | Get current game and localization versions |
-| `get_localization(localization_id, locale, unzip, enums)` | Get localization bundles |
-| `get_enums(refresh)` | Get game data enums (cached per game data version) |
-| `get_events(enums)` | Get current game events |
-| `get_leaderboard(leaderboard_type, league, division, ...)` | Get GAC leaderboard data |
-| `get_guild_leaderboard(leaderboard_id, count, enums)` | Get guild leaderboard data |
-| `get_unit_stats(request_payload, flags, language)` | Calculate unit stats via swgoh-stats |
+| `get_player(allycode, player_id, enums, *, decode_as)` | Get player data by allycode or player ID |
+| `get_player_arena(allycode, player_id, player_details_only, enums, *, decode_as)` | Get player arena profile |
+| `get_guild(guild_id, include_recent_guild_activity_info, enums, *, decode_as)` | Get guild data by guild ID |
+| `get_guilds_by_name(name, start_index, count, enums, *, decode_as)` | Search guilds by name |
+| `get_guilds_by_criteria(search_criteria, start_index, count, enums, *, decode_as)` | Search guilds by criteria |
+| `get_game_data(version, include_pve_units, request_segment, enums, items, device_platform, *, strip_empty, decode_as)` | Get game data collections (select them with `items=DataItems...`; `strip_empty=True` drops the empty ones) |
+| `get_game_metadata(client_specs, enums, *, decode_as)` | Get current game and localization versions |
+| `get_localization(localization_id, locale, unzip, enums, *, decode_as)` | Get localization bundles |
+| `get_enums(refresh, *, decode_as)` | Get game data enums (cached per game data version) |
+| `get_events(enums, *, decode_as)` | Get current game events |
+| `get_leaderboard(leaderboard_type, *, league, division, ..., decode_as)` | Get GAC leaderboard data |
+| `get_guild_leaderboard(leaderboard_id, count, enums, *, decode_as)` | Get guild leaderboard data |
+| `get_unit_stats(request_payload, flags, language, *, decode_as)` | Calculate unit stats via swgoh-stats |
 | `get_latest_game_data_version(refresh)` | Get latest game data and language versions (cached) |
 | `invalidate_version_cache()` | Discard cached versions so the next lookup re-fetches `/metadata` |
 | `get_name_spaces(only_compatible, enums)` | **Deprecated.** Comlink no longer has this route, so it answers HTTP 404. Warns, and is removed in v3 |
-| `get_segmented_content(content_name_space, accept_language, enums)` | Retrieve segmented content |
+| `get_segmented_content(content_name_space, accept_language, enums, *, decode_as)` | Retrieve segmented content |
 | `get_livez()` | Check that Comlink is alive (`{"status": "ok"}`). One attempt, never retried |
 | `get_readyz()` | Check that Comlink is ready to answer game requests. One attempt, never retried |
 
@@ -305,6 +310,47 @@ from swgoh_comlink import RetryPolicy, SwgohComlink
 
 comlink = SwgohComlink(retry=RetryPolicy(attempts=5, min_interval=0.4))
 ```
+
+## Typed Responses
+
+`get_player()` and `get_guild()` return dictionaries described by the `TypedDict`s in `swgoh_comlink.wire`, so an editor
+completes their keys and a type checker catches a misspelled one:
+
+```python
+from swgoh_comlink import SwgohComlink, wire
+
+
+def seven_star_count(player: wire.PlayerProfile) -> int:
+    return sum(unit["currentRarity"] == 7 for unit in player["rosterUnit"])
+
+
+with SwgohComlink() as comlink:
+    print(seven_star_count(comlink.get_player(allycode=245866537)))
+```
+
+Nothing changes at runtime, but a type checker may now report code that worked before. A function of yours annotated
+`dict[str, Any]` does not accept a `TypedDict`, and a nested object such as `guild["profile"]` can be `None`. See
+[If your type checker now reports errors](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md#if-your-type-checker-now-reports-errors).
+
+Most `get_` methods also take `decode_as`, which decodes the response into an instance of a class from
+`swgoh_comlink.models`, or of a type of your own that declares only the fields you read. It needs the optional
+`msgspec` extra, `pip install "swgoh_comlink[msgspec]"`:
+
+```python
+from swgoh_comlink import SwgohComlink, models
+
+with SwgohComlink() as comlink:
+    player = comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)
+
+print(player.name, len(player.roster_unit))
+```
+
+The generated classes describe the default `enums=False`: decoding an `enums=True` response into one raises
+`SwgohComlinkDecodeError`. `get_name_spaces()`, `get_livez()`, `get_readyz()` and `get_latest_game_data_version()` do
+not take `decode_as`.
+
+The [Typed Responses](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md) guide lists the class to pass for each method, shows how to declare your own types, and
+covers the errors `decode_as` can raise.
 
 ## Error Handling
 
@@ -329,6 +375,7 @@ The [`examples/`](https://github.com/swgoh-utils/comlink-python/tree/main/exampl
 | [`get_gac_brackets.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/get_gac_brackets.py) | Scan GAC brackets and search for a player |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_stats_local.py) | Calculate character stats locally with `StatCalc` |
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/search_for_guilds.py) | Search for guilds by name or criteria |
+| [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`guild_omicron_breakdown.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/guild_omicron_breakdown.py) | Report omicron adoption across a guild by game mode |
 
 ### Asynchronous ([`examples/Async/`](https://github.com/swgoh-utils/comlink-python/tree/main/examples/Async))
@@ -339,6 +386,7 @@ The [`examples/`](https://github.com/swgoh-utils/comlink-python/tree/main/exampl
 | [`concurrent_requests.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/concurrent_requests.py) | Fetch multiple players in parallel with `asyncio.gather()` |
 | [`streaming_guild_roster.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/streaming_guild_roster.py) | Fetch all guild members concurrently with `asyncio.TaskGroup` |
 | [`streaming_guild_roster_advanced.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/streaming_guild_roster_advanced.py) | Production-quality guild roster fetch with CLI args and retry logic |
+| [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`guild_omicron_breakdown.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/guild_omicron_breakdown.py) | Report omicron adoption across a guild, fetching member profiles concurrently |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_stats_local.py) | Calculate character stats locally with `StatCalcAsync` |
 

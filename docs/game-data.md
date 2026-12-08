@@ -254,9 +254,12 @@ loop's thread, so for a full game data fetch the decode alone stops the loop for
 seconds (the same release as above). Every other task waits, including timers and
 network I/O, so a bot can miss a heartbeat.
 
-You can avoid it in three ways:
+You can avoid or shorten it in four ways:
 
 - Request less, as above. Decoding takes longer the larger the response is.
+- Pass `decode_as` with a type that declares only the fields you read. The decode still runs on
+  the loop's thread, but it builds far less and finishes sooner. See
+  [Typed Responses](typed-responses.md#decode_as-with-your-own-type).
 - Run the fetch in a worker thread. One `SwgohComlink` can be shared between threads:
 
     ```python
