@@ -11,7 +11,12 @@ import msgspec
 import pytest
 
 from swgoh_comlink import StatCalc, StatCalcAsync, SwgohComlink, SwgohComlinkAsync, models, wire
-from swgoh_comlink.exceptions import SwgohComlinkClientError, SwgohComlinkDecodeError, SwgohComlinkTypeError
+from swgoh_comlink.exceptions import (
+    SwgohComlinkClientError,
+    SwgohComlinkDecodeError,
+    SwgohComlinkTypeError,
+    SwgohComlinkValueError,
+)
 from swgoh_comlink.helpers import OmicronBreakdown, get_omicron_breakdown
 from tests.http_mock import HTTPMock
 
@@ -179,6 +184,168 @@ async def test_the_default_path_does_not_need_msgspec(
     assert await call(comlink, "get_guild", "guild-id") == GUILD
 
 
+# ── decode_as on the other get_ methods ──────────────────────────────────
+
+
+class StatUnit(msgspec.Struct, rename="camel"):
+    definition_id: str
+
+
+GUILD_PROFILE = {"id": "guild-id", "name": "Test Guild", "memberCount": 2}
+
+# Each method that returns a response body: its arguments, a body the service could send, and a type to decode
+# it into. The arguments are chosen so the call makes exactly one request.
+DECODABLE = [
+    pytest.param(
+        "get_player_arena",
+        {"allycode": 123456789},
+        {"name": "Test Player", "allyCode": "123456789", "pvpProfile": [{"tab": 1, "rank": 5}]},
+        models.PlayerArenaProfile,
+        id="get_player_arena",
+    ),
+    pytest.param(
+        "get_guilds_by_name",
+        {"name": "Test"},
+        {"guild": [GUILD_PROFILE], "totalRecords": 1},
+        models.GuildSearchResults,
+        id="get_guilds_by_name",
+    ),
+    pytest.param(
+        "get_guilds_by_criteria",
+        {"search_criteria": {"minMemberCount": 1}},
+        {"guild": [GUILD_PROFILE], "totalRecords": 1},
+        models.GuildSearchResults,
+        id="get_guilds_by_criteria",
+    ),
+    pytest.param(
+        "get_leaderboard",
+        {"leaderboard_type": 4, "event_instance_id": "event:instance", "group_id": "group"},
+        {"player": [{"id": "p1", "name": "One", "power": 900}]},
+        models.LeaderboardResponse,
+        id="get_leaderboard",
+    ),
+    pytest.param(
+        "get_guild_leaderboard",
+        {"leaderboard_id": [{"leaderboardType": 0, "monthOffset": 0}]},
+        {"leaderboard": [{"resetTimestamp": "1700000000"}]},
+        models.GuildLeaderboardResponse,
+        id="get_guild_leaderboard",
+    ),
+    pytest.param(
+        "get_events",
+        {},
+        {"gameEvent": [{"descKey": "EVENT_DESC", "combatType": 1}]},
+        models.Events,
+        id="get_events",
+    ),
+    pytest.param(
+        "get_game_metadata",
+        {},
+        {"latestGamedataVersion": "0.37.1:abc", "latestLocalizationBundleVersion": "loc-1", "assetVersion": 4012},
+        models.GameMetadata,
+        id="get_game_metadata",
+    ),
+    pytest.param(
+        "get_game_data",
+        {"version": "0.37.1:abc"},
+        {"skill": [{"id": "skill-1", "nameKey": "SKILL_NAME", "isZeta": True}], "units": []},
+        models.GameData,
+        id="get_game_data",
+    ),
+    pytest.param(
+        "get_segmented_content",
+        {},
+        {"content": {"segments": []}},
+        models.SegmentedContentResponse,
+        id="get_segmented_content",
+    ),
+    # The three below have no generated model: the caller names the shape.
+    pytest.param(
+        "get_localization",
+        {"localization_id": "loc-1", "unzip": True},
+        {"Loc_ENG_US.txt": "KEY|Text", "Loc_Key_Mapping.txt": "1|KEY"},
+        dict[str, str],
+        id="get_localization",
+    ),
+    pytest.param(
+        "get_enums", {}, {"Rarity": {"ONE_STAR": 1, "SEVEN_STAR": 7}}, dict[str, dict[str, int]], id="get_enums"
+    ),
+    pytest.param(
+        "get_unit_stats",
+        {"request_payload": [{"definitionId": "BOSSK:SEVEN_STAR"}]},
+        [{"definitionId": "BOSSK:SEVEN_STAR"}],
+        list[StatUnit],
+        id="get_unit_stats",
+    ),
+]
+
+
+@pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
+async def test_decode_as_on_every_get_method(
+    comlink, call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
+) -> None:
+    http_mock.add_response(json=body)
+    result = await call(comlink, method, **arguments, decode_as=target)
+    if isinstance(target, type):
+        assert type(result) is target
+    assert _preserved(body, msgspec.to_builtins(result))
+    assert len(http_mock.get_requests()) == 1
+
+
+@pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
+async def test_decode_as_sends_the_same_request_on_every_get_method(
+    comlink, call, http_mock: HTTPMock, method: str, arguments: dict[str, Any], body: Any, target: Any
+) -> None:
+    http_mock.add_response(json=body, is_reusable=True)
+    await call(comlink, method, **arguments)
+    plain = http_mock.get_requests()[-1]
+    await call(comlink, method, **arguments, decode_as=target)
+    typed = http_mock.get_requests()[-1]
+    assert (plain.method, plain.url, plain.content) == (typed.method, typed.url, typed.content)
+
+
+@pytest.mark.parametrize(("method", "arguments", "body", "target"), DECODABLE)
+async def test_missing_msgspec_is_reported_before_a_request_on_every_get_method(
+    comlink,
+    call,
+    http_mock: HTTPMock,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    arguments: dict[str, Any],
+    body: Any,
+    target: Any,
+) -> None:
+    monkeypatch.setitem(sys.modules, "msgspec", None)
+    with pytest.raises(ImportError, match=r"swgoh_comlink\[msgspec\]"):
+        await call(comlink, method, **arguments, decode_as=target)
+    assert http_mock.get_requests() == []
+
+
+async def test_game_data_refuses_strip_empty_with_decode_as(comlink, call, http_mock: HTTPMock) -> None:
+    with pytest.raises(SwgohComlinkValueError, match="strip_empty .* cannot be combined with decode_as"):
+        await call(comlink, "get_game_data", version="0.37.1:abc", strip_empty=True, decode_as=models.GameData)
+    assert http_mock.get_requests() == []
+
+
+async def test_decoded_metadata_does_not_refresh_the_version_cache(comlink, call, http_mock: HTTPMock) -> None:
+    body = {"latestGamedataVersion": "0.37.1:abc", "latestLocalizationBundleVersion": "loc-1"}
+    http_mock.add_response(json=body, is_reusable=True)
+    metadata = await call(comlink, "get_game_metadata", decode_as=models.GameMetadata)
+    assert metadata.latest_gamedata_version == "0.37.1:abc"
+    # The versions were not cached from the decoded response, so asking for them fetches the metadata again.
+    assert await call(comlink, "get_latest_game_data_version") == {"game": "0.37.1:abc", "language": "loc-1"}
+    assert len(http_mock.get_requests()) == 2
+
+
+async def test_decoded_enums_are_fetched_every_time_and_not_cached(comlink, call, http_mock: HTTPMock) -> None:
+    http_mock.add_response(json={"Rarity": {"SEVEN_STAR": 7}}, is_reusable=True)
+    for _ in range(2):
+        assert await call(comlink, "get_enums", decode_as=dict[str, dict[str, int]]) == {"Rarity": {"SEVEN_STAR": 7}}
+    requests = http_mock.get_requests()
+    assert [request.url.path for request in requests] == ["/enums", "/enums"]
+    assert comlink.enums_cache.enums is None
+
+
 # ── The generated modules ────────────────────────────────────────────────
 
 
@@ -239,3 +406,31 @@ if TYPE_CHECKING:
         assert_type(await acalc.acalc_player_stats(player, datacron_id="d"), dict[str, Any])
         assert_type(await acalc.acalc_player_stats([player]), list[dict[str, Any]])
         assert_type(get_omicron_breakdown([player], game["skill"], game["units"]), OmicronBreakdown)
+
+    async def _typecheck_every_get_method(sync: SwgohComlink, aio: SwgohComlinkAsync) -> None:
+        """Without decode_as the return types are unchanged; with it, each call returns the type it was given."""
+        assert_type(sync.get_events(), dict[str, list[Any]])
+        assert_type(sync.get_game_data(), dict[str, Any])
+        assert_type(await aio.get_game_metadata(), dict[str, Any])
+        assert_type(await aio.get_leaderboard(6, league="kyber", division=1), dict[str, Any])
+        assert_type(sync.get_unit_stats([]), list[Any] | dict[str, Any])
+
+        assert_type(sync.get_player_arena(allycode=1, decode_as=models.PlayerArenaProfile), models.PlayerArenaProfile)
+        assert_type(sync.get_arena(allycode=1, decode_as=models.PlayerArenaProfile), models.PlayerArenaProfile)
+        assert_type(sync.get_guilds_by_name("n", decode_as=models.GuildSearchResults), models.GuildSearchResults)
+        assert_type(sync.get_guilds_by_criteria({}, decode_as=models.GuildSearchResults), models.GuildSearchResults)
+        assert_type(sync.get_leaderboard(4, decode_as=models.LeaderboardResponse), models.LeaderboardResponse)
+        assert_type(
+            sync.get_guild_leaderboard([], decode_as=models.GuildLeaderboardResponse), models.GuildLeaderboardResponse
+        )
+        assert_type(sync.get_events(decode_as=models.Events), models.Events)
+        assert_type(await aio.get_game_metadata(decode_as=models.GameMetadata), models.GameMetadata)
+        assert_type(await aio.get_game_data(decode_as=models.GameData), models.GameData)
+        assert_type((await aio.get_game_data(decode_as=models.GameData)).units[0].base_id, str)
+        assert_type(
+            await aio.get_segmented_content(decode_as=models.SegmentedContentResponse), models.SegmentedContentResponse
+        )
+        # A generic alias is a type too
+        assert_type(await aio.get_localization(unzip=True, decode_as=dict[str, str]), dict[str, str])
+        assert_type(sync.get_enums(decode_as=dict[str, dict[str, int]]), dict[str, dict[str, int]])
+        assert_type(sync.get_unit_stats([], decode_as=list[StatUnit]), list[StatUnit])

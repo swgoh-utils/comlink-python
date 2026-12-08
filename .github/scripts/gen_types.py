@@ -57,10 +57,22 @@ class Root:
 
 
 #: The endpoints to type. ``/player`` is named after the domain term for its response, because the spec's own
-#: ``Player`` schema is a different, larger shape.
+#: ``Player`` schema is a different, larger shape. A response that only wraps lists of other schemas is named
+#: ``...Response`` where the plain name is already a schema in the spec.
+#:
+#: Two JSON endpoints have no entry. ``/localization`` answers with one of two shapes, and the unzipped one
+#: is a map of file name to text: ``dict[str, str]``. ``/enums`` is a map of maps: ``dict[str, dict[str, int]]``.
 ROOTS: tuple[Root, ...] = (
     Root("/player", name="PlayerProfile"),
+    Root("/playerArena", name="PlayerArenaProfile"),
     Root("/guild", unwrap="guild"),
+    Root("/getGuilds", name="GuildSearchResults"),
+    Root("/getLeaderboard", name="LeaderboardResponse"),
+    Root("/getGuildLeaderboard", name="GuildLeaderboardResponse"),
+    Root("/getEvents", name="Events"),
+    Root("/metadata", name="GameMetadata"),
+    Root("/data", name="GameData"),
+    Root("/getSegmentedContent", name="SegmentedContentResponse"),
 )
 
 #: Keys Comlink sends only when the request asks for them.

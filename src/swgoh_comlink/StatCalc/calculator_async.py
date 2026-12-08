@@ -11,13 +11,15 @@ import weakref
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
-from typing import Any, ParamSpec, Self, TypeVar, overload
+from typing import TYPE_CHECKING, Any, ParamSpec, Self, TypeVar, overload
 
-from .. import wire
 from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
 from .calculator import _ACTIVE_CALL, _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
+
+if TYPE_CHECKING:
+    from .. import wire
 
 # Worker threads are named "<prefix>_<n>".
 _THREAD_NAME_PREFIX = "swgoh-statcalc"

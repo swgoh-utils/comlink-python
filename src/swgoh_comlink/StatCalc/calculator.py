@@ -9,9 +9,8 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Concatenate, ParamSpec, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar, overload
 
-from .. import wire
 from .._base import _warn_legacy_backend
 from .._http import httpx
 from ..exceptions import SwgohComlinkValueError
@@ -19,6 +18,9 @@ from ..helpers._stat_data import STATS as _CANONICAL_STATS
 from ._datacron import STAT_PERCENT_OF_BASE as _MOD_STAT_PERCENT_OF_BASE
 from ._datacron import STAT_SPLITS as _MOD_STAT_SPLITS
 from ._datacron import resolve_datacron_stats
+
+if TYPE_CHECKING:
+    from .. import wire
 
 # Largest game data body accepted, counted after any Content-Encoding is decoded
 # (gameData.json is about 1.6 MB).
