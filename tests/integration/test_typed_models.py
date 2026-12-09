@@ -7,12 +7,19 @@ responses, and there are recordings for five of the ten endpoints. These tests c
 service, once per client.
 
 The same methods are annotated as returning the ``wire`` TypedDict of the same name, which declares every key
-as present. The last tests check that the dictionary each one returns has them all.
+as present. The last tests check that the dictionary each one returns has them all. That holds only for the
+Comlink version the types were generated from: another version sends other keys (4.5.0 has no
+``overchargeDefinition`` collection, for one). So those tests are skipped unless the Comlink under test serves
+the description in ``docs/ref/openapi.json``.
 """
 
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.request
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 import msgspec
@@ -20,7 +27,7 @@ import pytest
 
 from swgoh_comlink import models, wire
 
-from .conftest import TEST_ALLYCODE, Client
+from .conftest import COMLINK_URL, TEST_ALLYCODE, Client
 
 pytestmark = pytest.mark.integration
 
@@ -82,6 +89,32 @@ async def test_game_data_decodes_into_its_generated_model(comlink: Client, call:
 
 # ── The default dictionaries against the TypedDicts they are annotated with ──
 
+GENERATED_FROM = Path(__file__).parents[2] / "docs" / "ref" / "openapi.json"
+
+
+def description_mismatch(live: dict[str, Any], committed: dict[str, Any]) -> str | None:
+    """Why the every-key tests do not apply to a Comlink serving *live*, or None when they do."""
+    if live.get("components", {}).get("schemas") == committed["components"]["schemas"]:
+        return None
+    live_version = live.get("info", {}).get("version", "unknown")
+    return (
+        f"this Comlink's /openapi.json (version {live_version}) differs from docs/ref/openapi.json "
+        f"(version {committed['info']['version']}), which the typed dictionaries were generated from"
+    )
+
+
+@pytest.fixture(scope="session")
+def same_comlink_as_the_types() -> None:
+    """Skip unless the Comlink under test serves the description the types were generated from."""
+    try:
+        with urllib.request.urlopen(f"{COMLINK_URL}/openapi.json", timeout=30) as response:  # noqa: S310
+            live = json.load(response)
+    except urllib.error.HTTPError as exc:
+        pytest.skip(f"this Comlink does not serve /openapi.json (HTTP {exc.code}), so it is not the version typed")
+    if reason := description_mismatch(live, json.loads(GENERATED_FROM.read_text(encoding="utf-8"))):
+        pytest.skip(reason)
+
+
 WIRE_CALLS = [
     pytest.param("get_player", {"allycode": TEST_ALLYCODE}, wire.PlayerProfile, id="player"),
     pytest.param("get_player_arena", {"allycode": TEST_ALLYCODE}, wire.PlayerArenaProfile, id="playerArena"),
@@ -116,6 +149,7 @@ WIRE_CALLS = [
 ]
 
 
+@pytest.mark.usefixtures("same_comlink_as_the_types")
 @pytest.mark.parametrize(("method", "args", "typed_dict"), WIRE_CALLS)
 async def test_a_default_response_has_every_key_of_its_typed_dictionary(
     comlink: Client, call: Call, method: str, args: dict[str, Any], typed_dict: type[Any]
@@ -126,6 +160,7 @@ async def test_a_default_response_has_every_key_of_its_typed_dictionary(
     assert msgspec.convert(response, type=typed_dict) == response
 
 
+@pytest.mark.usefixtures("same_comlink_as_the_types")
 async def test_a_default_guild_has_every_key_of_its_typed_dictionary(comlink: Client, call: Call) -> None:
     player = await call(comlink, "get_player", allycode=TEST_ALLYCODE)
     if not player["guildId"]:
@@ -135,6 +170,7 @@ async def test_a_default_guild_has_every_key_of_its_typed_dictionary(comlink: Cl
         assert msgspec.convert(guild, type=wire.Guild) == guild
 
 
+@pytest.mark.usefixtures("same_comlink_as_the_types")
 async def test_default_game_data_has_every_key_of_its_typed_dictionary(comlink: Client, call: Call) -> None:
     """With ``items``, the collections that were not requested are still sent, empty: no key is left out."""
     equipment_only = (await call(comlink, "get_enums"))["GameDataItemsEnum"]["EquipmentDefinitions"]
