@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from math import ceil, floor
 from typing import Any, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
 from ._utils import get_function_name
@@ -44,7 +46,8 @@ class ConquestFeat(TypedDict):
     challenge_id: str
 
 
-def calc_current_stamina(unit: dict[str, Any], pass_plus: bool = False) -> int:
+@rejects_models
+def calc_current_stamina(unit: Mapping[str, Any], pass_plus: bool = False) -> int:
     """
     Calculates the current stamina of a game unit based on the elapsed time since the last refresh.
     The calculation considers a unit's last recorded stamina value, the time that has passed since it
@@ -86,7 +89,10 @@ def calc_current_stamina(unit: dict[str, Any], pass_plus: bool = False) -> int:
     return min(floor(time_diff_minutes / 30 * acceleration_factor) + remaining_stamina, 100)
 
 
-def calc_stamina_full_time(unit: dict[str, Any], pass_plus: bool = False, *, now: datetime | None = None) -> datetime:
+@rejects_models
+def calc_stamina_full_time(
+    unit: Mapping[str, Any], pass_plus: bool = False, *, now: datetime | None = None
+) -> datetime:
     """Calculate when a unit's Conquest stamina reaches 100.
 
     Uses the same model as :func:`calc_current_stamina`: stamina regenerates 1 point every 30 minutes
@@ -139,11 +145,12 @@ def calc_stamina_full_time(unit: dict[str, Any], pass_plus: bool = False, *, now
     return datetime.fromtimestamp(last_refresh + minutes * 60, tz=UTC)
 
 
+@rejects_models
 def get_conquest_feats(
-    conquest_definitions: list[dict[str, Any]],
-    challenges: list[dict[str, Any]],
+    conquest_definitions: Sequence[Mapping[str, Any]],
+    challenges: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
-    artifact_definitions: list[dict[str, Any]] | None = None,
+    artifact_definitions: Sequence[Mapping[str, Any]] | None = None,
     *,
     conquest_id: str | None = None,
     difficulty: str | None = None,

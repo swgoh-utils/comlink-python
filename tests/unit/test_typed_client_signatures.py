@@ -323,20 +323,20 @@ def test_unknown_keyword_on_a_decorated_method_raises(cls: type[Client]) -> None
 def test_get_player_arena_types_sync(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=ARENA_URL, json={"name": "p"}, is_reusable=True)
     client = SwgohComlink()
-    assert_type(client.get_player_arena(allycode=123456789, player_details_only=True), dict[str, Any])
-    assert_type(client.get_arena(allycode=123456789), dict[str, Any])
+    assert_type(client.get_player_arena(allycode=123456789, player_details_only=True), wire.PlayerArenaProfile)
+    assert_type(client.get_arena(allycode=123456789), wire.PlayerArenaProfile)
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(client.getPlayerArenaProfile(allycode=123456789), dict[str, Any])
+        assert_type(client.getPlayerArenaProfile(allycode=123456789), wire.PlayerArenaProfile)
     client.close()
 
 
 async def test_get_player_arena_types_async(http_mock: HTTPMock) -> None:
     http_mock.add_response(url=ARENA_URL, json={"name": "p"}, is_reusable=True)
     client = SwgohComlinkAsync()
-    assert_type(await client.get_player_arena(allycode=123456789), dict[str, Any])
-    assert_type(await client.get_player_arena_profile(allycode=123456789), dict[str, Any])
+    assert_type(await client.get_player_arena(allycode=123456789), wire.PlayerArenaProfile)
+    assert_type(await client.get_player_arena_profile(allycode=123456789), wire.PlayerArenaProfile)
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(await client.getPlayerArena(allycode=123456789), dict[str, Any])
+        assert_type(await client.getPlayerArena(allycode=123456789), wire.PlayerArenaProfile)
     await client.aclose()
 
 

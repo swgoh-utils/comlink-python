@@ -21,7 +21,7 @@ These examples use the `SwgohComlinkAsync` async client. All methods must be `aw
 | `get_player.py` | Get a player's full profile including roster |
 | `get_player_arena_profile.py` | Get a player's arena/PvP profile |
 | `search_for_guilds.py` | Search for guilds by name or criteria |
-| `typed_responses.py` | Read `get_player()` and `get_guild()` as typed dictionaries, generated models or your own types |
+| `typed_responses.py` | Read responses as typed dictionaries, generated models or your own types |
 | `concurrent_requests.py` | Fetch multiple players in parallel with `asyncio.gather()` |
 | `streaming_guild_roster.py` | Fetch all guild members concurrently with `asyncio.TaskGroup` |
 | `streaming_guild_roster_advanced.py` | Production-quality guild roster fetch with CLI args, retry logic, and debug output |

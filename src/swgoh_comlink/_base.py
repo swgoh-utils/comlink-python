@@ -19,7 +19,7 @@ import sys
 import time
 import types
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Generic, ParamSpec, Self, TypedDict, TypeVar
@@ -937,7 +937,7 @@ class SwgohComlinkBase:
         return entry
 
     @staticmethod
-    def _versions_from_metadata(metadata: dict[str, Any]) -> tuple[str | None, str | None]:
+    def _versions_from_metadata(metadata: Mapping[str, Any]) -> tuple[str | None, str | None]:
         """Extract the (game, language) version strings from a /metadata response, if present."""
         game = metadata.get("latestGamedataVersion")
         language = metadata.get("latestLocalizationBundleVersion")

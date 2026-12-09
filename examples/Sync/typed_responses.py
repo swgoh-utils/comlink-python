@@ -1,6 +1,7 @@
 """
 typed_responses.py
-Three ways to work with a typed get_player() or get_guild() response.
+Three ways to work with a typed response, shown on get_player() and get_guild(), then on
+two of the other methods that have a response class.
 
   1. The default call. It still returns a plain dictionary, but the dictionary is annotated with the
      types in `swgoh_comlink.wire`, so an editor completes the keys and a type checker catches a
@@ -113,7 +114,8 @@ print(f"  {roster.name}: {len(below_max)} of {len(roster.roster_unit)} units are
 # ── A guild works the same way ────────────────────────────────────────────
 
 if typed.guild_id:
-    guild = comlink.get_guild(typed.guild_id, decode_as=models.Guild)
+    # Member names and galactic power are only sent with include_recent_guild_activity_info=True.
+    guild = comlink.get_guild(typed.guild_id, include_recent_guild_activity_info=True, decode_as=models.Guild)
     strongest = sorted(guild.member, key=lambda member: int(member.galactic_power), reverse=True)[:5]
 
     print("\n=== A guild, decoded into models.Guild ===")
@@ -121,3 +123,21 @@ if typed.guild_id:
         print(f"  {guild.profile.name}: {guild.profile.member_count} members")
     for member in strongest:
         print(f"  {member.player_name:<24} GP {int(member.galactic_power):>12,}")
+
+
+# ── Every method with a response class works the same way ─────────────────
+#
+# Each one returns a typed dictionary by default, and a model or your own
+# type with decode_as. The Typed Responses guide lists the class for each
+# method. Here the arena profile is read as a model, and the events as the
+# default typed dictionary (a wire.Events).
+
+arena = comlink.get_player_arena(allycode=ALLY_CODE, decode_as=models.PlayerArenaProfile)
+events = comlink.get_events()
+
+print("\n=== Other methods: get_player_arena() and get_events() ===")
+for profile in arena.pvp_profile:
+    print(f"  {arena.name}: arena tab {profile.tab}, rank {profile.rank}")
+print(f"  {len(events['gameEvent'])} events")
+for event in events["gameEvent"][:3]:
+    print(f"  {event['id']}")

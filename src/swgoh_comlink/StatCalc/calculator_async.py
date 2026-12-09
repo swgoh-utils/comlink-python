@@ -15,6 +15,7 @@ from typing import Any, ParamSpec, Self, TypeVar, overload
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
+from .._modelguard import rejects_models
 from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
 from .calculator import _ACTIVE_CALL, _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
@@ -338,6 +339,7 @@ class StatCalcAsync(StatCalc):
         """
         await self._run(None, self.set_game_data, game_data)
 
+    @rejects_models
     async def acalc_char_stats(
         self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -356,6 +358,7 @@ class StatCalcAsync(StatCalc):
         """
         return await self._run(None, self.calc_char_stats, unit, datacron)
 
+    @rejects_models
     async def acalc_ship_stats(
         self, unit: WireUnit | dict[str, Any], crew_member: list[WireUnit] | list[dict[str, Any]]
     ) -> dict[str, Any]:
@@ -373,6 +376,7 @@ class StatCalcAsync(StatCalc):
         """
         return await self._run(None, self.calc_ship_stats, unit, crew_member)
 
+    @rejects_models
     async def acalc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
         """Run :meth:`calc_roster_stats` on the calculator's worker threads.
 
@@ -399,6 +403,7 @@ class StatCalcAsync(StatCalc):
         self, players: list[WirePlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
     ) -> list[dict[str, Any]]: ...
 
+    @rejects_models
     async def acalc_player_stats(
         self,
         players: WirePlayerProfile | dict[str, Any] | list[WirePlayerProfile] | list[dict[str, Any]],

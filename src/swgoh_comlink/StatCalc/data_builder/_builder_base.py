@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+from collections.abc import Mapping
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ class GameDataBuilderBase:
     """
 
     @staticmethod
-    def _build_game_data(raw: dict[str, Any]) -> dict[str, Any]:
+    def _build_game_data(raw: Mapping[str, Any]) -> dict[str, Any]:
         """Transform a raw Comlink ``get_game_data()`` response.
 
         Args:

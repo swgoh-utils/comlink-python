@@ -313,8 +313,12 @@ comlink = SwgohComlink(retry=RetryPolicy(attempts=5, min_interval=0.4))
 
 ## Typed Responses
 
-`get_player()` and `get_guild()` return dictionaries described by the `TypedDict`s in `swgoh_comlink.wire`, so an editor
-completes their keys and a type checker catches a misspelled one:
+Eleven methods have a response class, among them `get_player()`, `get_guild()`, `get_player_arena()`, `get_events()`
+and `get_game_data()`. Each class is a `TypedDict` in `swgoh_comlink.wire` and a model of the same name in
+`swgoh_comlink.models`.
+
+Each of them returns a dictionary described by its `wire` class, so an editor completes its keys and a type checker
+catches a misspelled one:
 
 ```python
 from swgoh_comlink import SwgohComlink, wire
@@ -326,31 +330,36 @@ def seven_star_count(player: wire.PlayerProfile) -> int:
 
 with SwgohComlink() as comlink:
     print(seven_star_count(comlink.get_player(allycode=245866537)))
+    print(len(comlink.get_events()["gameEvent"]))
 ```
 
 Nothing changes at runtime, but a type checker may now report code that worked before. A function of yours annotated
-`dict[str, Any]` does not accept a `TypedDict`, and a nested object such as `guild["profile"]` can be `None`. See
+`dict[str, Any]` does not accept a `TypedDict`, and a nested object such as `guild["profile"]` can be `None`. The
+library's own helpers and `StatCalc` accept the typed values. See
 [If your type checker now reports errors](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md#if-your-type-checker-now-reports-errors).
 
-Most `get_` methods also take `decode_as`, which decodes the response into an instance of a class from
-`swgoh_comlink.models`, or of a type of your own that declares only the fields you read. It needs the optional
-`msgspec` extra, `pip install "swgoh_comlink[msgspec]"`:
+All eleven also take `decode_as`, which decodes the response
+into an instance of the method's class from `swgoh_comlink.models`, or of a type of your own that declares only the
+fields you read. It needs the optional `msgspec` extra, `pip install "swgoh_comlink[msgspec]"`:
 
 ```python
 from swgoh_comlink import SwgohComlink, models
 
 with SwgohComlink() as comlink:
     player = comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)
+    events = comlink.get_events(decode_as=models.Events)
 
-print(player.name, len(player.roster_unit))
+print(player.name, len(player.roster_unit), len(events.game_event))
 ```
 
 The generated classes describe the default `enums=False`: decoding an `enums=True` response into one raises
-`SwgohComlinkDecodeError`. `get_name_spaces()`, `get_livez()`, `get_readyz()` and `get_latest_game_data_version()` do
-not take `decode_as`.
+`SwgohComlinkDecodeError`. `get_localization()`, `get_enums()` and `get_unit_stats()` have no class but take
+`decode_as` with a type you name. `get_name_spaces()`, `get_livez()`, `get_readyz()` and
+`get_latest_game_data_version()` do not take `decode_as`.
 
-The [Typed Responses](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md) guide lists the class to pass for each method, shows how to declare your own types, and
-covers the errors `decode_as` can raise.
+The [Typed Responses](https://github.com/swgoh-utils/comlink-python/blob/main/docs/typed-responses.md) guide lists the class for each method, shows how to declare your own types, and
+covers the errors `decode_as` can raise. [Why Switch to Typed Responses?](https://github.com/swgoh-utils/comlink-python/blob/main/docs/why-typed-responses.md)
+gives the reasons to use them and what they cost.
 
 ## Error Handling
 
