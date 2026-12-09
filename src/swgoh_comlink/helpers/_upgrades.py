@@ -7,6 +7,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
 from ._stat_data import ITEM_TYPES
@@ -252,6 +253,7 @@ def _build_craft_tree(
     return node
 
 
+@rejects_models
 def get_unit_gear_tiers(units: Sequence[Mapping[str, Any]], base_id: str) -> list[GearTier]:
     """List the gear a character slots at each gear tier.
 
@@ -297,6 +299,7 @@ def get_unit_gear_tiers(units: Sequence[Mapping[str, Any]], base_id: str) -> lis
     return result
 
 
+@rejects_models
 def get_gear_craft_tree(
     equipment: Sequence[Mapping[str, Any]],
     recipes: Sequence[Mapping[str, Any]],
@@ -343,6 +346,7 @@ def get_gear_craft_tree(
     return _build_craft_tree(piece_map, recipe_map, equipment_id, 1, localization, func_name, ())
 
 
+@rejects_models
 def get_relic_promotion_costs(
     tables: Sequence[Mapping[str, Any]], recipes: Sequence[Mapping[str, Any]]
 ) -> list[RelicPromotionCost]:
@@ -398,6 +402,7 @@ def get_relic_promotion_costs(
     ]
 
 
+@rejects_models
 def get_ability_upgrade_costs(
     units: Sequence[Mapping[str, Any]],
     skills: Sequence[Mapping[str, Any]],
@@ -467,6 +472,7 @@ def get_ability_upgrade_costs(
     return result
 
 
+@rejects_models
 def sum_upgrade_costs(
     costs: Iterable[Mapping[str, Any]],
     equipment: Sequence[Mapping[str, Any]] | None = None,

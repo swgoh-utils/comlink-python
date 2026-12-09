@@ -13,6 +13,7 @@ from typing import Any, Concatenate, ParamSpec, TypeVar, cast, overload
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
+from .._modelguard import rejects_models
 from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkValueError
 from ..helpers._stat_data import STATS as _CANONICAL_STATS
@@ -344,6 +345,7 @@ class StatCalc:
             len(data.mod_set_data),
         )
 
+    @rejects_models
     @_one_game_data
     def calc_char_stats(
         self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
@@ -387,6 +389,7 @@ class StatCalc:
 
         return unit
 
+    @rejects_models
     @_one_game_data
     def calc_ship_stats(
         self, unit: WireUnit | dict[str, Any], crew_member: list[WireUnit] | list[dict[str, Any]]
@@ -426,6 +429,7 @@ class StatCalc:
 
         return unit
 
+    @rejects_models
     @_one_game_data
     def calc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
         """Calculate stats for all units in a roster-like payload.
@@ -521,6 +525,7 @@ class StatCalc:
         self, /, players: list[WirePlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
     ) -> list[dict[str, Any]]: ...
 
+    @rejects_models
     @_one_game_data
     def calc_player_stats(
         self,
@@ -591,6 +596,7 @@ class StatCalc:
             total[stat_id] = total.get(stat_id, 0) + value
         return total
 
+    @rejects_models
     @_one_game_data
     def calc_char_gp(self, char: WireUnit | dict[str, Any]) -> int:
         """Calculate GP for a character.
@@ -604,6 +610,7 @@ class StatCalc:
         self._require_game_data()
         return self._calc_char_gp(self._normalize_char(cast(dict[str, Any], char)))
 
+    @rejects_models
     @_one_game_data
     def calc_ship_gp(self, ship: WireUnit | dict[str, Any], crew: list[WireUnit] | list[dict[str, Any]]) -> int:
         """Calculate GP for a ship.

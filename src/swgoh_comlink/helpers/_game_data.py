@@ -14,6 +14,7 @@ from dataclasses import dataclass, fields
 from math import floor
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._utils import _client_kind, get_function_name
 
@@ -31,6 +32,7 @@ _SEVEN_STAR = (7, "SEVEN_STAR")
 _Record = TypeVar("_Record", bound=Mapping[str, Any])
 
 
+@rejects_models
 def get_raid_leaderboard_ids(campaign_data: Sequence[Mapping[str, Any]]) -> list[str]:
     """
     Extracts and returns the raid leaderboard IDs from the provided campaign data.
@@ -279,6 +281,7 @@ async def async_get_localization_dictionary(
     return await asyncio.to_thread(_parse_localization_bundle, bundle, language, limits)
 
 
+@rejects_models
 def get_playable_units(units_collection: Sequence[_Record]) -> list[_Record]:
     """Return the playable units from the game data 'units' collection, one seven-star row per unit.
 
@@ -307,6 +310,7 @@ def get_playable_units(units_collection: Sequence[_Record]) -> list[_Record]:
     ]
 
 
+@rejects_models
 def get_current_datacron_sets(datacron_list: Sequence[_Record]) -> list[_Record]:
     """Get the currently active datacron sets
 
@@ -331,6 +335,7 @@ def get_current_datacron_sets(datacron_list: Sequence[_Record]) -> list[_Record]
     return current_datacron_sets
 
 
+@rejects_models
 def get_datacron_dismantle_value(
     datacron: Mapping[str, Any],
     datacron_set_list: Sequence[Mapping[str, Any]],
@@ -381,6 +386,7 @@ def get_datacron_dismantle_value(
     return dismantle_materials
 
 
+@rejects_models
 def get_datacron_dismantle_total(
     datacrons: Sequence[Mapping[str, Any]],
     datacron_set_list: Sequence[Mapping[str, Any]],

@@ -7,6 +7,7 @@ from collections.abc import Coroutine
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, overload
 
+from .._modelguard import rejects_models
 from .._wiretypes import WireGuild
 from ..exceptions import SwgohComlinkValueError
 from ._utils import _client_kind, get_function_name, sanitize_allycode
@@ -199,6 +200,7 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
+@rejects_models
 def get_guild_activity(guild: WireGuild | dict[str, Any]) -> GuildActivity:
     """Summarize a guild's recent Territory Battles, Territory Wars and raid, and its members.
 

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from math import ceil, floor
 from typing import Any, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
 from ._utils import get_function_name
@@ -45,6 +46,7 @@ class ConquestFeat(TypedDict):
     challenge_id: str
 
 
+@rejects_models
 def calc_current_stamina(unit: Mapping[str, Any], pass_plus: bool = False) -> int:
     """
     Calculates the current stamina of a game unit based on the elapsed time since the last refresh.
@@ -87,6 +89,7 @@ def calc_current_stamina(unit: Mapping[str, Any], pass_plus: bool = False) -> in
     return min(floor(time_diff_minutes / 30 * acceleration_factor) + remaining_stamina, 100)
 
 
+@rejects_models
 def calc_stamina_full_time(
     unit: Mapping[str, Any], pass_plus: bool = False, *, now: datetime | None = None
 ) -> datetime:
@@ -142,6 +145,7 @@ def calc_stamina_full_time(
     return datetime.fromtimestamp(last_refresh + minutes * 60, tz=UTC)
 
 
+@rejects_models
 def get_conquest_feats(
     conquest_definitions: Sequence[Mapping[str, Any]],
     challenges: Sequence[Mapping[str, Any]],

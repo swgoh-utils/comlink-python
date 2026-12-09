@@ -7,6 +7,7 @@ import re
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._constants import Constants
 from ._localization import _localize
@@ -297,6 +298,7 @@ def _campaign_missions(
     }
 
 
+@rejects_models
 def get_tb_star_thresholds(
     territory_battle_definitions: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
@@ -358,6 +360,7 @@ def get_tb_star_thresholds(
     return result
 
 
+@rejects_models
 def get_tb_mission_requirements(
     territory_battle_definitions: Sequence[Mapping[str, Any]],
     campaigns: Sequence[Mapping[str, Any]],
@@ -479,6 +482,7 @@ def get_tb_mission_requirements(
     return result
 
 
+@rejects_models
 def get_tb_mission_scores(
     territory_battle_definitions: Sequence[Mapping[str, Any]],
     tables: Sequence[Mapping[str, Any]],
@@ -584,6 +588,7 @@ def _platoon(platoon: Mapping[str, Any]) -> TBPlatoon:
     }
 
 
+@rejects_models
 def get_tb_platoon_definitions(
     territory_battle_definitions: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,

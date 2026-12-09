@@ -150,9 +150,10 @@ The [Migration Guide](migration.md#12-typed-responses) lists each report and its
 `swgoh_comlink[msgspec]`. Calls without `decode_as` never import it.
 
 **A model is not a dictionary.** `StatCalc` and the helper functions take the dictionaries,
-not the models: `calc_player_stats()` raises `TypeError` when given one. Convert first with
-`msgspec.to_builtins()`. For a recorded player with 386 units, that gave the same stats and
-galactic power as the dictionary Comlink sent:
+not the models. Given a model, they raise `SwgohComlinkTypeError` with a message that names
+the argument and says what to do. Convert first with `msgspec.to_builtins()`. For a recorded
+player with 386 units, that gave the same stats and galactic power as the dictionary Comlink
+sent:
 
 ```python
 import msgspec

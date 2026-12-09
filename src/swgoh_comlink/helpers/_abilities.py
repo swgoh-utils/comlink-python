@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize, parse_swgoh_string
 from ._utils import get_function_name
@@ -149,6 +150,7 @@ def _build_ability(
     }
 
 
+@rejects_models
 def get_unit_abilities(
     units: Sequence[Mapping[str, Any]],
     skills: Sequence[Mapping[str, Any]],

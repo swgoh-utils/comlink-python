@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple, TypedDict
 
+from .._modelguard import rejects_models
 from .._wiretypes import WirePlayerProfile
 from ..exceptions import SwgohComlinkValueError
 from ._game_data import get_playable_units
@@ -45,6 +46,7 @@ class Unit(NamedTuple):
     nameKey: str | None
 
 
+@rejects_models
 def get_tw_omicrons(skill_list: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Return a list of territory war omicrons
 
@@ -64,6 +66,7 @@ def get_tw_omicrons(skill_list: Sequence[Mapping[str, Any]]) -> list[dict[str, A
     return get_omicron_skills(skill_list, 8)
 
 
+@rejects_models
 def get_omicron_skills(
     skill_list: Sequence[Mapping[str, Any]], omicron_type: int | list[int] | list[str]
 ) -> list[dict[str, Any]]:
@@ -98,6 +101,7 @@ def get_omicron_skills(
     ]
 
 
+@rejects_models
 def get_omicron_skill_tier(skill: Mapping[str, Any]) -> int | None:
     """
     Return the omicron tier index for the given skill.
@@ -122,6 +126,7 @@ def get_omicron_skill_tier(skill: Mapping[str, Any]) -> int | None:
     return _omicron_tier_index(skill)
 
 
+@rejects_models
 def is_omicron_skill(
     omicron_skill_list: Sequence[Mapping[str, Any]],
     skill_id: str | None = None,
@@ -179,6 +184,7 @@ def is_omicron_skill(
     return result
 
 
+@rejects_models
 def get_unit_from_skill(unit_list: Sequence[Mapping[str, Any]], skill: str) -> Unit | None:
     """
     Extracts the base ID and name key of a unit from a list of units based on a specific skill.
@@ -330,6 +336,7 @@ def _read_profile(profile: Mapping[str, Any]) -> tuple[set[str], dict[str, int]]
     return owned, tiers
 
 
+@rejects_models
 def get_omicron_breakdown(
     player_profiles: list[WirePlayerProfile] | list[dict[str, Any]],
     skill_list: Sequence[Mapping[str, Any]],

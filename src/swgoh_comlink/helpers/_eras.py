@@ -7,11 +7,13 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._utils import get_function_name
 from ._wire import as_int, as_list, base_id
 
 
+@rejects_models
 def get_era_units(
     eras: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     era_id: str | None = None,

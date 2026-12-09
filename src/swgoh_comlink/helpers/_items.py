@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
 from ._stat_data import CURRENCY_NAMES, CURRENCY_TYPES, ITEM_TYPES, MOD_SET_IDS, MOD_SLOTS, UNIT_RARITY_NAMES
@@ -168,6 +169,7 @@ def _names_by_id(records: Sequence[Mapping[str, Any]], localization: dict[str, s
     }
 
 
+@rejects_models
 def get_data_disc_names(
     artifact_definitions: Sequence[Mapping[str, Any]], localization: dict[str, str] | None = None
 ) -> dict[str, str]:
@@ -203,6 +205,7 @@ def get_data_disc_names(
     return _names_by_id(artifact_definitions, localization)
 
 
+@rejects_models
 def get_player_title_names(
     player_titles: Sequence[Mapping[str, Any]], localization: dict[str, str] | None = None
 ) -> dict[str, str]:
@@ -251,6 +254,7 @@ def _mod_set_names(stat_mod_sets: Sequence[Mapping[str, Any]], localization: dic
     return names
 
 
+@rejects_models
 def get_mod_catalog(
     stat_mods: Sequence[Mapping[str, Any]],
     stat_mod_sets: Sequence[Mapping[str, Any]],
@@ -508,6 +512,7 @@ class ItemNames:
         return default if name is None else name
 
 
+@rejects_models
 def get_named_rewards(rewards: Sequence[Mapping[str, Any]], item_names: ItemNames) -> list[NamedReward]:
     """Read a reward preview list into named rewards.
 

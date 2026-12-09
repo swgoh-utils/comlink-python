@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, overload
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._utils import get_function_name
 
@@ -33,6 +34,7 @@ def get_game_config(metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], k
 def get_game_config(metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str) -> str | None: ...
 
 
+@rejects_models
 def get_game_config(
     metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str | None = None
 ) -> dict[str, str] | str | None:
@@ -75,6 +77,7 @@ def get_game_config(
     return config
 
 
+@rejects_models
 def get_game_config_int(
     metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str, default: int | None = None
 ) -> int | None:

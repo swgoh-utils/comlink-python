@@ -33,7 +33,7 @@ spellings removed in v3. See [Deprecations](deprecations.md).
 | Exception | Raised when | Request sent? | What to do |
 |-----------|-------------|---------------|------------|
 | `SwgohComlinkValueError` | An argument has an invalid value, such as a bad allycode, an unknown league or a `url` without a host, or two arguments that cannot be combined. Also raised when a response is over `max_response_bytes` or `max_game_data_bytes`. | No, except for a size limit | Fix the call. For a size limit, raise the limit. |
-| `SwgohComlinkTypeError` | An argument has the wrong type, including a `decode_as` that is not a type msgspec can decode into. | No | Fix the call. |
+| `SwgohComlinkTypeError` | An argument has the wrong type, including a `decode_as` that is not a type msgspec can decode into, and a `decode_as` model passed to `StatCalc` or a helper function, which read dictionaries. | No | Fix the call. |
 | `SwgohComlinkRateLimitError` | HTTP 429, or the game's `Rate exceeded!` refusal (sent as HTTP 502). | Yes, not carried out | Wait and repeat. A `RetryPolicy` does it for you. |
 | `SwgohComlinkUnavailableError` | HTTP 503: Comlink is busy or not ready. | Yes, not carried out | Wait and repeat. A `RetryPolicy` does it for you. |
 | `SwgohComlinkClientError` | Any other 4xx: Comlink rejected the request. | Yes, rejected | Do not repeat it unchanged. Read `detail`. |
@@ -59,7 +59,7 @@ a subclass of the other, so `except SwgohComlinkValueError` does not catch a dec
 
 - A `SwgohComlinkDeprecationWarning` that a warning filter has turned into an error: it is a
   `FutureWarning`, not a `SwgohComlinkException`.
-- Built-in exceptions from `StatCalc` (`KeyError`, `ValueError`, `RuntimeError`). See
+- Built-in exceptions from `StatCalc` (`KeyError`, `ValueError`, `TypeError`, `RuntimeError`). See
   [Errors](api/statcalc.md#errors) in the StatCalc API.
 - `asyncio.CancelledError` and `KeyboardInterrupt`.
 - An `ImportError` at import time for a bad `SWGOH_COMLINK_HTTP_BACKEND`.
