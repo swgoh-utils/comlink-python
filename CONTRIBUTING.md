@@ -111,7 +111,7 @@ Some tests (integration tests) require a running swgoh-comlink instance. The eas
 ```bash
 docker run -d --name swgoh-comlink -p 3000:3000 \
   -e APP_NAME=comlink-python-dev \
-  ghcr.io/swgoh-utils/swgoh-comlink:4.5.0
+  ghcr.io/swgoh-utils/swgoh-comlink:4.6.0
 ```
 
 This starts comlink on `http://localhost:3000`, which is the default URL the library connects to. CI pins the same image tag (see `.github/workflows/integration.yml`).

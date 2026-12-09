@@ -29,15 +29,19 @@ jobs:
       # commit of ours, so a red suite carries no information about the change under test.
       # Bump this tag on purpose, and keep both services on the same tag.
       # 4.4.2 fixes the /data fetch that 4.4.0 and 4.4.1 could not complete.
+      # The tag also decides which typed-response tests run: the ones that check a response
+      # has every key its TypedDict declares are skipped unless this Comlink serves the
+      # /openapi.json committed as docs/ref/openapi.json. Bump both together: fetch the new
+      # description, then run .github/scripts/gen_types.py.
       comlink:
-        image: ghcr.io/swgoh-utils/swgoh-comlink:4.5.0
+        image: ghcr.io/swgoh-utils/swgoh-comlink:4.6.0
         env:
           APP_NAME: comlink-python-integration-tests
         ports:
           - 3000:3000
 
       comlink-hmac:
-        image: ghcr.io/swgoh-utils/swgoh-comlink:4.5.0
+        image: ghcr.io/swgoh-utils/swgoh-comlink:4.6.0
         env:
           APP_NAME: comlink-python-hmac-integration-tests
           ACCESS_KEY: ${{ secrets.COMLINK_ACCESS_KEY }}
