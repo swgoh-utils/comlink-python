@@ -141,10 +141,139 @@ response that does not match:
 A [generated model](#decode_as-with-a-generated-model) is more forgiving: it uses a default
 for a key the response leaves out.
 
+### Checking your code with a type checker
+
+The package ships its annotations, so a type checker reads them from the installed package
+and checks code you have already written. The samples here use
+[ty](https://docs.astral.sh/ty/); mypy and pyright read the same annotations. From the root
+of your project:
+
+```bash
+uv add --dev ty
+uv run ty check
+```
+
+ty looks for `swgoh_comlink` in the project's virtual environment. If yours is somewhere
+else, pass its path with `--python`. The command exits with an error status when it reports
+an error, so it can run in CI. `--output-format concise` prints one line per report.
+
+Take this file, written before the responses were typed. It misspells `rosterUnit` three
+times and `currentTier` once, and reads into two objects that can be `None`:
+
+```python
+import json
+from typing import Any
+
+from swgoh_comlink import SwgohComlink
+
+
+def unit_count(profile: dict[str, Any]) -> int:
+    return len(profile["rosterUnits"])
+
+
+def relic_tiers(profile):
+    return [unit["relic"]["currentTeir"] for unit in profile["rosterUnit"]]
+
+
+with SwgohComlink() as comlink:
+    player = comlink.get_player(allycode=245866537)
+    guild = comlink.get_guild(guild_id=player["guildId"])
+
+print(player["rosterUnits"])
+print(guild["profile"]["name"])
+print(unit_count(player), relic_tiers(player))
+
+with open("player.json") as file:
+    cached = json.load(file)
+print(cached["rosterUnits"])
+```
+
+With no changes, ty reports three things:
+
+```text
+report.py:19:14: error[invalid-typed-dict-key] Unknown key "rosterUnits" for TypedDict `PlayerProfile` - did you mean "rosterUnit"?
+report.py:20:7: error[not-subscriptable] Cannot subscript object of type `None` with no `__getitem__` method
+report.py:21:18: error[invalid-argument-type] Argument to function `unit_count` is incorrect: Expected `dict[str, Any]`, found `PlayerProfile`
+```
+
+The first two are mistakes in code that uses a response directly. The third is not a
+mistake at runtime: it marks a function whose annotation hides the response's type. The
+other mistakes are not reported, because the types do not reach them:
+
+| Code | Checked? | To have it checked |
+|------|----------|--------------------|
+| A value used directly from one of the [eleven methods](#which-methods-have-typed-responses) | Yes | Nothing |
+| The body of a function whose parameter has no annotation | No | Annotate the parameter with the `wire` class |
+| The body of a function whose parameter is annotated `dict[str, Any]` | No, and each call that passes a response is reported | Annotate the parameter with the `wire` class |
+| A response read back from a file, a cache or a database, such as with `json.load()` | No | Annotate the variable with the `wire` class |
+| The result of a call with `enums=True`, or of `get_game_data(strip_empty=True)` | No | Nothing describes these. Check the code against a call without the argument |
+
+So fix the first reports, then name the `wire` class in each place the response is handed
+on:
+
+```diff
+-from typing import Any
+-
+-from swgoh_comlink import SwgohComlink
++from swgoh_comlink import SwgohComlink, wire
+
+-def unit_count(profile: dict[str, Any]) -> int:
++def unit_count(profile: wire.PlayerProfile) -> int:
+
+-def relic_tiers(profile):
++def relic_tiers(profile: wire.PlayerProfile) -> list[int]:
+
+-print(player["rosterUnits"])
+-print(guild["profile"]["name"])
++print(player["rosterUnit"])
++if guild["profile"] is not None:
++    print(guild["profile"]["name"])
+
+-    cached = json.load(file)
++    cached: wire.PlayerProfile = json.load(file)
+```
+
+Each annotation turns the checking on for the code behind it, so the next run reports what
+was hidden:
+
+```text
+report.py:7:24: error[invalid-typed-dict-key] Unknown key "rosterUnits" for TypedDict `PlayerProfile` - did you mean "rosterUnit"?
+report.py:11:13: error[not-subscriptable] Cannot subscript object of type `None` with no `__getitem__` method
+report.py:11:27: error[invalid-typed-dict-key] Unknown key "currentTeir" for TypedDict `Relic` (subscripted object has type `Relic | None`)
+report.py:25:14: error[invalid-typed-dict-key] Unknown key "rosterUnits" for TypedDict `PlayerProfile` - did you mean "rosterUnit"?
+```
+
+Repeat until a run reports nothing. An annotation on a value read from a file is a claim,
+not a check: the type checker takes your word that the file holds a player. To have the
+value itself checked, read it with `msgspec.json.decode(data, type=wire.PlayerProfile)`,
+which applies the rules in
+[Checking a dictionary as it is decoded](#checking-a-dictionary-as-it-is-decoded). Those
+rules require every declared key, so a file saved before Comlink added a key is refused.
+
+To see whether the types reach a value, ask for its type:
+
+```python
+from typing import reveal_type
+
+from swgoh_comlink import SwgohComlink
+
+with SwgohComlink() as comlink:
+    reveal_type(comlink.get_player(allycode=245866537))
+    reveal_type(comlink.get_player(allycode=245866537, enums=True))
+```
+
+```text
+report.py:6:17: info[revealed-type] Revealed type: `PlayerProfile`
+report.py:7:17: info[revealed-type] Revealed type: `dict[str, Any]`
+```
+
+A value shown as `dict[str, Any]`, `Any` or `Unknown` is not checked.
+
 ### If your type checker now reports errors
 
-A `TypedDict` is not a `dict[str, Any]` to a type checker, so a function of yours that is
-annotated `dict` or `dict[str, Any]` no longer accepts what these methods return. One
+This section explains each kind of report. A `TypedDict` is not a `dict[str, Any]` to a type
+checker, so a function of yours that is annotated `dict` or `dict[str, Any]` no longer
+accepts what these methods return. One
 annotated `list[dict[str, Any]]` no longer accepts a list out of a response, such as
 `game_data["units"]`. Nothing is wrong at runtime. Annotate the function with the `wire` type,
 such as `list[wire.UnitDef]`. If it only reads the value, `collections.abc.Mapping[str, Any]`

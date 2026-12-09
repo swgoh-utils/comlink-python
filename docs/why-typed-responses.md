@@ -208,6 +208,8 @@ one that gains the most:
 
 1. Upgrade, run your type checker, and fix what it reports about the results of the eleven
    methods. This step needs no new dependency.
+   [Checking your code with a type checker](typed-responses.md#checking-your-code-with-a-type-checker)
+   shows the command, and which code stays unchecked until you annotate it.
 2. Install `swgoh_comlink[msgspec]`.
 3. Pick one call to any method that has a response class. Pass `decode_as` and change the
    code that reads its result from keys to attributes.

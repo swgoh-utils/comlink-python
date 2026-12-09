@@ -664,6 +664,9 @@ Calls with `enums=True` are still annotated as plain dictionaries, and so is
 
 The library's own functions take the typed values without a cast: see
 [If your type checker now reports errors](typed-responses.md#if-your-type-checker-now-reports-errors).
+To find these reports in your own code, and the code a type checker does not reach until you
+annotate it, see
+[Checking your code with a type checker](typed-responses.md#checking-your-code-with-a-type-checker).
 
 ### Helper function parameters
 
