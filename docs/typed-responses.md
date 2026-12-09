@@ -101,7 +101,9 @@ for profile in arena["pvpProfile"]:
     print(profile["tab"], profile["rank"])
 ```
 
-The keys are exactly the ones Comlink sends. Three things about the values are worth knowing:
+The keys are the ones Comlink sends, for the Comlink version the types were generated from;
+[Where the types come from](#where-the-types-come-from) says what an older one leaves out.
+Three things about the values are worth knowing:
 
 - **A 64-bit integer is a `str`.** Comlink sends values such as `allyCode`, `galacticPower`
   and timestamps as JSON strings, so they are typed `str` and need `int()`.
@@ -642,16 +644,22 @@ A few consequences:
   do not declare, a model drops it and the typed dictionary does not list it. The dictionary
   itself still holds the key.
 - **The types say every key is present.** Comlink's description marks nothing as required,
-  so the typed dictionaries treat every key as always there. A response from an older game
-  version can lack a newer key. A model copes, because missing keys take defaults. Passing a
-  `wire` class as `decode_as` does not: it checks the response strictly and fails on a
-  missing key. Prefer `models` for `decode_as`.
+  so the typed dictionaries treat every key as always there. A response from an older
+  Comlink can lack a newer key. Comlink 4.5.0, for example, does not send
+  `appliedOverchargePoints` in a player's `eraUnitStatus`, `eadpAchievementCode` in the
+  metadata's `eadpParameters`, or the `overchargeDefinition` collection of the game data.
+  Reading such a key passes a type checker and raises `KeyError`. Run a Comlink that serves
+  the same description, or read a key your Comlink may not send with `.get()`. A model
+  copes, because missing keys take defaults. Passing a `wire` class as `decode_as` does
+  not: it checks the response strictly and fails on a missing key. Prefer `models` for
+  `decode_as`.
 - **The classes were checked against a running Comlink.** For all ten methods, the response
   of the Comlink that description came from was compared with its class key by key: the classes declared every key
   Comlink sent, and Comlink sent every key they declare. The one gap is
   `get_segmented_content()`, which returned no segments, so the classes inside
   `SegmentedContentResponse` have not been seen with data. The integration tests repeat the
-  check. Decoding is strict, so if a class raises `SwgohComlinkDecodeError` on a normal
+  check when the Comlink under test serves that description, and skip it otherwise.
+  Decoding is strict, so if a class raises `SwgohComlinkDecodeError` on a normal
   response from another Comlink version, the message names the key at fault; please report
   it, and use the dictionary or a type of your own in the meantime.
 - **Models are left out of garbage collection.** Most generated classes are created with
