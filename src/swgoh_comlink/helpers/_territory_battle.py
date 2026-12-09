@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, TypedDict
 
 from ..exceptions import SwgohComlinkValueError
@@ -217,8 +217,8 @@ def _check_collection(arg_name: str, collection: Any, func_name: str) -> None:
 
 
 def _select_definitions(
-    definitions: list[dict[str, Any]], localization: dict[str, str] | None, tb_id: str | None, func_name: str
-) -> list[dict[str, Any]]:
+    definitions: Sequence[Mapping[str, Any]], localization: dict[str, str] | None, tb_id: str | None, func_name: str
+) -> Sequence[Mapping[str, Any]]:
     """Validate the shared arguments and return the definitions to read: all of them, or the one ``tb_id`` names."""
     _check_collection("territory_battle_definitions", definitions, func_name)
     if localization is not None and not isinstance(localization, dict):
@@ -234,14 +234,14 @@ def _select_definitions(
     return selected
 
 
-def _mission_zones(definition: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+def _mission_zones(definition: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     """Every mission-bearing zone of one definition, in definition order, with its mission type."""
     for array, mission_type in _MISSION_ZONES:
         for zone in definition.get(array) or []:
             yield mission_type, zone
 
 
-def _hidden_reasons(definition: dict[str, Any]) -> dict[str, str]:
+def _hidden_reasons(definition: Mapping[str, Any]) -> dict[str, str]:
     """Zone id -> reason, for the strike zones the definition's own wiring says the game does not show.
 
     Zones are walked in definition order, so of two zones on one planet that share a campaign mission the
@@ -276,7 +276,9 @@ def _campaign_key(identifier: Mapping[str, Any]) -> tuple[Any, ...]:
     )
 
 
-def _campaign_missions(campaigns: list[dict[str, Any]], wanted: set[Any]) -> dict[tuple[Any, ...], dict[str, Any]]:
+def _campaign_missions(
+    campaigns: Sequence[Mapping[str, Any]], wanted: set[Any]
+) -> dict[tuple[Any, ...], dict[str, Any]]:
     """Every ``campaignNodeMission`` of the ``wanted`` campaigns, keyed like :func:`_campaign_key`."""
     return {
         (
@@ -296,7 +298,7 @@ def _campaign_missions(campaigns: list[dict[str, Any]], wanted: set[Any]) -> dic
 
 
 def get_tb_star_thresholds(
-    territory_battle_definitions: list[dict[str, Any]],
+    territory_battle_definitions: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     tb_id: str | None = None,
@@ -357,9 +359,9 @@ def get_tb_star_thresholds(
 
 
 def get_tb_mission_requirements(
-    territory_battle_definitions: list[dict[str, Any]],
-    campaigns: list[dict[str, Any]],
-    categories: list[dict[str, Any]],
+    territory_battle_definitions: Sequence[Mapping[str, Any]],
+    campaigns: Sequence[Mapping[str, Any]],
+    categories: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     tb_id: str | None = None,
@@ -478,8 +480,8 @@ def get_tb_mission_requirements(
 
 
 def get_tb_mission_scores(
-    territory_battle_definitions: list[dict[str, Any]],
-    tables: list[dict[str, Any]],
+    territory_battle_definitions: Sequence[Mapping[str, Any]],
+    tables: Sequence[Mapping[str, Any]],
     *,
     tb_id: str | None = None,
 ) -> list[TBMissionScore]:
@@ -571,7 +573,7 @@ def get_tb_mission_scores(
     return result
 
 
-def _platoon(platoon: dict[str, Any]) -> TBPlatoon:
+def _platoon(platoon: Mapping[str, Any]) -> TBPlatoon:
     reward = platoon.get("reward") or {}
     return {
         "platoon_id": platoon.get("id", ""),
@@ -583,7 +585,7 @@ def _platoon(platoon: dict[str, Any]) -> TBPlatoon:
 
 
 def get_tb_platoon_definitions(
-    territory_battle_definitions: list[dict[str, Any]],
+    territory_battle_definitions: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     tb_id: str | None = None,

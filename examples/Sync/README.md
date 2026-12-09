@@ -21,7 +21,7 @@ These examples use the `SwgohComlink` synchronous client. They run in a standard
 | `get_player.py` | Get a player's full profile including roster |
 | `get_player_arena_profile.py` | Get a player's arena/PvP profile |
 | `search_for_guilds.py` | Search for guilds by name or criteria |
-| `typed_responses.py` | Read `get_player()` and `get_guild()` as typed dictionaries, generated models or your own types |
+| `typed_responses.py` | Read responses as typed dictionaries, generated models or your own types |
 
 ## Usage
 

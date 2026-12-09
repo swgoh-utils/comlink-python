@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict
 
 from ..exceptions import SwgohComlinkValueError
@@ -159,7 +159,7 @@ def _check_localization(localization: Any, function_name: str) -> None:
         raise SwgohComlinkValueError(f"{function_name}: 'localization' must be a dictionary, not {type(localization)}")
 
 
-def _names_by_id(records: list[dict[str, Any]], localization: dict[str, str] | None) -> dict[str, str]:
+def _names_by_id(records: Sequence[Mapping[str, Any]], localization: dict[str, str] | None) -> dict[str, str]:
     """Join each record's ``id`` to its own ``nameKey``, localized when possible."""
     return {
         record["id"]: _localize(localization, name_key, name_key)
@@ -169,7 +169,7 @@ def _names_by_id(records: list[dict[str, Any]], localization: dict[str, str] | N
 
 
 def get_data_disc_names(
-    artifact_definitions: list[dict[str, Any]], localization: dict[str, str] | None = None
+    artifact_definitions: Sequence[Mapping[str, Any]], localization: dict[str, str] | None = None
 ) -> dict[str, str]:
     """Map every Conquest data disc's definition id to its name.
 
@@ -204,7 +204,7 @@ def get_data_disc_names(
 
 
 def get_player_title_names(
-    player_titles: list[dict[str, Any]], localization: dict[str, str] | None = None
+    player_titles: Sequence[Mapping[str, Any]], localization: dict[str, str] | None = None
 ) -> dict[str, str]:
     """Map every player title id to its name.
 
@@ -239,7 +239,7 @@ def get_player_title_names(
     return _names_by_id(player_titles, localization)
 
 
-def _mod_set_names(stat_mod_sets: list[dict[str, Any]], localization: dict[str, str] | None) -> dict[str, str]:
+def _mod_set_names(stat_mod_sets: Sequence[Mapping[str, Any]], localization: dict[str, str] | None) -> dict[str, str]:
     """Set id to set name. A ``statModSet`` record keeps its localization key in ``name``, not ``nameKey``."""
     names: dict[str, str] = {}
     for mod_set in stat_mod_sets:
@@ -252,8 +252,8 @@ def _mod_set_names(stat_mod_sets: list[dict[str, Any]], localization: dict[str, 
 
 
 def get_mod_catalog(
-    stat_mods: list[dict[str, Any]],
-    stat_mod_sets: list[dict[str, Any]],
+    stat_mods: Sequence[Mapping[str, Any]],
+    stat_mod_sets: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
 ) -> ModCatalog:
     """Map mod definition ids to their set, slot and rarity, and mod sets to their name and set count.
@@ -508,7 +508,7 @@ class ItemNames:
         return default if name is None else name
 
 
-def get_named_rewards(rewards: list[dict[str, Any]], item_names: ItemNames) -> list[NamedReward]:
+def get_named_rewards(rewards: Sequence[Mapping[str, Any]], item_names: ItemNames) -> list[NamedReward]:
     """Read a reward preview list into named rewards.
 
     Takes any of a campaign mission's reward previews (``rewardPreview``, ``firstCompleteRewardPreview``,

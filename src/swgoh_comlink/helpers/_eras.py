@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,7 +13,7 @@ from ._wire import as_int, as_list, base_id
 
 
 def get_era_units(
-    eras: dict[str, Any] | list[dict[str, Any]],
+    eras: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     era_id: str | None = None,
     *,
     now: datetime | None = None,

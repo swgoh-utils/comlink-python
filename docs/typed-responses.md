@@ -1,13 +1,16 @@
 # Typed Responses
 
 Every client method returns the plain dictionary that Comlink's JSON decodes to. That has not
-changed. This page covers three ways to put types on a response:
+changed. This page covers the ways to put types on a response:
 
 | You want | Use | Needs |
 |----------|-----|-------|
-| Key completion and type checking on the dictionary you already get | The default return value of `get_player()` and `get_guild()`, described by `swgoh_comlink.wire` | Nothing |
+| Key completion and type checking on the dictionary you already get | The default return value of every method that has a response class, described by `swgoh_comlink.wire` | Nothing |
 | Objects with attributes instead of keys | `decode_as=` with a class from `swgoh_comlink.models` | The `msgspec` extra |
 | A few fields out of a large response, quickly | `decode_as=` with a type of your own | The `msgspec` extra |
+
+For the reasons to use each one and what it costs, see
+[Why Switch to Typed Responses?](why-typed-responses.md)
 
 `SwgohComlink` and `SwgohComlinkAsync` behave the same way; the async client needs `await`.
 Runnable versions of the code on this page are in
@@ -31,11 +34,39 @@ pip install "swgoh_comlink[msgspec]"
 Without it, a call that passes `decode_as` raises `ImportError` before any request is sent.
 Calls that do not pass `decode_as` never import msgspec.
 
+## Which methods have typed responses
+
+Eleven methods have a response class. Each class exists twice under one name: as a
+`TypedDict` in `swgoh_comlink.wire` and as a model in `swgoh_comlink.models`.
+
+| Method | Class |
+|--------|-------|
+| `get_player()` | `PlayerProfile` |
+| `get_player_arena()` | `PlayerArenaProfile` |
+| `get_guild()` | `Guild` |
+| `get_guilds_by_name()`, `get_guilds_by_criteria()` | `GuildSearchResults` |
+| `get_leaderboard()` | `LeaderboardResponse` |
+| `get_guild_leaderboard()` | `GuildLeaderboardResponse` |
+| `get_events()` | `Events` |
+| `get_game_metadata()` | `GameMetadata` |
+| `get_game_data()` | `GameData` |
+| `get_segmented_content()` | `SegmentedContentResponse` |
+
+Every method in the table returns a dictionary described by its `wire` class, and takes its
+`models` class or a type of your own as `decode_as`. The older names of these methods, such
+as `get_arena()` and `get_metadata()`, behave the same way.
+
+`get_localization()`, `get_enums()` and `get_unit_stats()` have no class but take
+`decode_as`; see [Methods without a generated model](#methods-without-a-generated-model).
+`get_name_spaces()`, `get_livez()`, `get_readyz()` and `get_latest_game_data_version()`
+have no typed form.
+
 ## Typed dictionaries
 
-`get_player()` returns a `wire.PlayerProfile` and `get_guild()` returns a `wire.Guild`. These
-are `TypedDict`s: at runtime the value is the same `dict` as before, and a type checker or
-editor now knows its keys and the type of each value.
+Each method in [the table](#which-methods-have-typed-responses) is annotated as returning its
+`wire` class: `get_player()` returns a `wire.PlayerProfile`, `get_events()` a `wire.Events`,
+`get_game_data()` a `wire.GameData`. These are `TypedDict`s: at runtime the value is the same
+`dict` as before, and a type checker or editor now knows its keys and the type of each value.
 
 ```python
 from swgoh_comlink import SwgohComlink, wire
@@ -50,6 +81,26 @@ with SwgohComlink() as comlink:
     print(player["name"], seven_star_count(player))
 ```
 
+Every other method in the table works the same way:
+
+```python
+from swgoh_comlink import SwgohComlink, wire
+
+
+def event_ids(events: wire.Events) -> list[str]:
+    return [event["id"] for event in events["gameEvent"]]
+
+
+with SwgohComlink() as comlink:
+    print(event_ids(comlink.get_events()))
+    arena = comlink.get_player_arena(allycode=245866537)
+    metadata = comlink.get_game_metadata()
+
+print(arena["name"], metadata["latestGamedataVersion"])
+for profile in arena["pvpProfile"]:
+    print(profile["tab"], profile["rank"])
+```
+
 The keys are exactly the ones Comlink sends. Three things about the values are worth knowing:
 
 - **A 64-bit integer is a `str`.** Comlink sends values such as `allyCode`, `galacticPower`
@@ -58,18 +109,46 @@ The keys are exactly the ones Comlink sends. Three things about the values are w
 - **A nested object can be `None`.** Comlink sends `null` for an object that is not set: a
   ship's `relic`, for example. Lists are never `None`; an empty one is `[]`.
 
-With `enums=True` Comlink sends each enum's name instead of its number, which the types do
-not describe. That call is annotated as a plain `dict[str, Any]`.
+Two kinds of call are not described by the types, and are annotated as a plain dictionary:
 
-Only `get_player()` and `get_guild()` are annotated this way. The other methods are still
-annotated `dict[str, Any]`; use `decode_as` to get types from them.
+- **`enums=True`**, on any method. Comlink then sends each enum's name instead of its number.
+- **`get_game_data(strip_empty=True)`**. It removes the collections that came back empty,
+  and `wire.GameData` declares every collection.
+
+### Checking a dictionary as it is decoded
+
+The typed dictionary a method returns is not checked: the annotation describes what Comlink
+sends. To have the response checked against it, pass the `wire` class as `decode_as`. This
+needs the `msgspec` extra:
+
+```python
+from swgoh_comlink import SwgohComlink, wire
+
+with SwgohComlink() as comlink:
+    events = comlink.get_events(decode_as=wire.Events)
+
+print(len(events["gameEvent"]))
+```
+
+The value is still a plain `dict`, typed as before. The difference is what happens to a
+response that does not match:
+
+- A key the class declares must be in the response. A missing one raises
+  `SwgohComlinkDecodeError`.
+- A key the class does not declare is left out of the dictionary.
+- A value of the wrong type raises `SwgohComlinkDecodeError`.
+
+A [generated model](#decode_as-with-a-generated-model) is more forgiving: it uses a default
+for a key the response leaves out.
 
 ### If your type checker now reports errors
 
 A `TypedDict` is not a `dict[str, Any]` to a type checker, so a function of yours that is
-annotated `dict` or `dict[str, Any]` no longer accepts what `get_player()` returns. Nothing is
-wrong at runtime. Annotate the function with the `wire` type, or with
-`collections.abc.Mapping[str, Any]` if it only reads the value.
+annotated `dict` or `dict[str, Any]` no longer accepts what these methods return. One
+annotated `list[dict[str, Any]]` no longer accepts a list out of a response, such as
+`game_data["units"]`. Nothing is wrong at runtime. Annotate the function with the `wire` type,
+such as `list[wire.UnitDef]`. If it only reads the value, `collections.abc.Mapping[str, Any]`
+and `Sequence[Mapping[str, Any]]` accept both the typed and the plain form.
 
 The library's own functions accept the typed values as they are:
 
@@ -78,6 +157,13 @@ The library's own functions accept the typed values as they are:
 | A player from `get_player()` | `StatCalc.calc_player_stats()`, `StatCalcAsync.acalc_player_stats()`, `get_omicron_breakdown()` |
 | A unit of `player["rosterUnit"]` | `StatCalc.calc_char_stats()`, `calc_ship_stats()`, `calc_char_gp()`, `calc_ship_gp()` and the `acalc_` methods of `StatCalcAsync` |
 | A guild from `get_guild()` | `get_guild_activity()` |
+| A collection of `get_game_data()`, such as `game_data["units"]` or `game_data["skill"]` | Every helper that reads game data: `get_playable_units()`, `get_unit_abilities()`, `get_omicron_breakdown()`, `get_mod_catalog()` and the others |
+| The metadata from `get_game_metadata()` | `get_game_config()`, `get_game_config_int()` |
+| The events from `get_events()` | `get_event_schedule()` |
+
+`get_playable_units()` and `get_current_datacron_sets()` return some of the records they are
+given, so they return a list of the type they were given: `list[wire.UnitDef]` for
+`game_data["units"]`.
 
 The calculator adds `stats` and `gp` to each unit. Those keys are not part of Comlink's
 response, so a type checker rejects `unit["stats"]` on the unit you passed in. Read them from
@@ -120,6 +206,22 @@ for unit in player.roster_unit[:3]:
 Pass the class itself, not its name in quotes. The call's return type is the class you pass,
 so a type checker knows `player.roster_unit[0].definition_id` is a `str`.
 
+Every method in [the table](#which-methods-have-typed-responses) works this way. Pass the
+class listed for the method, from `models`:
+
+```python
+from swgoh_comlink import SwgohComlink, models
+
+with SwgohComlink() as comlink:
+    events = comlink.get_events(decode_as=models.Events)
+    arena = comlink.get_player_arena(allycode=245866537, decode_as=models.PlayerArenaProfile)
+    metadata = comlink.get_game_metadata(decode_as=models.GameMetadata)
+
+print(len(events.game_event), metadata.latest_gamedata_version)
+for profile in arena.pvp_profile:
+    print(profile.tab, profile.rank)
+```
+
 Each class has the same name as its `TypedDict` in `wire`. The attributes are the response
 keys in snake_case: `rosterUnit` becomes `roster_unit`, `currentRarity` becomes
 `current_rarity`. The value types follow the same rules as the typed dictionaries above.
@@ -138,22 +240,7 @@ none of which the class declares: that is some other response, such as the one f
 different method, and it would otherwise decode to a model that holds nothing. An empty
 object `{}` is not an error, and decodes to a model with every attribute at its default.
 
-These are the classes to pass for each method:
-
-| Method | Class |
-|--------|-------|
-| `get_player()` | `models.PlayerProfile` |
-| `get_player_arena()` | `models.PlayerArenaProfile` |
-| `get_guild()` | `models.Guild` |
-| `get_guilds_by_name()`, `get_guilds_by_criteria()` | `models.GuildSearchResults` |
-| `get_leaderboard()` | `models.LeaderboardResponse` |
-| `get_guild_leaderboard()` | `models.GuildLeaderboardResponse` |
-| `get_events()` | `models.Events` |
-| `get_game_metadata()` | `models.GameMetadata` |
-| `get_game_data()` | `models.GameData` |
-| `get_segmented_content()` | `models.SegmentedContentResponse` |
-
-Each class name in the [Models API](api/models.md#responses) links to its attributes.
+Each response class in the [Models API](api/models.md#responses) links to its attributes.
 
 `get_guild()` returns the guild itself, as it does without `decode_as`, not the
 `{"guild": ...}` object Comlink wraps it in. A response whose `guild` is `null` raises
@@ -170,7 +257,10 @@ from swgoh_comlink import SwgohComlinkAsync, models
 async def main() -> None:
     async with SwgohComlinkAsync() as comlink:
         player = await comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)
-        guild = await comlink.get_guild(player.guild_id, decode_as=models.Guild)
+        # Comlink sends member names and galactic power only with the recent activity info.
+        guild = await comlink.get_guild(
+            player.guild_id, include_recent_guild_activity_info=True, decode_as=models.Guild
+        )
 
     strongest = max(guild.member, key=lambda member: int(member.galactic_power))
     print(strongest.player_name, strongest.galactic_power)

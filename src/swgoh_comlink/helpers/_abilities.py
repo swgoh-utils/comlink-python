@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypedDict
 
 from ..exceptions import SwgohComlinkValueError
@@ -99,11 +99,11 @@ def _as_filter(value: Any, arg_name: str, item_types: tuple[type, ...]) -> set[A
 
 
 def _build_ability(
-    unit: dict[str, Any],
+    unit: Mapping[str, Any],
     unit_name: str,
     crew_base_id: str | None,
-    skill: dict[str, Any],
-    ability: dict[str, Any],
+    skill: Mapping[str, Any],
+    ability: Mapping[str, Any],
     text: Callable[[str | None], str],
 ) -> UnitAbility:
     """Join one skill with its ability record into a :class:`UnitAbility`."""
@@ -150,9 +150,9 @@ def _build_ability(
 
 
 def get_unit_abilities(
-    units: list[dict[str, Any]],
-    skills: list[dict[str, Any]],
-    abilities: list[dict[str, Any]],
+    units: Sequence[Mapping[str, Any]],
+    skills: Sequence[Mapping[str, Any]],
+    abilities: Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     base_id: str | list[str] | None = None,

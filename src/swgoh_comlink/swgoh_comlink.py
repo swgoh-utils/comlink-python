@@ -454,6 +454,14 @@ class SwgohComlink(SwgohComlinkBase):
     @overload
     def get_events(
         self,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.Events: ...
+
+    @overload
+    def get_events(
+        self,
         enums: bool = False,
         *,
         decode_as: None = None,
@@ -478,7 +486,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A single element dictionary containing a list of the events game data. With ``decode_as``, an instance of that type.
+            A single element dictionary containing a list of the events game data, described by
+            ``swgoh_comlink.wire.Events`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -489,6 +498,20 @@ class SwgohComlink(SwgohComlinkBase):
 
     # alias for non PEP usage of direct endpoint calls
     getEvents = _deprecated_method_alias(get_events)
+
+    @overload
+    def get_game_data(
+        self,
+        version: str = "",
+        include_pve_units: bool = True,
+        request_segment: int = 0,
+        enums: Literal[False] = False,
+        items: str | DataItems | int | None = None,
+        device_platform: str = "Android",
+        *,
+        strip_empty: Literal[False] = False,
+        decode_as: None = None,
+    ) -> wire.GameData: ...
 
     @overload
     def get_game_data(
@@ -550,7 +573,8 @@ class SwgohComlink(SwgohComlinkBase):
                 most here. Cannot be combined with ``strip_empty``. [Defaults to None]
 
         Returns:
-            A dictionary containing the game data. With ``decode_as``, an instance of that type.
+            A dictionary containing the game data, described by
+            ``swgoh_comlink.wire.GameData`` when ``enums`` and ``strip_empty`` are False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkValueError: When ``decode_as`` and ``strip_empty`` are both given.
@@ -651,6 +675,15 @@ class SwgohComlink(SwgohComlinkBase):
     def get_game_metadata(
         self,
         client_specs: dict[str, Any] | None = None,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.GameMetadata: ...
+
+    @overload
+    def get_game_metadata(
+        self,
+        client_specs: dict[str, Any] | None = None,
         enums: bool = False,
         *,
         decode_as: None = None,
@@ -684,7 +717,8 @@ class SwgohComlink(SwgohComlinkBase):
                 client's cached game and localization versions. [Defaults to None]
 
         Returns:
-            A dictionary containing the game metadata. With ``decode_as``, an instance of that type.
+            A dictionary containing the game metadata, described by
+            ``swgoh_comlink.wire.GameMetadata`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -780,6 +814,17 @@ class SwgohComlink(SwgohComlinkBase):
         allycode: str | int | None = None,
         player_id: str | None = None,
         player_details_only: bool = False,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.PlayerArenaProfile: ...
+
+    @overload
+    def get_player_arena(
+        self,
+        allycode: str | int | None = None,
+        player_id: str | None = None,
+        player_details_only: bool = False,
         enums: bool = False,
         *,
         decode_as: None = None,
@@ -819,7 +864,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the player arena information. With ``decode_as``, an instance of that type.
+            A dictionary containing the player arena information, described by
+            ``swgoh_comlink.wire.PlayerArenaProfile`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -920,6 +966,17 @@ class SwgohComlink(SwgohComlinkBase):
         name: str,
         start_index: int = 0,
         count: int = 10,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.GuildSearchResults: ...
+
+    @overload
+    def get_guilds_by_name(
+        self,
+        name: str,
+        start_index: int = 0,
+        count: int = 10,
         enums: bool = False,
         *,
         decode_as: None = None,
@@ -958,7 +1015,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the guild search results. With ``decode_as``, an instance of that type.
+            A dictionary containing the guild search results, described by
+            ``swgoh_comlink.wire.GuildSearchResults`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -973,6 +1031,17 @@ class SwgohComlink(SwgohComlinkBase):
 
     # alias for non PEP usage of direct endpoint calls
     getGuildByName = _deprecated_method_alias(get_guilds_by_name)
+
+    @overload
+    def get_guilds_by_criteria(
+        self,
+        search_criteria: dict[str, Any],
+        start_index: int = 0,
+        count: int = 10,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.GuildSearchResults: ...
 
     @overload
     def get_guilds_by_criteria(
@@ -1018,7 +1087,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the guild search results. With ``decode_as``, an instance of that type.
+            A dictionary containing the guild search results, described by
+            ``swgoh_comlink.wire.GuildSearchResults`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -1033,6 +1103,19 @@ class SwgohComlink(SwgohComlinkBase):
 
     # alias for non PEP usage of direct endpoint calls
     getGuildByCriteria = _deprecated_method_alias(get_guilds_by_criteria)
+
+    @overload
+    def get_leaderboard(
+        self,
+        leaderboard_type: int,
+        *,
+        league: int | str | None = None,
+        division: int | str | None = None,
+        event_instance_id: str | None = None,
+        group_id: str | None = None,
+        enums: Literal[False] = False,
+        decode_as: None = None,
+    ) -> wire.LeaderboardResponse: ...
 
     @overload
     def get_leaderboard(
@@ -1086,7 +1169,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the leaderboard data. With ``decode_as``, an instance of that type.
+            A dictionary containing the leaderboard data, described by
+            ``swgoh_comlink.wire.LeaderboardResponse`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -1115,6 +1199,16 @@ class SwgohComlink(SwgohComlinkBase):
     getLeaderboard = _deprecated_method_alias(get_leaderboard)
     get_gac_leaderboard = get_leaderboard
     getGacLeaderboard = _deprecated_method_alias(get_leaderboard)
+
+    @overload
+    def get_guild_leaderboard(
+        self,
+        leaderboard_id: list[dict[str, Any]],
+        count: int = 200,
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.GuildLeaderboardResponse: ...
 
     @overload
     def get_guild_leaderboard(
@@ -1156,7 +1250,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the guild leaderboard data. With ``decode_as``, an instance of that type.
+            A dictionary containing the guild leaderboard data, described by
+            ``swgoh_comlink.wire.GuildLeaderboardResponse`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.
@@ -1204,6 +1299,16 @@ class SwgohComlink(SwgohComlinkBase):
         self,
         content_name_space: str = "current",
         accept_language: str = "ENG_US",
+        enums: Literal[False] = False,
+        *,
+        decode_as: None = None,
+    ) -> wire.SegmentedContentResponse: ...
+
+    @overload
+    def get_segmented_content(
+        self,
+        content_name_space: str = "current",
+        accept_language: str = "ENG_US",
         enums: bool = False,
         *,
         decode_as: None = None,
@@ -1238,7 +1343,8 @@ class SwgohComlink(SwgohComlinkBase):
                 Needs the optional ``msgspec`` extra. [Defaults to None]
 
         Returns:
-            A dictionary containing the segmented content. With ``decode_as``, an instance of that type.
+            A dictionary containing the segmented content, described by
+            ``swgoh_comlink.wire.SegmentedContentResponse`` when ``enums`` is False. With ``decode_as``, an instance of that type.
 
         Raises:
             SwgohComlinkDecodeError: With ``decode_as``, when the response does not match the type.

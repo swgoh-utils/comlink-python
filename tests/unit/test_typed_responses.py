@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import json
 import subprocess
 import sys
@@ -21,7 +22,18 @@ from swgoh_comlink.exceptions import (
     SwgohComlinkTypeError,
     SwgohComlinkValueError,
 )
-from swgoh_comlink.helpers import GuildActivity, OmicronBreakdown, get_guild_activity, get_omicron_breakdown
+from swgoh_comlink.helpers import (
+    GuildActivity,
+    OmicronBreakdown,
+    get_current_datacron_sets,
+    get_event_schedule,
+    get_game_config,
+    get_guild_activity,
+    get_omicron_breakdown,
+    get_playable_units,
+    get_raid_leaderboard_ids,
+    get_unit_abilities,
+)
 from tests.http_mock import HTTPMock
 
 Client = SwgohComlink | SwgohComlinkAsync
@@ -570,6 +582,48 @@ def test_importing_the_package_does_not_import_the_generated_modules() -> None:
     subprocess.run([sys.executable, "-c", script], check=True)
 
 
+# ── The typed dictionary each method returns by default ──────────────────
+
+# The class of each method in the table of docs/typed-responses.md, and of the older names of those methods.
+WIRE_RETURNS = {
+    "get_player": "PlayerProfile",
+    "get_player_arena": "PlayerArenaProfile",
+    "get_arena": "PlayerArenaProfile",
+    "get_player_arena_profile": "PlayerArenaProfile",
+    "get_guild": "Guild",
+    "get_guilds_by_name": "GuildSearchResults",
+    "get_guilds_by_criteria": "GuildSearchResults",
+    "get_leaderboard": "LeaderboardResponse",
+    "get_gac_leaderboard": "LeaderboardResponse",
+    "get_guild_leaderboard": "GuildLeaderboardResponse",
+    "get_events": "Events",
+    "get_game_metadata": "GameMetadata",
+    "get_metadata": "GameMetadata",
+    "get_game_data": "GameData",
+    "get_segmented_content": "SegmentedContentResponse",
+}
+
+
+@pytest.mark.parametrize("client", [SwgohComlink, SwgohComlinkAsync], ids=["sync", "async"])
+@pytest.mark.parametrize(("method", "cls"), WIRE_RETURNS.items(), ids=WIRE_RETURNS)
+def test_the_default_call_is_annotated_with_the_wire_class(client: type[Client], method: str, cls: str) -> None:
+    """The first overload is the default call: enums=False and no decode_as. The others keep the old annotations."""
+    default, *others = typing.get_overloads(getattr(client, method))
+    signature = inspect.signature(default)
+    assert signature.return_annotation == f"wire.{cls}"
+    assert signature.parameters["enums"].annotation == "Literal[False]"
+    assert signature.parameters["decode_as"].annotation == "None"
+    assert hasattr(wire, cls) and hasattr(models, cls)
+    assert [inspect.signature(other).return_annotation for other in others][-1] == "_T"
+    assert all("wire." not in str(inspect.signature(other).return_annotation) for other in others)
+
+
+def test_stripped_game_data_is_not_annotated_as_the_typed_dictionary() -> None:
+    """strip_empty=True removes keys that wire.GameData requires, so only strip_empty=False is typed."""
+    default = typing.get_overloads(SwgohComlink.get_game_data)[0]
+    assert inspect.signature(default).parameters["strip_empty"].annotation == "Literal[False]"
+
+
 # ── What type checkers see (checked by ty; never run) ────────────────────
 
 if TYPE_CHECKING:
@@ -614,13 +668,56 @@ if TYPE_CHECKING:
         assert_type(await acalc.acalc_ship_stats(unit, player["rosterUnit"]), dict[str, Any])
         assert_type(get_guild_activity(sync.get_guild("g")), GuildActivity)
 
-    async def _typecheck_every_get_method(sync: SwgohComlink, aio: SwgohComlinkAsync) -> None:
-        """Without decode_as the return types are unchanged; with it, each call returns the type it was given."""
-        assert_type(sync.get_events(), dict[str, list[Any]])
-        assert_type(sync.get_game_data(), dict[str, Any])
-        assert_type(await aio.get_game_metadata(), dict[str, Any])
-        assert_type(await aio.get_leaderboard(6, league="kyber", division=1), dict[str, Any])
+    def _typecheck_typed_responses_feed_the_helpers(sync: SwgohComlink) -> None:
+        """Collections of a typed response go to the helpers without a cast."""
+        data = sync.get_game_data()
+        assert_type(data["units"], list[wire.UnitDef])
+        # A helper that returns some of the records it was given returns them as the type it was given.
+        assert_type(get_playable_units(data["units"]), list[wire.UnitDef])
+        assert_type(get_current_datacron_sets(data["datacronSet"]), list[wire.DatacronSet])
+        plain: list[dict[str, Any]] = []
+        assert_type(get_playable_units(plain), list[dict[str, Any]])
+
+        get_unit_abilities(data["units"], data["skill"], data["ability"])
+        get_raid_leaderboard_ids(data["campaign"])
+        get_omicron_breakdown([sync.get_player(allycode=1)], data["skill"], data["units"], ability_list=data["ability"])
+        get_game_config(sync.get_game_metadata(), "key")
+        get_event_schedule(sync.get_events())
+
+    async def _typecheck_every_get_method(sync: SwgohComlink, aio: SwgohComlinkAsync, flag: bool) -> None:
+        """A method with a response class returns its typed dictionary; with decode_as, the type it was given."""
+        assert_type(sync.get_events(), wire.Events)
+        assert_type(sync.get_events()["gameEvent"][0]["id"], str)
+        assert_type(sync.get_game_data(), wire.GameData)
+        assert_type(sync.get_game_data(items="1", include_pve_units=False), wire.GameData)
+        assert_type(await aio.get_game_metadata(), wire.GameMetadata)
+        assert_type(sync.get_metadata(), wire.GameMetadata)
+        assert_type(await aio.get_leaderboard(6, league="kyber", division=1), wire.LeaderboardResponse)
+        assert_type(sync.get_gac_leaderboard(4), wire.LeaderboardResponse)
+        assert_type(sync.get_player_arena(allycode=1), wire.PlayerArenaProfile)
+        assert_type(await aio.get_arena(allycode=1, player_details_only=True), wire.PlayerArenaProfile)
+        assert_type(sync.get_guilds_by_name("n"), wire.GuildSearchResults)
+        assert_type(await aio.get_guilds_by_criteria({}), wire.GuildSearchResults)
+        assert_type(sync.get_guild_leaderboard([]), wire.GuildLeaderboardResponse)
+        assert_type(await aio.get_segmented_content(), wire.SegmentedContentResponse)
+
+        # Not described by the TypedDicts: enum names, and game data with its empty collections removed
+        assert_type(sync.get_events(enums=True), dict[str, list[Any]])
+        assert_type(sync.get_game_data(enums=flag), dict[str, Any])
+        assert_type(sync.get_game_data(strip_empty=True), dict[str, Any])
+        assert_type(await aio.get_game_data(strip_empty=flag), dict[str, Any])
+        assert_type(await aio.get_game_metadata(enums=True), dict[str, Any])
+        assert_type(sync.get_leaderboard(4, enums=True), dict[str, Any])
+        assert_type(sync.get_player_arena(allycode=1, enums=True), dict[str, Any])
+        assert_type(sync.get_guilds_by_name("n", enums=True), dict[str, Any])
+        assert_type(sync.get_guilds_by_criteria({}, enums=flag), dict[str, Any])
+        assert_type(sync.get_guild_leaderboard([], enums=True), dict[str, Any])
+        assert_type(sync.get_segmented_content(enums=True), dict[str, Any])
+
+        # No response class
         assert_type(sync.get_unit_stats([]), list[Any] | dict[str, Any])
+        assert_type(sync.get_enums(), dict[str, Any])
+        assert_type(sync.get_localization(), dict[str, Any])
 
         assert_type(sync.get_player_arena(allycode=1, decode_as=models.PlayerArenaProfile), models.PlayerArenaProfile)
         assert_type(sync.get_arena(allycode=1, decode_as=models.PlayerArenaProfile), models.PlayerArenaProfile)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
@@ -59,7 +60,7 @@ def _event_name(text: str) -> tuple[str, str | None]:
 
 
 def get_event_schedule(
-    events: dict[str, Any] | list[dict[str, Any]],
+    events: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     now: datetime | None = None,

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, overload
 
 from ..exceptions import SwgohComlinkValueError
@@ -218,7 +218,7 @@ def _warn_if_unknown_league(league: str) -> None:
         )
 
 
-def _event_instance(current_gac_event: dict[str, Any]) -> str:
+def _event_instance(current_gac_event: Mapping[str, Any]) -> str:
     return f"{current_gac_event['id']}:{current_gac_event['instance'][0]['id']}"
 
 

@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any, overload
 
 from ..exceptions import SwgohComlinkValueError
 from ._utils import get_function_name
 
 
-def _config_rows(metadata: dict[str, Any] | list[dict[str, Any]], function_name: str) -> list[dict[str, Any]]:
+def _config_rows(metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], function_name: str) -> list[dict[str, Any]]:
     rows = metadata.get("config") if isinstance(metadata, dict) else metadata
     if not isinstance(rows, list):
         raise SwgohComlinkValueError(
@@ -19,21 +20,21 @@ def _config_rows(metadata: dict[str, Any] | list[dict[str, Any]], function_name:
     return [row for row in rows if isinstance(row, dict)]
 
 
-def _config_value(rows: list[dict[str, Any]], key: str) -> Any:
+def _config_value(rows: Sequence[Mapping[str, Any]], key: str) -> Any:
     """The first value listed for ``key``, or ``None``."""
     return next((row["value"] for row in rows if row.get("key") == key and "value" in row), None)
 
 
 @overload
-def get_game_config(metadata: dict[str, Any] | list[dict[str, Any]], key: None = None) -> dict[str, str]: ...
+def get_game_config(metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: None = None) -> dict[str, str]: ...
 
 
 @overload
-def get_game_config(metadata: dict[str, Any] | list[dict[str, Any]], key: str) -> str | None: ...
+def get_game_config(metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str) -> str | None: ...
 
 
 def get_game_config(
-    metadata: dict[str, Any] | list[dict[str, Any]], key: str | None = None
+    metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str | None = None
 ) -> dict[str, str] | str | None:
     """Read the game's own configuration values from the game metadata.
 
@@ -75,7 +76,7 @@ def get_game_config(
 
 
 def get_game_config_int(
-    metadata: dict[str, Any] | list[dict[str, Any]], key: str, default: int | None = None
+    metadata: Mapping[str, Any] | Sequence[Mapping[str, Any]], key: str, default: int | None = None
 ) -> int | None:
     """Read one numeric configuration value from the game metadata as an integer.
 

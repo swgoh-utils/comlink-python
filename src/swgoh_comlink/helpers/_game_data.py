@@ -9,10 +9,10 @@ import io
 import logging
 import time
 import zipfile
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass, fields
 from math import floor
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, TypeVar, overload
 
 from ..exceptions import SwgohComlinkValueError
 from ._utils import _client_kind, get_function_name
@@ -26,7 +26,12 @@ logger = logging.getLogger(__name__)
 _SEVEN_STAR = (7, "SEVEN_STAR")
 
 
-def get_raid_leaderboard_ids(campaign_data: list[dict[str, Any]]) -> list[str]:
+# One record of a game data collection. A function that returns some of the records it was given
+# returns them as the type it was given: plain dictionaries or the typed ones from ``swgoh_comlink.wire``.
+_Record = TypeVar("_Record", bound=Mapping[str, Any])
+
+
+def get_raid_leaderboard_ids(campaign_data: Sequence[Mapping[str, Any]]) -> list[str]:
     """
     Extracts and returns the raid leaderboard IDs from the provided campaign data.
 
@@ -137,7 +142,7 @@ class LocalizationLimits:
 
 
 def _parse_localization_bundle(
-    bundle: dict[str, Any], language: str, limits: LocalizationLimits | None = None
+    bundle: Mapping[str, Any], language: str, limits: LocalizationLimits | None = None
 ) -> dict[str, str]:
     """Decode a ``get_localization()`` response and parse one language file into a dictionary.
 
@@ -274,7 +279,7 @@ async def async_get_localization_dictionary(
     return await asyncio.to_thread(_parse_localization_bundle, bundle, language, limits)
 
 
-def get_playable_units(units_collection: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def get_playable_units(units_collection: Sequence[_Record]) -> list[_Record]:
     """Return the playable units from the game data 'units' collection, one seven-star row per unit.
 
     A unit is playable when it is obtainable and its ``obtainableTime`` is ``"0"``. Event and Galactic
@@ -302,7 +307,7 @@ def get_playable_units(units_collection: list[dict[str, Any]]) -> list[dict[str,
     ]
 
 
-def get_current_datacron_sets(datacron_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def get_current_datacron_sets(datacron_list: Sequence[_Record]) -> list[_Record]:
     """Get the currently active datacron sets
 
     Args:
@@ -327,7 +332,9 @@ def get_current_datacron_sets(datacron_list: list[dict[str, Any]]) -> list[dict[
 
 
 def get_datacron_dismantle_value(
-    datacron: dict[str, Any], datacron_set_list: list[dict[str, Any]], recipe_list: list[dict[str, Any]]
+    datacron: Mapping[str, Any],
+    datacron_set_list: Sequence[Mapping[str, Any]],
+    recipe_list: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """
     Retrieves datacron dismantle materials based on the input datacron, datacron sets, and recipes.
@@ -346,7 +353,7 @@ def get_datacron_dismantle_value(
     focused: bool = datacron.get("focused", False)
     affix_tier = len(datacron.get("affix", []))
 
-    def find_object_by_id(obj_list: list[dict[str, Any]], obj_id: Any) -> dict[str, Any] | None:
+    def find_object_by_id(obj_list: Sequence[_Record], obj_id: Any) -> _Record | None:
         return next((obj for obj in obj_list if obj.get("id") == obj_id), None)
 
     datacron_set = find_object_by_id(datacron_set_list, set_id)
@@ -375,7 +382,9 @@ def get_datacron_dismantle_value(
 
 
 def get_datacron_dismantle_total(
-    datacrons: list[dict[str, Any]], datacron_set_list: list[dict[str, Any]], recipe_list: list[dict[str, Any]]
+    datacrons: Sequence[Mapping[str, Any]],
+    datacron_set_list: Sequence[Mapping[str, Any]],
+    recipe_list: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
     """Calculate aggregated dismantle materials across all datacrons.
 

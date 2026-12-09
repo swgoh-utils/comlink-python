@@ -261,11 +261,12 @@ if TYPE_CHECKING:
         assert_type(sync.getPlayer(allycode=ALLYCODE), wire.PlayerProfile)
         assert_type(sync.getGuild("g", include_recent_guild_activity_info=True), wire.Guild)
         assert_type(sync.getVersion(refresh=True), dict[str, Any])
-        assert_type(sync.getEvents(), dict[str, list[Any]])
+        assert_type(sync.getEvents(), wire.Events)
         assert_type(aio.getPlayer(allycode=ALLYCODE), CoroutineType[Any, Any, wire.PlayerProfile])
         assert_type(await aio.getPlayer(allycode=ALLYCODE), wire.PlayerProfile)
-        assert_type(await aio.getPlayerArena(allycode=ALLYCODE, player_details_only=True), dict[str, Any])
-        assert_type(await aio.getEvents(), dict[str, list[Any]])
+        assert_type(await aio.getPlayerArena(allycode=ALLYCODE, player_details_only=True), wire.PlayerArenaProfile)
+        assert_type(await aio.getEvents(), wire.Events)
+        assert_type(await aio.getEvents(enums=True), dict[str, list[Any]])
 
 
 # ── Part 2: camelCase keyword aliases ───────────────────────────────────
