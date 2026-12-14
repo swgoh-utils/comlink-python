@@ -727,6 +727,8 @@ class SwgohComlink(SwgohComlinkBase):
         decode = body_decoder(decode_as)
         if client_specs:
             payload: dict[str, Any] = {"payload": {"clientSpecs": client_specs}, "enums": enums}
+        elif enums:
+            payload = {"enums": True}
         else:
             payload = {}
         if decode is not None:

@@ -460,6 +460,21 @@ class TestRepr:
         assert "http://myhost:9000" in r
         client.close()
 
+    @pytest.mark.parametrize(
+        ("url", "shown"),
+        [
+            pytest.param("http://user:hunter2@myhost:9000", "http://myhost:9000", id="url-as-given"),
+            pytest.param("https://user:hunter2@myhost", "https://myhost:443", id="port-filled-in"),
+        ],
+    )
+    def test_repr_hides_url_credentials(self, url, shown):
+        client = SwgohComlink(url=url)
+        r = repr(client)
+        assert f"url={shown!r}" in r
+        assert "hunter2" not in r
+        assert "user" not in r
+        client.close()
+
 
 # ── Sensitive key masking in logs ─────────────────────────────────────────
 

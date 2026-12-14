@@ -101,6 +101,7 @@ REQUEST_CASES = [
         id="localization-locale",
     ),
     pytest.param("get_game_metadata", {}, METADATA_URL, {}, id="metadata"),
+    pytest.param("get_game_metadata", {"enums": True}, METADATA_URL, {"enums": True}, id="metadata-enums"),
     pytest.param(
         "get_game_metadata",
         {"client_specs": {"platform": "Android", "bundleId": "com.ea.game"}, "enums": True},

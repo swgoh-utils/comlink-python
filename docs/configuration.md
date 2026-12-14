@@ -125,8 +125,9 @@ cannot be parsed at all, such as an invalid port, raises `SwgohComlinkValueError
 construction, as does an unparseable `url`, `port` or `stats_port`. `url` is not checked for a
 scheme or host when `host` is given, since `host` replaces it.
 
-Credentials written into a URL (`http://user:password@host`) are accepted, and are left out
-of the error messages and of the warning below.
+Credentials written into a URL (`http://user:password@host`) are accepted and sent, also when
+the client fills in or replaces the port. They are left out of the error messages, of the
+client's `repr()` and of the warning below.
 
 ### IPv6
 
