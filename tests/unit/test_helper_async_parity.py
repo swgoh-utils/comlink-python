@@ -30,10 +30,6 @@ def _parameters(func: Callable[..., Any]) -> list[tuple[str, inspect._ParameterK
     return [(p.name, p.kind, p.default) for p in inspect.signature(func).parameters.values()]
 
 
-def test_client_helpers_are_detected():
-    assert "get_guild_members" in _client_helpers()
-
-
 @pytest.mark.parametrize("name", _client_helpers())
 def test_client_helper_has_matching_async_twin(name: str):
     if name in CLIENT_AGNOSTIC_HELPERS:

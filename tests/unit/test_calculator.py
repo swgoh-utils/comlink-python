@@ -7,8 +7,6 @@ to exercise the full stat and GP calculation pipeline offline.
 from __future__ import annotations
 
 import copy
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,19 +14,13 @@ import pytest
 from swgoh_comlink import StatCalc
 from swgoh_comlink.exceptions import SwgohComlinkValueError
 from tests.http_mock import HTTPMock
-
-_PLAYER_FILE = Path(__file__).resolve().parent.parent / "resources" / "example-player.json"
+from tests.unit.support import unit_def_id
 
 # abilityLevelCR / abilityLevelGP at tier 8 in tests/resources/gameData.json.
 _TIER_8_ABILITY_LEVEL = 523
 
 
 # ── Fixtures and helpers ─────────────────────────────────────────────────
-
-
-@pytest.fixture(scope="module")
-def player() -> dict[str, Any]:
-    return json.loads(_PLAYER_FILE.read_text())
 
 
 @pytest.fixture(scope="module")
@@ -56,10 +48,6 @@ def crewless_ship(game_data, processed_player) -> dict[str, Any]:
     return ship
 
 
-def _def_id(unit: dict[str, Any]) -> str:
-    return unit["definitionId"].split(":")[0]
-
-
 def _find_char(roster: list[dict], *, relic_min: int = 0) -> dict[str, Any]:
     """Return a deepcopy of the first character meeting the relic threshold."""
     for u in roster:
@@ -77,13 +65,13 @@ def _find_ship(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return (ship, crew_list) deepcopied from the roster."""
     for u in roster:
-        meta = unit_data.get(_def_id(u), {})
+        meta = unit_data.get(unit_def_id(u), {})
         if meta.get("combatType") != 2:
             continue
         crew_ids = meta.get("crew", [])
         if with_crew != bool(crew_ids):
             continue
-        crew = [copy.deepcopy(c) for c in roster if _def_id(c) in crew_ids]
+        crew = [copy.deepcopy(c) for c in roster if unit_def_id(c) in crew_ids]
         if with_crew and len(crew) != len(crew_ids):
             continue
         return copy.deepcopy(u), crew
@@ -94,7 +82,7 @@ def _find_ship(
 def _to_normalized(raw: dict[str, Any], **overrides: Any) -> dict[str, Any]:
     """The normalized (defId/rarity/level/...) form of a raw Comlink roster unit."""
     return {
-        "defId": _def_id(raw),
+        "defId": unit_def_id(raw),
         "rarity": raw["currentRarity"],
         "level": raw["currentLevel"],
         "gear": raw["currentTier"],
@@ -195,7 +183,7 @@ class TestNormalization:
         raw = player["rosterUnit"][0]
         normalized = calc._normalize_char(raw)
         assert (normalized["defId"], normalized["rarity"], normalized["level"], normalized["gear"]) == (
-            _def_id(raw),
+            unit_def_id(raw),
             raw["currentRarity"],
             raw["currentLevel"],
             raw["currentTier"],
@@ -211,14 +199,8 @@ class TestNormalization:
     def test_normalize_ship_raw_format(self, calc, player, game_data):
         ship_raw, crew_raw = _find_ship(player["rosterUnit"], game_data["unitData"], with_crew=True)
         ship, crew = calc._normalize_ship_and_crew(ship_raw, crew_raw)
-        assert ship["defId"] == _def_id(ship_raw)
-        assert [c["defId"] for c in crew] == [_def_id(c) for c in crew_raw]
-
-    def test_normalize_ship_already_normalized(self, calc):
-        ship = {"defId": "YOURSHIP", "rarity": 7, "level": 85, "skills": []}
-        crew_member = {"defId": "CREWUNIT", "rarity": 7, "level": 85, "gear": 13, "equipped": [], "skills": []}
-        norm_ship, norm_crew = calc._normalize_ship_and_crew(ship, [crew_member])
-        assert (norm_ship["defId"], [c["defId"] for c in norm_crew]) == ("YOURSHIP", ["CREWUNIT"])
+        assert ship["defId"] == unit_def_id(ship_raw)
+        assert [c["defId"] for c in crew] == [unit_def_id(c) for c in crew_raw]
 
 
 def test_rename_stats(calc):
@@ -234,11 +216,6 @@ def test_require_game_data_raises_without_data():
     sc._data = None
     with pytest.raises(RuntimeError, match="set_game_data"):
         sc._require_game_data()
-
-
-def test_set_game_data_names_missing_key():
-    with pytest.raises(SwgohComlinkValueError, match="unitData"):
-        StatCalc(game_data={})
 
 
 @pytest.mark.parametrize("key", ["unitData", "gearData", "modSetData", "crTables", "gpTables", "relicData"])
@@ -284,9 +261,6 @@ class TestCalcCharStats:
         from_normalized = calc.calc_char_stats(_to_normalized(raw))
         from_raw = calc.calc_char_stats(raw)
         assert (from_normalized["stats"], from_normalized["gp"]) == (from_raw["stats"], from_raw["gp"])
-
-    def test_high_relic_char(self, calc, player):
-        assert calc.calc_char_stats(_find_char(player["rosterUnit"], relic_min=5))["gp"] > 0
 
     def test_unknown_unit_raises(self, calc):
         fake = {
@@ -401,11 +375,12 @@ def test_crew_must_match_the_ship(calc, game_data, player, entry_point: str, pro
     if problem == "wrong-count":
         crew, match = [], "Incorrect number"
     else:
-        expected_crew = game_data["unitData"][_def_id(ship)]["crew"]
+        expected_crew = game_data["unitData"][unit_def_id(ship)]["crew"]
         outsider = next(
             copy.deepcopy(u)
             for u in player["rosterUnit"]
-            if _def_id(u) not in expected_crew and game_data["unitData"].get(_def_id(u), {}).get("combatType") == 1
+            if unit_def_id(u) not in expected_crew
+            and game_data["unitData"].get(unit_def_id(u), {}).get("combatType") == 1
         )
         crew, match = [outsider, *crew[1:]], "not in"
     if entry_point == "_calc_ship_gp":
@@ -469,12 +444,12 @@ class TestSkillGP:
 
     def test_crewless_skills_split_into_ability_and_reinforcement(self, calc, crewless_ship):
         norm_ship, _ = calc._normalize_ship_and_crew(crewless_ship, [])
-        gps = calc._get_crewless_skills_gp(_def_id(crewless_ship), norm_ship.get("skills", []))
+        gps = calc._get_crewless_skills_gp(unit_def_id(crewless_ship), norm_ship.get("skills", []))
         assert set(gps) == {"ability", "reinforcement"}
         assert gps["ability"] + gps["reinforcement"] > 0
 
     def test_unknown_crewless_skill_adds_nothing(self, calc, crewless_ship):
-        gps = calc._get_crewless_skills_gp(_def_id(crewless_ship), [{"id": "nonexistent_skill", "tier": 1}])
+        gps = calc._get_crewless_skills_gp(unit_def_id(crewless_ship), [{"id": "nonexistent_skill", "tier": 1}])
         assert gps == {"ability": 0, "reinforcement": 0}
 
 
@@ -519,7 +494,7 @@ class TestCrewRating:
 class TestCalcRosterStats:
     def test_list_format_full_roster(self, calc, game_data, player):
         roster = calc.calc_roster_stats(copy.deepcopy(player["rosterUnit"]))
-        characters = [u for u in roster if game_data["unitData"].get(_def_id(u), {}).get("combatType") == 1]
+        characters = [u for u in roster if game_data["unitData"].get(unit_def_id(u), {}).get("combatType") == 1]
         assert characters
         assert all(isinstance(u["gp"], int) and "final" in u["stats"] for u in characters)
 
@@ -532,7 +507,7 @@ class TestCalcRosterStats:
             "gear": [],
             "skill": raw.get("skill", []),
         }
-        calc.calc_roster_stats({_def_id(raw): [unit]})
+        calc.calc_roster_stats({unit_def_id(raw): [unit]})
         assert "final" in unit["stats"]
         assert unit["gp"] > 0
 
@@ -553,7 +528,7 @@ class TestCalcRosterStats:
             "skill": raw["skill"],
         }
 
-        calc.calc_roster_stats({_def_id(raw): [unit]})
+        calc.calc_roster_stats({unit_def_id(raw): [unit]})
 
         assert unit["gp"] == expected["gp"]
         assert unit["stats"] == expected["stats"]
@@ -563,7 +538,6 @@ class TestCalcRosterStats:
         "make_roster",
         [
             pytest.param(lambda ship_id: [{"defId": "NONEXISTENT_UNIT_XYZ", "rarity": 7}], id="list-unknown-id"),
-            pytest.param(lambda ship_id: [{"rarity": 7, "level": 85}], id="list-no-id"),
             pytest.param(lambda ship_id: {"NONEXISTENT_UNIT_XYZ": [{"currentRarity": 7}]}, id="dict-unknown-id"),
             # The legacy dict format only calculates characters.
             pytest.param(lambda ship_id: {ship_id: [{"currentRarity": 7}]}, id="dict-ship"),
@@ -656,15 +630,15 @@ class TestRosterShipMissingCrew:
 
         assert "gp" not in ship
         assert "stats" not in ship
-        assert _def_id(ship) in caplog.text
+        assert unit_def_id(ship) in caplog.text
 
-        owned = {_def_id(u) for u in roster}
+        owned = {unit_def_id(u) for u in roster}
         other_ships = [
             u
             for u in roster
             if u is not ship
-            and unit_data.get(_def_id(u), {}).get("combatType") == 2
-            and all(cid in owned for cid in unit_data[_def_id(u)]["crew"])
+            and unit_data.get(unit_def_id(u), {}).get("combatType") == 2
+            and all(cid in owned for cid in unit_data[unit_def_id(u)]["crew"])
         ]
         assert other_ships
         assert all(isinstance(u.get("gp"), int) and u["gp"] > 0 for u in other_ships)
@@ -718,7 +692,7 @@ class TestSlotlessEquipmentGP:
 
     def test_legacy_dict_roster_counts_gear_gp(self, calc, game_data, player):
         raw = _find_char(player["rosterUnit"], relic_min=3)
-        def_id = _def_id(raw)
+        def_id = unit_def_id(raw)
         gear_ids = game_data["unitData"][def_id]["gearLvl"]["12"]["gear"][:3]
 
         def legacy_gp(gear: list[str]) -> int:

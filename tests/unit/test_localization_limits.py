@@ -57,13 +57,11 @@ def test_invalid_limits(value):
         LocalizationLimits(max_line_bytes=value)
 
 
-async def test_public_helpers_forward_limits(comlink, http_mock):
+async def test_public_helpers_forward_limits(run, http_mock):
     http_mock.add_response(url="http://localhost:3000/metadata", json={"latestLocalizationBundleVersion": "v1"})
     http_mock.add_response(url="http://localhost:3000/localization", json=bundle("A|long value"))
     with pytest.raises(SwgohComlinkValueError, match="max_line_bytes"):
-        result = get_localization_dictionary(comlink, limits=LocalizationLimits(max_line_bytes=3))
-        if isinstance(comlink, SwgohComlinkAsync):
-            await result
+        await run("get_localization_dictionary", limits=LocalizationLimits(max_line_bytes=3))
 
 
 async def test_async_parsing_runs_off_event_loop(http_mock, monkeypatch):

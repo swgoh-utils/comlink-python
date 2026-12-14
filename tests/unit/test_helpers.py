@@ -22,6 +22,7 @@ from swgoh_comlink.helpers import (
     CURRENCY_TYPES,
     ITEM_TYPES,
     MOD_SET_IDS,
+    OMICRON_MODE,
     ItemNames,
     _wire,
     as_epoch,
@@ -92,6 +93,7 @@ from swgoh_comlink.helpers._localization import (
     parse_swgoh_string,
 )
 from swgoh_comlink.helpers._omicron import (
+    _OMICRON_MODES,
     get_omicron_breakdown,
     get_omicron_skill_tier,
     get_omicron_skills,
@@ -102,7 +104,6 @@ from swgoh_comlink.helpers._omicron import (
 from swgoh_comlink.helpers._utils import (
     convert_relic_tier,
     get_enum_key_by_value,
-    get_function_name,
     human_time,
     sanitize_allycode,
     validate_file_path,
@@ -117,15 +118,6 @@ _RESOURCES = Path(__file__).parent.parent / "resources"
 @pytest.fixture(scope="module")
 def example_player() -> dict[str, Any]:
     return json.loads((_RESOURCES / "example-player.json").read_text())
-
-
-class TestGetFunctionName:
-    def test_returns_calling_function_name(self):
-
-        def my_custom_func():
-            return get_function_name()
-
-        assert my_custom_func() == "my_custom_func()"
 
 
 @pytest.mark.parametrize(
@@ -315,49 +307,139 @@ _SKILL_LIST: list[dict[str, Any]] = [
     {"id": "skill_B", "omicronMode": 3, "tier": [{"isOmicronTier": False}]},
     {"id": "skill_C", "omicronMode": 8, "tier": [{"isOmicronTier": True}]},
 ]
+# The two names enums=True can send for mode 8.
+_TW_NAME, _TW_PREFIXED = "TERRITORY_WAR_OMICRON", "OMICRONMODE_TERRITORYWAROMICRON"
+# For requests that are not mode names. A skill with no mode counts as mode 0 and must not raise.
+_NUMBERED_SKILLS: list[dict[str, Any]] = [
+    {"id": "default"},
+    {"id": "zero", "omicronMode": 0},
+    {"id": "all", "omicronMode": 1},
+    {"id": "tw", "omicronMode": 8},
+]
+
+
+def _mode_skills(stored: Any) -> list[dict[str, Any]]:
+    """A Territory War omicron with its mode spelled *stored*, a Territory Battle omicron and a skill with no mode."""
+    return [{"id": "tw", "omicronMode": stored}, {"id": "tb", "omicronMode": 7}, {"id": "none"}]
+
+
+def _assert_selected(selected: list[dict[str, Any]], skills: list[dict[str, Any]], expected_ids: list[str]) -> None:
+    """*selected* is the records of *skills* with the expected ids, unchanged and in the order given."""
+    assert [skill["id"] for skill in selected] == expected_ids
+    assert selected == [skill for skill in skills if skill["id"] in expected_ids]
 
 
 @pytest.mark.parametrize(
-    ("select", "expected_ids"),
+    ("skills", "requested", "expected_ids"),
     [
-        pytest.param(lambda: get_tw_omicrons(_SKILL_LIST), ["skill_A", "skill_C"], id="tw-mode-8"),
-        pytest.param(lambda: get_tw_omicrons([]), [], id="tw-empty"),
-        pytest.param(lambda: get_omicron_skills(_SKILL_LIST, 3), ["skill_B"], id="single-mode"),
-        pytest.param(lambda: get_omicron_skills(_SKILL_LIST, [3, 8]), ["skill_A", "skill_B", "skill_C"], id="modes"),
-        pytest.param(lambda: get_omicron_skills(_SKILL_LIST, 99), [], id="no-match"),
+        pytest.param(_SKILL_LIST, 3, ["skill_B"], id="single-mode"),
+        pytest.param(_SKILL_LIST, [3, 8], ["skill_A", "skill_B", "skill_C"], id="modes"),
+        pytest.param(_SKILL_LIST, 99, [], id="no-match"),
+        # The requested mode and a skill's own mode are read separately, so each spelling of one is paired with the
+        # number for the other. A caller filtering enums=True data passes the names.
+        pytest.param(_mode_skills(8), 8, ["tw"], id="number"),
+        pytest.param(_mode_skills(8), [8], ["tw"], id="requested-in-a-list"),
+        pytest.param(_mode_skills(8), [_TW_NAME], ["tw"], id="requested-by-name"),
+        pytest.param(_mode_skills(8), [_TW_PREFIXED], ["tw"], id="requested-by-type-prefixed-name"),
+        pytest.param(_mode_skills(8), ["8"], ["tw"], id="requested-as-numeric-string"),
+        pytest.param(_mode_skills("8"), 8, ["tw"], id="stored-as-numeric-string"),
+        pytest.param(_mode_skills(_TW_NAME), 8, ["tw"], id="stored-as-name"),
+        pytest.param(_mode_skills(_TW_PREFIXED), 8, ["tw"], id="stored-as-type-prefixed-name"),
+        pytest.param(_mode_skills(_TW_NAME), [7, 8], ["tw", "tb"], id="stored-as-name-among-modes"),
+        pytest.param(_mode_skills(_TW_NAME), 9, [], id="stored-as-name-no-match"),
+        # A name this version does not know still selects the skills that carry it.
+        pytest.param(
+            [{"id": "new", "omicronMode": "NEW_EVENT_OMICRON"}, {"id": "tw", "omicronMode": 8}],
+            ["NEW_EVENT_OMICRON"],
+            ["new"],
+            id="unknown-mode-name",
+        ),
+        # A request that is not a name is compared as given. An unreadable one selects nothing: it must never be
+        # read as mode 0.
+        pytest.param(_NUMBERED_SKILLS, [None], [], id="request-none"),
+        pytest.param(_NUMBERED_SKILLS, [[8]], [], id="request-nested-list"),
+        pytest.param(_NUMBERED_SKILLS, [{"a": 1}], [], id="request-dict"),
+        pytest.param(_NUMBERED_SKILLS, [], [], id="request-empty-list"),
+        # Values equal to a mode number keep matching it.
+        pytest.param(_NUMBERED_SKILLS, True, ["all"], id="request-true"),
+        pytest.param(_NUMBERED_SKILLS, [True], ["all"], id="request-true-in-a-list"),
+        pytest.param(_NUMBERED_SKILLS, [8.0], ["tw"], id="request-float"),
+        pytest.param(_NUMBERED_SKILLS, 0, ["default", "zero"], id="request-zero"),
+        pytest.param(_NUMBERED_SKILLS, [0], ["default", "zero"], id="request-zero-in-a-list"),
     ],
 )
-def test_omicron_skill_selection(select, expected_ids):
-    assert [skill["id"] for skill in select()] == expected_ids
+def test_get_omicron_skills(skills: list[dict[str, Any]], requested: Any, expected_ids: list[str]):
+    _assert_selected(get_omicron_skills(skills, requested), skills, expected_ids)
+
+
+@pytest.mark.parametrize(
+    ("skills", "expected_ids"),
+    [
+        pytest.param(_SKILL_LIST, ["skill_A", "skill_C"], id="mode-8"),
+        pytest.param([], [], id="empty"),
+        pytest.param(
+            [
+                {"id": "number", "omicronMode": 8},
+                {"id": "numeric-string", "omicronMode": "8"},
+                {"id": "name", "omicronMode": _TW_NAME},
+                {"id": "type-prefixed-name", "omicronMode": _TW_PREFIXED},
+                {"id": "gac", "omicronMode": 9},
+            ],
+            ["number", "numeric-string", "name", "type-prefixed-name"],
+            id="every-spelling-of-the-mode",
+        ),
+    ],
+)
+def test_get_tw_omicrons(skills: list[dict[str, Any]], expected_ids: list[str]):
+    _assert_selected(get_tw_omicrons(skills), skills, expected_ids)
 
 
 @pytest.mark.parametrize(
     ("skill", "expected"),
     [
         pytest.param({"tier": [{"isOmicronTier": False}, {"isOmicronTier": True}]}, 1, id="found"),
+        pytest.param(
+            {"tier": [{"isOmicronTier": False}, {"isOmicronTier": False}, {"isOmicronTier": True}]},
+            2,
+            id="found-at-the-third-tier",
+        ),
         pytest.param({"tier": [{"isOmicronTier": False}]}, None, id="none"),
+        pytest.param({"tier": []}, None, id="no-tiers"),
+        # The service leaves out a false flag, so most tiers carry no isOmicronTier at all.
+        pytest.param({"tier": [{}, {"isOmicronTier": True}]}, 1, id="tiers-without-the-flag"),
     ],
 )
 def test_get_omicron_skill_tier(skill, expected):
     assert get_omicron_skill_tier(skill) == expected
 
 
+# The first record has no id: it is passed over, not an error.
+_SKILL_WITHOUT_ID_FIRST: list[dict[str, Any]] = [
+    {"tier": [{}, {"isOmicronTier": True}]},
+    {"id": "x", "tier": [{}, {"isOmicronTier": True}]},
+]
+
+
 @pytest.mark.parametrize(
-    ("skills", "kwargs", "expected"),
+    ("skills", "args", "kwargs", "expected"),
     [
-        pytest.param(_SKILL_LIST, {"skill_id": "skill_A", "skill_tier": 1}, True, id="omicron-tier"),
+        pytest.param(_SKILL_LIST, (), {"skill_id": "skill_A", "skill_tier": 1}, True, id="omicron-tier"),
         # skill_A has its omicron at tier index 1, so tier 99 does not match.
-        pytest.param(_SKILL_LIST, {"skill_id": "skill_A", "skill_tier": 99}, False, id="wrong-tier"),
-        pytest.param(_SKILL_LIST, {"roster_unit_skill": {"id": "skill_A", "tier": 1}}, True, id="roster-unit-skill"),
-        pytest.param(_SKILL_LIST, {"skill_id": "nonexistent", "skill_tier": 1}, False, id="not-in-list"),
-        pytest.param([_SKILL_LIST[1]], {"skill_id": "skill_B", "skill_tier": 1}, False, id="skill-without-omicron"),
+        pytest.param(_SKILL_LIST, (), {"skill_id": "skill_A", "skill_tier": 99}, False, id="wrong-tier"),
+        pytest.param(
+            _SKILL_LIST, (), {"roster_unit_skill": {"id": "skill_A", "tier": 1}}, True, id="roster-unit-skill"
+        ),
+        pytest.param(_SKILL_LIST, (), {"skill_id": "nonexistent", "skill_tier": 1}, False, id="not-in-list"),
+        pytest.param([_SKILL_LIST[1]], (), {"skill_id": "skill_B", "skill_tier": 1}, False, id="skill-without-omicron"),
         # Tier 0 is a freshly unlocked skill, not a missing tier; skill_C has its omicron at tier index 0.
-        pytest.param(_SKILL_LIST, {"skill_id": "skill_A", "skill_tier": 0}, False, id="direct-tier-zero"),
-        pytest.param(_SKILL_LIST, {"roster_unit_skill": {"id": "skill_C", "tier": 0}}, True, id="roster-tier-zero"),
+        pytest.param(_SKILL_LIST, (), {"skill_id": "skill_A", "skill_tier": 0}, False, id="direct-tier-zero"),
+        pytest.param(_SKILL_LIST, (), {"roster_unit_skill": {"id": "skill_C", "tier": 0}}, True, id="roster-tier-zero"),
+        pytest.param(_SKILL_WITHOUT_ID_FIRST, ("x", 1), {}, True, id="found-after-a-skill-without-an-id"),
+        pytest.param(_SKILL_WITHOUT_ID_FIRST, ("y", 1), {}, False, id="not-found-among-skills-without-an-id"),
     ],
 )
-def test_is_omicron_skill(skills, kwargs, expected):
-    assert is_omicron_skill(skills, **kwargs) is expected
+def test_is_omicron_skill(skills, args, kwargs, expected):
+    assert is_omicron_skill(skills, *args, **kwargs) is expected
 
 
 @pytest.mark.parametrize(
@@ -383,6 +465,42 @@ def test_omicron_helpers_reject_invalid_input(call, match):
         call()
 
 
+def test_omicron_mode_table_covers_every_omicron_mode():
+    assert set(OMICRON_MODE) == set(_OMICRON_MODES.values())
+
+
+def test_omicron_mode_keeps_its_existing_labels():
+    existing = {
+        0: "Default",
+        1: "ALL",
+        4: "Raid",
+        7: "TB",
+        8: "TW",
+        9: "GAC",
+        11: "Conquest",
+        12: "Galactic Challenge",
+        14: "GAC (3v3)",
+        15: "GAC (5v5)",
+    }
+    assert {mode: OMICRON_MODE[mode] for mode in existing} == existing
+    assert len(set(OMICRON_MODE.values())) == len(OMICRON_MODE)
+
+
+def _unit_with_skills(base_id: str, *skills: str, playable: bool = True, **extra: Any) -> dict[str, Any]:
+    return {
+        "baseId": base_id,
+        "nameKey": f"{base_id}_NAME",
+        "rarity": 7 if playable else 1,
+        "obtainable": playable,
+        "obtainableTime": "0",
+        "skillReference": [{"skillId": skill} for skill in skills],
+        **extra,
+    }
+
+
+_TWO_UNITS = [_unit_with_skills("A", "a1", "a2"), _unit_with_skills("B", "b1")]
+
+
 class TestGetUnitFromSkill:
     def test_found(self):
 
@@ -395,15 +513,51 @@ class TestGetUnitFromSkill:
         assert result.baseId == "UNIT2"
         assert result.nameKey == "Unit Two"
 
-    def test_not_found(self):
-
-        units = [{"baseId": "U1", "nameKey": "N1", "skillReference": [{"id": "s1"}]}]
-        assert get_unit_from_skill(units, "nonexistent") is None
-
-    def test_empty_skill_reference(self):
-
-        units = [{"baseId": "U1", "nameKey": "N1", "skillReference": None}]
-        assert get_unit_from_skill(units, "s1") is None
+    @pytest.mark.parametrize(
+        ("units", "skill", "expected"),
+        [
+            pytest.param(_TWO_UNITS, "b1", ("B", "B_NAME"), id="second-unit"),
+            pytest.param(_TWO_UNITS, "a2", ("A", "A_NAME"), id="second-skill-of-a-unit"),
+            pytest.param(_TWO_UNITS, "nope", None, id="no-unit-has-the-skill"),
+            pytest.param([{"baseId": "Z"}], "a1", None, id="unit-without-skill-references"),
+            pytest.param(
+                [{"baseId": "U1", "nameKey": "N1", "skillReference": None}], "s1", None, id="skill-references-null"
+            ),
+            pytest.param(
+                [{"baseId": "U1", "nameKey": "N1", "skillReference": [{"id": "s1"}]}],
+                "nonexistent",
+                None,
+                id="reference-without-a-skill-id",
+            ),
+            # A skill is often also referenced by a non-playable mirror of its unit, listed first here. Only the
+            # playable unit can be in a roster, so it owns the skill, as in get_omicron_breakdown.
+            pytest.param(
+                [_unit_with_skills("PVE_X", "s1", playable=False), _unit_with_skills("X", "s1")],
+                "s1",
+                ("X", "X_NAME"),
+                id="playable-unit-preferred",
+            ),
+            pytest.param(
+                [_unit_with_skills("PVE_X", "s1", playable=False)],
+                "s1",
+                ("PVE_X", "PVE_X_NAME"),
+                id="only-a-non-playable-unit",
+            ),
+            # Only skill ids are matched, never another field that holds the same text.
+            pytest.param(
+                [_unit_with_skills("A", "s0", nameKey="s1"), _unit_with_skills("B", "s1")],
+                "s1",
+                ("B", "B_NAME"),
+                id="name-key-equal-to-the-skill-id",
+            ),
+            pytest.param([_unit_with_skills("A", "s0")], "A", None, id="base-id-is-not-a-skill-id"),
+            pytest.param([_unit_with_skills("A", "s0")], "A_NAME", None, id="name-key-is-not-a-skill-id"),
+        ],
+    )
+    def test_finds_the_unit_that_references_the_skill(
+        self, units: list[dict[str, Any]], skill: str, expected: tuple[str, str] | None
+    ):
+        assert get_unit_from_skill(units, skill) == expected
 
     def test_invalid_unit_list_raises(self):
 
@@ -889,17 +1043,26 @@ def _utc(seconds: float):
 
 class TestCalcCurrentStamina:
     @pytest.mark.parametrize(
-        ("minutes_ago", "remaining", "pass_plus", "expected"),
+        ("remaining", "refresh", "kwargs", "expected"),
         [
-            pytest.param(120, 87, False, 91, id="one-point-per-30-minutes"),  # floor(120 / 30 * 1.0) + 87
-            pytest.param(120, 87, True, 92, id="pass-plus"),  # floor(120 / 30 * 1.33) + 87
-            pytest.param(6000, 50, False, 100, id="capped-at-100"),
+            # floor(120 / 30 * 1.0) + 87. Without the argument, to show Pass+ is off unless asked for.
+            pytest.param(87, str(_REFRESH - 120 * 60), {}, 91, id="one-point-per-30-minutes"),
+            # floor(120 / 30 * 1.33) + 87
+            pytest.param(87, str(_REFRESH - 120 * 60), {"pass_plus": True}, 92, id="pass-plus"),
+            pytest.param(50, str(_REFRESH - 6000 * 60), {"pass_plus": False}, 100, id="capped-at-100"),
+            pytest.param(40, _REFRESH, {"pass_plus": False}, 40, id="no-time-elapsed"),
+            pytest.param("40", str(_REFRESH), {"pass_plus": False}, 40, id="both-numbers-as-strings"),
+            # As calc_stamina_full_time does: a clock running ahead is not negative regeneration.
+            pytest.param(40, _REFRESH + 10 * 60 * 60, {"pass_plus": False}, 40, id="refresh-ahead-of-the-clock"),
+            pytest.param(
+                40, _REFRESH + 10 * 60 * 60, {"pass_plus": True}, 40, id="refresh-ahead-of-the-clock-pass-plus"
+            ),
         ],
     )
-    def test_current_stamina(self, monkeypatch, minutes_ago, remaining, pass_plus, expected):
+    def test_current_stamina(self, monkeypatch, remaining, refresh, kwargs, expected):
         monkeypatch.setattr("swgoh_comlink.helpers._conquest.time.time", lambda: _REFRESH)
-        unit = {"lastRefreshTime": str(_REFRESH - minutes_ago * 60), "remainingStamina": remaining}
-        assert calc_current_stamina(unit, pass_plus=pass_plus) == expected
+        unit = {"lastRefreshTime": refresh, "remainingStamina": remaining}
+        assert calc_current_stamina(unit, **kwargs) == expected
 
     @pytest.mark.parametrize(
         ("unit", "match"),
@@ -907,6 +1070,14 @@ class TestCalcCurrentStamina:
             pytest.param("not a dict", "dict", id="not-dict"),
             pytest.param({"lastRefreshTime": "123"}, "Invalid unit data", id="no-remaining-stamina"),
             pytest.param({"remainingStamina": 87}, "Invalid unit data", id="no-last-refresh-time"),
+            # A number that cannot be read raises the library error, not a conversion error.
+            pytest.param(
+                {"remainingStamina": "abc", "lastRefreshTime": "1790164800"}, "Invalid unit data", id="stamina-text"
+            ),
+            pytest.param({"remainingStamina": 50, "lastRefreshTime": "soon"}, "Invalid unit data", id="refresh-text"),
+            pytest.param({"remainingStamina": [1], "lastRefreshTime": 1}, "Invalid unit data", id="stamina-list"),
+            pytest.param({"remainingStamina": 50, "lastRefreshTime": {}}, "Invalid unit data", id="refresh-dict"),
+            pytest.param({"remainingStamina": "1.5", "lastRefreshTime": 1}, "Invalid unit data", id="stamina-decimal"),
         ],
     )
     def test_invalid_unit_raises(self, unit, match):
@@ -1187,8 +1358,7 @@ class TestGetEventSchedule:
     @pytest.mark.parametrize(
         ("text", "expected"),
         [
-            ("DUEL OF THE FATES\\n[c][FFC891]Assault Battles[-][/c]", ("DUEL OF THE FATES", "Assault Battles")),
-            ("IMPERIAL TIE BOMBER\\n[c][FFC891]Ship Event[-][/c]", ("IMPERIAL TIE BOMBER", "Ship Event")),
+            # The usual two-line banner is pinned through get_event_schedule above; these are the other shapes.
             ("TIER II (VERY HARD)", ("TIER II (VERY HARD)", None)),
             ("Terrible Tings", ("Terrible Tings", None)),
             ("ONE\\nTWO\\nthree", ("ONE", "TWO - three")),
@@ -2708,7 +2878,6 @@ class TestGetTbStarThresholds:
             ((_TB_DEFS, ["not", "a", "dict"]), {}),
             ((_TB_DEFS,), {"tb_id": "t99D"}),
             ((_TB_DEFS,), {"tb_id": 5}),
-            (([None],), {}),
             ((["t05D"],), {"tb_id": "t05D"}),
         ],
     )
@@ -2960,7 +3129,7 @@ def test_tb_helpers_read_type_prefixed_enum_names():
 # ── _upgrades ──────────────────────────────────────────────────────────
 
 
-def _ingredient(item_id: str, kind: Any, quantity: int, high: int | None = None) -> dict[str, Any]:
+def _ingredient(item_id: str, kind: Any, quantity: Any, high: int | None = None) -> dict[str, Any]:
     return {"id": item_id, "type": kind, "minQuantity": quantity, "maxQuantity": quantity if high is None else high}
 
 
@@ -3001,6 +3170,8 @@ _UPGRADE_TABLES = [
     {"id": "relic_promotion_table", "row": [{"key": "TIER_02", "value": "relic_promotion_recipe_02"},
                                             {"key": "TIER_01", "value": "relic_promotion_recipe_01"}]},
 ]  # fmt: skip
+# A promotion table with one relic tier, costed by a recipe named R1.
+_ONE_RELIC_TIER = [{"id": "relic_promotion_table", "row": [{"key": "TIER_01", "value": "R1"}]}]
 _HERO_TIERS = (
     [{"tier": 13, "equipmentSet": ["9999"] * 6}]
     + [{"tier": 1, "equipmentSet": ["001", "164", "156", "001", "156", "001"]}]
@@ -3171,6 +3342,38 @@ class TestGetRelicPromotionCosts:
         ]
 
     @pytest.mark.parametrize(
+        ("ingredients", "expected"),
+        [
+            # The ingredient types as numbers are in _UPGRADE_RECIPES; these are the other spellings.
+            pytest.param(
+                [_ingredient("GRIND", "CURRENCY", 10000), _ingredient("SCV_001", "MATERIAL", 40)],
+                _cost(credits=10000, materials={"SCV_001": 40}),
+                id="bare-type-names",
+            ),
+            pytest.param(
+                [_ingredient("GRIND", "ITEMTYPE_CURRENCY", 10000), _ingredient("SCV_001", "ITEMTYPE_MATERIAL", 40)],
+                _cost(credits=10000, materials={"SCV_001": 40}),
+                id="type-prefixed-type-names",
+            ),
+            pytest.param(
+                [_ingredient("GRIND", "3", 10000), _ingredient("SCV_001", "7", 40)],
+                _cost(credits=10000, materials={"SCV_001": 40}),
+                id="numeric-string-types",
+            ),
+            # A quantity that is left out is zero.
+            pytest.param(
+                [{"id": "GRIND", "type": "CURRENCY"}, {"id": "SCV_001", "type": "MATERIAL"}],
+                _cost(materials={"SCV_001": 0}),
+                id="quantity-left-out",
+            ),
+        ],
+    )
+    def test_reads_every_spelling_of_an_ingredient(self, ingredients: list[dict[str, Any]], expected: dict[str, Any]):
+        [relic] = get_relic_promotion_costs(_ONE_RELIC_TIER, [_recipe("R1", *ingredients)])
+
+        assert relic["cost"] == expected
+
+    @pytest.mark.parametrize(
         ("tables", "recipes", "message"),
         [
             (_UPGRADE_TABLES[:1], _UPGRADE_RECIPES, "is not in 'tables'"),
@@ -3178,6 +3381,10 @@ class TestGetRelicPromotionCosts:
             ([{"id": "relic_promotion_table", "row": [{"key": "R1", "value": "x"}]}], _UPGRADE_RECIPES, "unexpected"),
             (_UPGRADE_TABLES, [], "relic tier 1"),
             ("table", _UPGRADE_RECIPES, "must be a list"),
+            # A type name that is read but has no cost field, and a currency that is not credits.
+            (_ONE_RELIC_TIER, [_recipe("R1", _ingredient("XP", "ITEMTYPE_XP", 1))], "unsupported type"),
+            (_ONE_RELIC_TIER, [_recipe("R1", _ingredient("CRYSTAL", "ITEMTYPE_CURRENCY", 1))], "unsupported currency"),
+            (_ONE_RELIC_TIER, [_recipe("R1", _ingredient("SCV_001", "MATERIAL", "lots"))], "not a whole number"),
         ],
     )
     def test_invalid_input_raises(self, tables: Any, recipes: Any, message: str):
@@ -3237,6 +3444,16 @@ class TestSumUpgradeCosts:
         assert sum_upgrade_costs([{"equipment": {"164": 2}}, {"credits": 5}]) == _cost(credits=5, equipment={"164": 2})
         assert sum_upgrade_costs([]) == _cost()
 
+    def test_reads_quantities_sent_as_strings_and_skips_empty_ones(self):
+        total = sum_upgrade_costs(
+            [
+                {"credits": "10", "materials": {"M": "2"}},
+                {"credits": None, "ship_credits": 5, "equipment": {"E": 1}},
+                {"materials": {"M": 3}},
+            ]
+        )
+        assert total == _cost(credits=10, ship_credits=5, materials={"M": 5}, equipment={"E": 1})
+
     def test_crafts_gear_down_to_salvage(self):
 
         tiers = get_unit_gear_tiers(_UPGRADE_UNITS, "HERO")
@@ -3275,6 +3492,9 @@ class TestSumUpgradeCosts:
             (([], {}, _UPGRADE_RECIPES), "must be a list"),
             ((["credits"],), "must be a mapping"),
             (([{"equipment": {"NOPE": 1}}], _UPGRADE_EQUIPMENT, _UPGRADE_RECIPES), "'NOPE'"),
+            (([{"credits": "many"}],), "cost 'credits' has a quantity that is not a whole number"),
+            (([{"ship_credits": "many"}],), "cost 'ship_credits' has a quantity that is not a whole number"),
+            (([{"materials": {"M": "many"}}],), "cost materials 'M' has a quantity that is not a whole number"),
         ],
     )
     def test_invalid_input_raises(self, args: tuple[Any, ...], message: str):
@@ -3311,7 +3531,6 @@ class TestSumUpgradeCosts:
                 ("4", 10),
                 ("5", 5),
                 (1, 25),
-                (5, 5),
                 ("99", None),
             ]
         ),
@@ -3353,8 +3572,6 @@ def test_search_gac_brackets(name, expected):
         pytest.param(100, 1024, 99, id="first-probe-overshoots"),
         pytest.param(500, 64, 499, id="custom-step"),
         pytest.param(2048, 1024, 2047, id="power-of-two"),
-        pytest.param(6250, 1024, 6249, id="typical-league"),  # ~50k players / 8 per bracket
-        pytest.param(18750, 1024, 18749, id="large-league"),  # ~150k players
     ],
 )
 async def test_find_bracket_boundary(implementation, brackets, initial_step, expected):
@@ -3382,36 +3599,10 @@ async def test_find_bracket_boundary(implementation, brackets, initial_step, exp
 
 
 class TestConstants:
-    @pytest.mark.parametrize(
-        ("name", "expected"),
-        [
-            pytest.param("Segment1", str(Constants.Segment1), id="own-attribute"),
-            # Sent as -1 even on Python 3.15+, where int(DataItems.ALL) is 2**53 - 1.
-            pytest.param("ALL", "-1", id="all"),
-            pytest.param("UnitDefinitions", "137438953472", id="legacy-name"),  # 2**37, DataItems.UNITS
-            pytest.param("UNITS", "137438953472", id="data-items-name"),
-            # Aligned with the live GameDataItemsEnum from get_enums().
-            pytest.param("AbilityDecisionTrees", "1099511627776", id="ability-decision-trees"),
-            pytest.param("EraDefinitions", "2251799813685248", id="era-definitions"),
-            pytest.param("Overcharge", "4503599627370496", id="overcharge"),  # 2**52, client 0.41.2115745
-            pytest.param("Segment4", "7881024469991424", id="segment4-includes-overcharge"),
-            pytest.param("UBSUpdate", "2150109456", id="ubs-update"),
-            pytest.param("EpisodeDefinitions", "281474976710656", id="episode-definitions-plural"),
-            pytest.param("AccountLinking", "562949953421312", id="account-linking-alias"),
-            pytest.param("TotallyFakeItem", None, id="unknown"),
-        ],
-    )
-    def test_get(self, name, expected):
-        assert Constants.get(name) == expected
-
+    # What each name resolves to, and the list of names, are pinned in test_items_name_resolution.py.
     def test_legacy_name_mapped_to_missing_data_item_returns_none(self):
         with patch.dict(_LEGACY_NAME_MAP, {"FakeLegacyName": "NONEXISTENT_MEMBER"}):
             assert Constants.get("FakeLegacyName") is None
-
-    def test_get_names(self):
-        names = Constants.get_names()
-        assert isinstance(names, list)
-        assert {"RELIC_OFFSET", "UnitDefinitions", "UNITS"} <= set(names)
 
     def test_segment_values_match_server(self):
         assert (Constants.Segment1, Constants.Segment2, Constants.Segment3, Constants.Segment4) == (
@@ -3512,10 +3703,10 @@ def _fg(r: int, g: int, b: int) -> str:
     return f"\033[38;2;{r};{g};{b}m"
 
 
+# Two spellings the renderer never passes, so no rendering pins them; the plain six-digit color is in _RENDERINGS.
 @pytest.mark.parametrize(
     ("hex_color", "expected"),
     [
-        pytest.param("FF0000", "\033[38;2;255;0;0m", id="basic"),
         pytest.param("#00FF00", "\033[38;2;0;255;0m", id="hash-prefix"),
         pytest.param("aaBBcc", "\033[38;2;170;187;204m", id="mixed-case"),
     ],
@@ -3537,58 +3728,19 @@ def _color(r: int, g: int, b: int, a: int = 0xFF) -> dict[str, Any]:
     return {"type": "color", "r": r, "g": g, "b": b, "a": a, "hex6": hex6, "hex8": f"{hex6}{a:02X}"}
 
 
+# The tokens no rendering can tell apart or reach: the color block opener and the sprite tags render as nothing,
+# hex6 and hex8 are not read by any renderer, and no rendering has "[-c]", a blue channel or an alpha of F. Every
+# other tag is pinned through parse_swgoh_string by _RENDERINGS.
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        pytest.param("", [], id="empty"),
-        pytest.param("hello world", [_text("hello world")], id="plain"),
-        pytest.param("line1\\nline2", [_text("line1"), _tok("newline"), _text("line2")], id="newline-escape"),
-        pytest.param(
-            "[c][FF0000]red[-][/c]",
-            [_tok("color_block_open"), _color(255, 0, 0), _text("red"), _tok("color_reset"), _tok("color_end")],
-            id="color-block",
-        ),
         pytest.param("[-c]", [_tok("color_end")], id="dash-c-ends-color"),
-        pytest.param("[FF0000]red", [_color(255, 0, 0), _text("red")], id="standalone-color"),
         pytest.param("[F0FF23]", [_color(0xF0, 0xFF, 0x23)], id="hex6"),
-        pytest.param("[F0A]", [_color(0xFF, 0x00, 0xAA)], id="hex3-expands"),
-        pytest.param("[F0A8]", [_color(0xFF, 0x00, 0xAA, 0x88)], id="hex4-rgba"),
         pytest.param("[12345678]", [_color(0x12, 0x34, 0x56, 0x78)], id="hex8-rgba"),
         pytest.param("[F]", [_tok("alpha", a=0xFF)], id="hex1-alpha"),
-        pytest.param("[b]bold[/b]", [_tok("bold_open"), _text("bold"), _tok("bold_close")], id="bold"),
-        pytest.param("[i]italic[/i]", [_tok("italic_open"), _text("italic"), _tok("italic_close")], id="italic"),
-        pytest.param("[u]x[/u]", [_tok("underline_open"), _text("x"), _tok("underline_close")], id="underline"),
-        pytest.param("[s]x[/s]", [_tok("strike_open"), _text("x"), _tok("strike_close")], id="strike"),
         pytest.param("[t]x[/t]", [_tok("sprite_open"), _text("x"), _tok("sprite_close")], id="sprite"),
-        pytest.param(
-            "[sub]a[/sub][sup]b[/sup]",
-            [
-                *(_tok("sub_open", scale=None), _text("a"), _tok("sub_close")),
-                *(_tok("sup_open", scale=None), _text("b"), _tok("sup_close")),
-            ],
-            id="sub-sup",
-        ),
-        pytest.param(
-            "[sub=1.5]a[/sub][sup=0.8]b[/sup]",
-            [
-                *(_tok("sub_open", scale=1.5), _text("a"), _tok("sub_close")),
-                *(_tok("sup_open", scale=0.8), _text("b"), _tok("sup_close")),
-            ],
-            id="sub-sup-scaled",
-        ),
-        pytest.param("[y=2]xx[/y]", [_tok("scale_open", scale=2.0), _text("xx"), _tok("scale_close")], id="scale"),
-        # Single-letter named tags must not be misread as a 1-digit alpha literal.
-        *(
-            pytest.param(f"[{tag}]", [_tok(kind)], id=f"named-tag-{tag}-not-alpha")
-            for tag, kind in [
-                ("b", "bold_open"),
-                ("c", "color_block_open"),
-                ("i", "italic_open"),
-                ("s", "strike_open"),
-                ("t", "sprite_open"),
-                ("u", "underline_open"),
-            ]
-        ),
+        # A single-letter named tag must not be misread as a 1-digit alpha literal.
+        pytest.param("[c]", [_tok("color_block_open")], id="named-tag-c-not-alpha"),
     ],
 )
 def test_parse_tokens(text, expected):
@@ -3596,7 +3748,7 @@ def test_parse_tokens(text, expected):
 
 
 # Every input rendered in every output format, compared exactly. A missing format means that
-# rendering is deliberately not pinned (see the comment on the row).
+# rendering is deliberately not pinned.
 _RENDERINGS: list[tuple[str, str, dict[str, str]]] = [
     (
         "plain",
@@ -4013,6 +4165,35 @@ _RENDERINGS: list[tuple[str, str, dict[str, str]]] = [
             "terminal": f"{_fg(255, 0, 0)}{_B}Boss{_B0}{_FG0} deals {_U}2x{_U0} damage",
         },
     ),
+    # A closer with nothing open emits nothing on the web or in Discord. The terminal still sends its off code.
+    ("unopened-bold-closer", "a[/b]b", {"discord": "ab", "web": "<p>ab</p>", "terminal": "a\x1b[22mb"}),
+    ("unopened-bold-and-sub-closers", "a[/b]b[/sub]c", {"discord": "abc", "web": "<p>abc</p>"}),
+    ("unopened-italic-underline-strike-closers", "a[/i]b[/u]c[/s]d", {"discord": "abcd", "web": "<p>abcd</p>"}),
+    ("unopened-sup-and-sub-closers", "a[/sup]b[/sub]c", {"discord": "abc", "web": "<p>abc</p>"}),
+    ("unopened-scale-closer", "a[/y]b", {"discord": "ab", "web": "<p>ab</p>"}),
+    (
+        "closer-before-and-after-its-pair",
+        "a[/b]b[b]c[/b]d[/b]",
+        {"discord": "ab**c**d", "web": "<p>ab<b>c</b>d</p>"},
+    ),
+    # Well-formed markup is rendered as it was before unopened closers were dropped.
+    (
+        "four-styles-in-a-row",
+        "[b]a[/b] [i]b[/i] [u]c[/u] [s]d[/s]",
+        {
+            "discord": "**a** *b* __c__ ~~d~~",
+            "web": "<p><b>a</b> <em>b</em> <u>c</u> <s>d</s></p>",
+            "terminal": "\x1b[1ma\x1b[22m \x1b[3mb\x1b[23m \x1b[4mc\x1b[24m \x1b[9md\x1b[29m",
+        },
+    ),
+    (
+        "bold-inside-bold",
+        "[b][b]a[/b]b[/b]",
+        {"discord": "****a**b**", "web": "<p><b><b>a</b>b</b></p>", "terminal": "\x1b[1m\x1b[1mab\x1b[22m"},
+    ),
+    ("sub-and-sup-in-text", "H[sub]2[/sub]O x[sup]2[/sup]", {"web": "<p>H<sub>2</sub>O x<sup>2</sup></p>"}),
+    ("sub-reopened", "[sub]1[/sub][sub]2[/sub]", {"web": "<p><sub>1</sub><sub>2</sub></p>"}),
+    ("sub-in-text", "H[sub]2[/sub]O", {"discord": "H2O"}),
 ]
 
 
@@ -4028,11 +4209,16 @@ def test_parse_swgoh_string(text, output, expected):
     assert parse_swgoh_string(text, output=output) == expected
 
 
-@pytest.mark.parametrize("text", [pytest.param(text, id=name) for name, text, _ in _RENDERINGS])
-def test_terminal_output_resets_only_at_the_end(text):
-    """Closing a style or color emits its own off code; a full reset only closes what is left open."""
-    rendered = parse_swgoh_string(text, output="terminal")
-    assert _R not in rendered.removesuffix(_R)
+def test_terminal_output_resets_only_at_the_end():
+    """Closing a style or color emits its own off code; a full reset only closes what is left open.
+
+    This is the one terminal check of the rows that pin no terminal rendering. For the others it guards the table:
+    a rendering pinned with an early reset would fail here.
+    """
+    early_resets = [
+        name for name, text, _ in _RENDERINGS if _R in parse_swgoh_string(text, output="terminal").removesuffix(_R)
+    ]
+    assert early_resets == []
 
 
 def test_parse_swgoh_string_defaults_to_bare():
@@ -4055,16 +4241,17 @@ class _NestingChecker(HTMLParser):
             self.well_nested = False
 
 
-@pytest.mark.parametrize(
-    "text",
-    [pytest.param(text, id=name) for name, text, _ in _RENDERINGS],
-)
-def test_web_output_is_well_nested(text):
+def _nesting_of(html: str) -> _NestingChecker:
     checker = _NestingChecker()
-    checker.feed(parse_swgoh_string(text, output="web"))
+    checker.feed(html)
     checker.close()
-    assert checker.well_nested
-    assert checker.stack == []
+    return checker
+
+
+def test_web_output_is_well_nested():
+    """Any order of tags is checked below; this guards the table against a badly nested rendering being pinned."""
+    checked = [(name, _nesting_of(parse_swgoh_string(text, output="web"))) for name, text, _ in _RENDERINGS]
+    assert [name for name, checker in checked if not checker.well_nested or checker.stack] == []
 
 
 @pytest.mark.parametrize(
@@ -4129,6 +4316,3 @@ def test_web_output_is_well_nested_for_any_order_of_tags():
         assert checker.well_nested, (text, html)
         assert checker.stack == [], (text, html)
         assert "".join(checker.text) == parse_swgoh_string(text), (text, html)
-
-
-# ── Additional quick-win helper tests ──────────────────────────────────

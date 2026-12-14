@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 import warnings
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Callable
 
 import pytest
 
-from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
-from swgoh_comlink import retry as retry_module
+from swgoh_comlink import RetryPolicy
 from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
     SwgohComlinkClientError,
@@ -19,32 +18,15 @@ from swgoh_comlink.exceptions import (
     SwgohComlinkUnavailableError,
 )
 from tests.http_mock import HTTPMock
+from tests.unit.support import URL, Call, Client
 
-Client = SwgohComlink | SwgohComlinkAsync
-Call = Callable[..., Awaitable[Any]]
 MakeClient = Callable[..., Client]
 
-URL = "http://localhost:3000"
 OK = {"status": "ok"}
 HEALTH_METHODS = [
     pytest.param("get_livez", "livez", id="livez"),
     pytest.param("get_readyz", "readyz", id="readyz"),
 ]
-
-
-@pytest.fixture
-def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Record every sleep the clients ask for instead of sleeping."""
-    recorded: list[float] = []
-
-    async def async_sleep(seconds: float) -> None:
-        recorded.append(seconds)
-
-    monkeypatch.setattr(retry_module, "_sleep", recorded.append)
-    monkeypatch.setattr(retry_module, "_async_sleep", async_sleep)
-    monkeypatch.setattr(retry_module, "_clock", lambda: 1000.0)
-    monkeypatch.setattr(retry_module, "_random", lambda: 0.0)
-    return recorded
 
 
 # ── Success ──────────────────────────────────────────────────────────────
@@ -66,14 +48,9 @@ async def test_health_probe_gets_its_route(
 
 
 # That a probe is signed, and signed for its own route, is checked with the other requests in
-# test_client_requests.py::test_hmac_signature_matches_the_request_sent.
-
-
-@pytest.mark.parametrize("method", [m.values[0] for m in HEALTH_METHODS])
-def test_health_probes_have_no_camel_case_alias(method: str) -> None:
-    for cls in (SwgohComlink, SwgohComlinkAsync):
-        assert hasattr(cls, method)
-        assert not hasattr(cls, "".join(part.title() if i else part for i, part in enumerate(method.split("_"))))
+# test_client_requests.py::test_hmac_signature_matches_the_request_sent. That the probes have no camelCase
+# alias follows from test_deprecation_warnings.py::test_the_aliases_are_the_ones_the_clients_define, which
+# lists every camelCase name the clients may have.
 
 
 # ── Errors ───────────────────────────────────────────────────────────────
@@ -166,26 +143,15 @@ async def test_get_name_spaces_warns_and_still_works(comlink: Client, call: Call
     assert str(request.url) == f"{URL}/getNameSpaces"
 
 
-def test_get_name_spaces_warning_points_at_the_caller_sync(http_mock: HTTPMock) -> None:
+async def test_get_name_spaces_warning_points_at_the_caller(comlink: Client, http_mock: HTTPMock) -> None:
     http_mock.add_response(json={})
-    client = SwgohComlink(url=URL)
 
+    # Called here, not through the ``call`` fixture: the warning must name this file.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        client.get_name_spaces()  # the warning must name this line's file
-
-    [warning] = [w for w in caught if issubclass(w.category, SwgohComlinkDeprecationWarning)]
-    assert warning.filename == __file__
-    client.close()
-
-
-async def test_get_name_spaces_warning_points_at_the_caller_async(http_mock: HTTPMock) -> None:
-    http_mock.add_response(json={})
-
-    async with SwgohComlinkAsync(url=URL) as client:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            await client.get_name_spaces()
+        result = comlink.get_name_spaces()
+        if inspect.isawaitable(result):
+            await result
 
     [warning] = [w for w in caught if issubclass(w.category, SwgohComlinkDeprecationWarning)]
     assert warning.filename == __file__

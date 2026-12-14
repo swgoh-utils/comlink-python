@@ -8,25 +8,22 @@ fixture so one test body covers both implementations.
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import hmac
 import inspect
 import json
-from collections.abc import Awaitable, Callable
-from typing import Any
+import logging
+import time
+from collections.abc import Callable
+from typing import Any, cast
 
 import pytest
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
+from swgoh_comlink._base import SwgohComlinkBase
 from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
 from tests.http_mock import HTTPMock
+from tests.unit.support import BASE_LOGGER, STATS_URL, URL, Call, Client, hmac_signature
 
-Client = SwgohComlink | SwgohComlinkAsync
-Call = Callable[..., Awaitable[Any]]
-
-URL = "http://localhost:3000"
-STATS_URL = "http://localhost:3223"
 # get_enums() first reads the game data version through /metadata, then fetches /enums.
 ENUMS_URL = f"{URL}/enums"
 METADATA_URL = f"{URL}/metadata"
@@ -347,10 +344,7 @@ async def test_get_enums_sends_get_without_body(comlink: Client, call: Call, htt
     assert out == {"CombatType": {"1": "CHARACTER"}}
 
 
-async def test_get_latest_game_data_version(comlink: Client, call: Call, http_mock: HTTPMock) -> None:
-    http_mock.add_response(json={"latestGamedataVersion": "game-v2", "latestLocalizationBundleVersion": "lang-v2"})
-
-    assert await call(comlink, "get_latest_game_data_version") == {"game": "game-v2", "language": "lang-v2"}
+# What get_latest_game_data_version() returns is checked with the version cache, in test_version_cache.py.
 
 
 # ── Errors ───────────────────────────────────────────────────────────────
@@ -412,15 +406,17 @@ def _comlink_signature(request: httpx.Request, secret_key: str) -> str:
 
     Comlink re-serializes the parsed JSON body compactly, and a bodiless request hashes ``""``.
     Deriving the expected value from the wire (not from the client's own inputs) catches any
-    drift between the bytes that were signed and the bytes that were sent (see #51).
+    drift between the bytes that were signed and the bytes that were sent (see #51). The signed
+    path is the one the request was sent to, query string included.
     """
     body = json.loads(request.content) if request.content else ""
-    signature = hmac.new(secret_key.encode(), digestmod=hashlib.sha256)
-    signature.update(request.headers["X-Date"].encode())
-    signature.update(request.method.encode())
-    signature.update(request.url.path.encode())
-    signature.update(hashlib.md5(json.dumps(body, separators=(",", ":")).encode()).hexdigest().encode())  # noqa: S324
-    return signature.hexdigest()
+    return hmac_signature(
+        secret_key,
+        request.headers["X-Date"],
+        request.method,
+        request.url.raw_path,
+        json.dumps(body, separators=(",", ":")).encode(),
+    )
 
 
 @pytest.mark.parametrize(
@@ -431,6 +427,13 @@ def _comlink_signature(request: httpx.Request, secret_key: str) -> str:
         pytest.param("get_game_metadata", {}, id="post-with-empty-body"),
         pytest.param("get_livez", {}, id="health-probe-livez"),
         pytest.param("get_readyz", {}, id="health-probe-readyz"),
+        # The stats request goes to /api?flags=calcGP,gameStyle&language=eng_us (the unit-stats-flags row of
+        # REQUEST_CASES): the query string is part of what is signed.
+        pytest.param(
+            "get_unit_stats",
+            {"request_payload": [{"unit": "data"}], "flags": ["calcGP", "gameStyle"], "language": "eng_us"},
+            id="stats-path-with-a-query-string",
+        ),
     ],
 )
 async def test_hmac_signature_matches_the_request_sent(
@@ -447,12 +450,50 @@ async def test_hmac_signature_matches_the_request_sent(
         assert request.headers["Authorization"] == expected, request.url
 
 
+async def test_hmac_covers_exact_transmitted_bytes(
+    make_comlink: Callable[..., Client], call: Call, http_mock: HTTPMock
+) -> None:
+    """Text outside ASCII is signed as the bytes that are sent, not as an escaped copy of them."""
+    payload = {"name": "café 🚀", "nested": ["日本語", {}]}
+    client = make_comlink(access_key="test-key", secret_key="test-secret")
+    http_mock.add_response(json={})
+
+    await call(client, "_post", endpoint="getGuilds", payload=payload)
+
+    request = http_mock.get_request()
+    assert request is not None
+    signature = hmac_signature("test-secret", request.headers["X-Date"], "POST", b"/getGuilds", request.content)
+    assert request.headers["Authorization"] == f"HMAC-SHA256 Credential=test-key,Signature={signature}"
+    assert json.loads(request.content) == payload
+
+
+def test_hmac_of_a_request_without_a_payload_hashes_the_empty_string(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A request without a payload is signed over ``""``, not ``{}``, as Comlink v4 verifies it (#51)."""
+    monkeypatch.setattr(time, "time", lambda: 1700000000.0)
+    client = SwgohComlink(access_key="mykey", secret_key="mysecret")
+
+    headers = client._construct_request_headers("POST", "enums")
+
+    client.close()
+    signed = headers["Authorization"].split("Signature=")[1]
+    assert signed == hmac_signature("mysecret", "1700000000000", "POST", b"/enums", b'""')
+    # Before the fix the empty body was hashed as an empty object.
+    assert signed != hmac_signature("mysecret", "1700000000000", "POST", b"/enums", b"{}")
+
+
 # ── Client construction ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("verify_ssl", [True, False])
+@pytest.mark.parametrize(
+    ("kwargs", "verify_ssl"),
+    [
+        pytest.param({}, True, id="default"),
+        pytest.param({"verify_ssl": True}, True, id="true"),
+        pytest.param({"verify_ssl": False}, False, id="false"),
+    ],
+)
 async def test_verify_ssl_reaches_both_http_clients(
-    make_comlink: Callable[..., Client], monkeypatch: pytest.MonkeyPatch, verify_ssl: bool
+    make_comlink: Callable[..., Client], monkeypatch: pytest.MonkeyPatch, kwargs: dict[str, bool], verify_ssl: bool
 ) -> None:
     seen: list[Any] = []
 
@@ -466,8 +507,9 @@ async def test_verify_ssl_reaches_both_http_clients(
     monkeypatch.setattr(httpx, "Client", recording(httpx.Client))
     monkeypatch.setattr(httpx, "AsyncClient", recording(httpx.AsyncClient))
 
-    make_comlink(verify_ssl=verify_ssl)
+    client = make_comlink(**kwargs)
 
+    assert client.verify_ssl is verify_ssl
     # One HTTP client for Comlink, one for the stats service.
     assert seen == [verify_ssl, verify_ssl]
 
@@ -498,18 +540,7 @@ async def test_async_context_manager_closes_clients(http_mock: HTTPMock) -> None
     assert client.stats_client.is_closed
 
 
-@pytest.mark.parametrize("payload", [{}, {"name": "café 🚀", "nested": ["日本語", {}]}])
-async def test_hmac_covers_exact_transmitted_bytes(make_comlink, call, http_mock, payload):
-    client = make_comlink(access_key="test-key", secret_key="test-secret")
-    http_mock.add_response(json={})
-    await call(client, "_post", endpoint="getGuilds", payload=payload)
-    request = http_mock.get_request()
-    digest = hmac.new(b"test-secret", digestmod=hashlib.sha256)
-    digest.update(request.headers["X-Date"].encode())
-    digest.update(b"POST/getGuilds")
-    digest.update(hashlib.md5(request.content).hexdigest().encode())
-    assert request.headers["Authorization"].endswith(digest.hexdigest())
-    assert json.loads(request.content) == payload
+# ── Payloads that cannot be sent ─────────────────────────────────────────
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
@@ -517,4 +548,90 @@ async def test_non_json_payload_raises_library_error(make_comlink, call, http_mo
     client = make_comlink()
     with pytest.raises(SwgohComlinkValueError, match="cannot be sent as JSON"):
         await call(client, "_post", endpoint="getGuilds", payload={"value": value})
+    assert http_mock.get_requests() == []
+
+
+# ── Stats query string ───────────────────────────────────────────────────
+#
+# get_unit_stats() puts ``flags`` and ``language`` in the query string of the stats URL. The builder both
+# clients share is checked directly; the unit-stats rows of REQUEST_CASES show each client sending what it builds.
+
+build_stats_endpoint = SwgohComlinkBase._build_unit_stats_endpoint
+
+
+@pytest.mark.parametrize(
+    ("flags", "language", "expected"),
+    [
+        pytest.param(None, None, "api", id="neither"),
+        pytest.param(["calcGP"], None, "api?flags=calcGP", id="flags-only"),
+        pytest.param(None, "eng_us", "api?language=eng_us", id="language-only"),
+        pytest.param(["calcGP", "onlyGP"], "eng_us", "api?flags=calcGP,onlyGP&language=eng_us", id="both"),
+    ],
+)
+def test_stats_endpoint_for_valid_input(flags: list[str] | None, language: str | None, expected: str) -> None:
+    assert build_stats_endpoint(flags=flags, language=language) == expected
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [pytest.param(["invalidFlag"], id="unknown-flag"), pytest.param("calcGP", id="not-a-list")],
+)
+def test_stats_flags_that_are_not_a_list_of_known_flags_raise(flags: Any) -> None:
+    with pytest.raises(SwgohComlinkValueError, match="flags"):
+        build_stats_endpoint(flags=flags)
+
+
+# A language is checked before it reaches the URL, so it cannot add or change a query parameter.
+@pytest.mark.parametrize(
+    "language",
+    [
+        "eng_us&flags=onlyGP#x",
+        "eng_us#x",
+        "eng_us&x=1",
+        "eng=us",
+        "eng/us",
+        "eng_us\n",
+        " eng_us",
+        "eng us",
+        "english",
+        "e_us",
+        "engl_us",
+        "eng_usa",
+        "éng_us",
+    ],
+)
+def test_stats_language_that_is_not_a_language_code_raises(language: str) -> None:
+    with pytest.raises(SwgohComlinkValueError, match="language"):
+        build_stats_endpoint(flags=["calcGP"], language=language)
+
+
+def test_stats_language_that_is_not_a_string_raises() -> None:
+    with pytest.raises(SwgohComlinkValueError, match="language"):
+        build_stats_endpoint(language=cast(Any, 42))
+
+
+@pytest.mark.parametrize("language", ["eng_us", "ENG_US", "Ger_De"])
+def test_known_stats_language_is_accepted_without_a_warning(language: str, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=BASE_LOGGER):
+        assert build_stats_endpoint(language=language) == f"api?language={language}"
+
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+def test_unknown_well_formed_stats_language_warns_once_and_is_still_sent(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=BASE_LOGGER):
+        assert build_stats_endpoint(flags=["calcGP"], language="eng_uk") == "api?flags=calcGP&language=eng_uk"
+
+    warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warnings) == 1
+    assert "eng_uk" in warnings[0].getMessage()
+    assert "eng_us" in warnings[0].getMessage()
+
+
+async def test_client_rejects_a_stats_language_injection_before_sending(
+    comlink: Client, call: Call, http_mock: HTTPMock
+) -> None:
+    with pytest.raises(SwgohComlinkValueError, match="language"):
+        await call(comlink, "get_unit_stats", request_payload=[{"unit": "data"}], language="eng_us&flags=onlyGP#x")
+
     assert http_mock.get_requests() == []

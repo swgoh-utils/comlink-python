@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
-from json import dumps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, assert_type, cast, get_type_hints
+from typing import TYPE_CHECKING, Any, Self, assert_type, get_type_hints
 
 import pytest
 
@@ -21,30 +19,25 @@ if TYPE_CHECKING:
 # ── sanitize_url ─────────────────────────────────────────────────────────
 
 
-class TestSanitizeUrl:
-    def test_strips_trailing_slash(self):
-        assert sanitize_url("http://localhost:3000/") == "http://localhost:3000"
-
-    def test_http_url_unchanged(self):
-        assert sanitize_url("http://localhost:3000") == "http://localhost:3000"
-
-    def test_https_without_port_gets_443(self):
-        assert sanitize_url("https://example.com") == "https://example.com:443"
-
-    def test_https_with_port_unchanged(self):
-        assert sanitize_url("https://example.com:8443") == "https://example.com:8443"
-
-    def test_https_with_path_without_port(self):
-        assert sanitize_url("https://gasapi.dev/comlink") == "https://gasapi.dev:443/comlink"
-
-    def test_https_with_path_and_port_unchanged(self):
-        assert sanitize_url("https://gasapi.dev:8443/comlink") == "https://gasapi.dev:8443/comlink"
-
-    def test_http_with_path_unchanged(self):
-        assert sanitize_url("http://localhost:3000/comlink") == "http://localhost:3000/comlink"
-
-    def test_strips_multiple_trailing_slashes(self):
-        assert sanitize_url("http://localhost:3000///") == "http://localhost:3000"
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        pytest.param("http://localhost:3000/", "http://localhost:3000", id="strips-trailing-slash"),
+        pytest.param("http://localhost:3000///", "http://localhost:3000", id="strips-every-trailing-slash"),
+        pytest.param("http://localhost:3000", "http://localhost:3000", id="http-unchanged"),
+        pytest.param("http://localhost:3000/comlink", "http://localhost:3000/comlink", id="http-with-path-unchanged"),
+        pytest.param("https://example.com", "https://example.com:443", id="https-without-port-gets-443"),
+        pytest.param("https://example.com:8443", "https://example.com:8443", id="https-with-port-unchanged"),
+        pytest.param("https://gasapi.dev/comlink", "https://gasapi.dev:443/comlink", id="https-with-path-gets-443"),
+        pytest.param(
+            "https://gasapi.dev:8443/comlink",
+            "https://gasapi.dev:8443/comlink",
+            id="https-with-path-and-port-unchanged",
+        ),
+    ],
+)
+def test_sanitize_url(url: str, expected: str) -> None:
+    assert sanitize_url(url) == expected
 
 
 # ── param_alias ──────────────────────────────────────────────────────────
@@ -120,71 +113,51 @@ if TYPE_CHECKING:
 
 
 # ── Constructor ──────────────────────────────────────────────────────────
+#
+# Checked on one client: both hand these arguments to the shared base constructor unchanged. Which keys switch
+# signing on is in test_credential_env.py; verify_ssl is followed to the HTTP clients in test_client_requests.py.
 
 
-class TestConstructor:
-    def test_host_override(self):
-        client = SwgohComlink(host="192.168.1.1", port=4000, stats_port=4223)
-        assert client.url_base == "http://192.168.1.1:4000"
-        assert client.stats_url_base == "http://192.168.1.1:4223"
-        client.close()
-
-    def test_host_without_ports_uses_default_ports(self):
-        client = SwgohComlink(host="192.168.1.1")
-        assert client.url_base == "http://192.168.1.1:3000"
-        assert client.stats_url_base == "http://192.168.1.1:3223"
-        client.close()
-
-    def test_port_without_host_replaces_url_port(self):
-        client = SwgohComlink(port=3200)
-        assert client.url_base == "http://localhost:3200"
-        assert client.stats_url_base == "http://localhost:3223"
-        client.close()
-
-    def test_stats_port_without_host_replaces_stats_url_port(self):
-        client = SwgohComlink(stats_url="http://stats.local:3223", stats_port=4223)
-        assert client.url_base == "http://localhost:3000"
-        assert client.stats_url_base == "http://stats.local:4223"
-        client.close()
-
-    def test_port_without_host_keeps_url_scheme_and_host(self):
-        client = SwgohComlink(url="https://comlink.example.com", port=8443)
-        assert client.url_base == "https://comlink.example.com:8443"
-        client.close()
-
-    def test_hmac_enabled_with_keys(self):
-        client = SwgohComlink(access_key="pub", secret_key="priv")
-        assert client.hmac is True
-        assert client.access_key == "pub"
-        assert client.secret_key == "priv"
-        client.close()
-
-    def test_hmac_disabled_without_keys(self):
-        client = SwgohComlink()
-        assert client.hmac is False
-        client.close()
-
-    def test_hmac_from_env(self, monkeypatch):
-        monkeypatch.setenv("COMLINK_ACCESS_KEY", "env_pub")
-        monkeypatch.setenv("COMLINK_SECRET_KEY", "env_priv")
-        client = SwgohComlink()
-        assert client.hmac is True
-        assert client.access_key == "env_pub"
-        assert client.secret_key == "env_priv"
-        client.close()
-
-    def test_verify_ssl_default(self):
-        client = SwgohComlink()
-        assert client.verify_ssl is True
-        client.close()
-
-    def test_verify_ssl_false(self):
-        client = SwgohComlink(verify_ssl=False)
-        assert client.verify_ssl is False
-        client.close()
+@pytest.mark.parametrize(
+    ("kwargs", "url_base", "stats_url_base"),
+    [
+        pytest.param(
+            {"host": "192.168.1.1", "port": 4000, "stats_port": 4223},
+            "http://192.168.1.1:4000",
+            "http://192.168.1.1:4223",
+            id="host-and-both-ports",
+        ),
+        pytest.param(
+            {"host": "192.168.1.1"},
+            "http://192.168.1.1:3000",
+            "http://192.168.1.1:3223",
+            id="host-alone-uses-the-default-ports",
+        ),
+        pytest.param({"port": 5000}, "http://localhost:5000", "http://localhost:3223", id="port-replaces-url-port"),
+        pytest.param(
+            {"stats_url": "http://stats.local:3223", "stats_port": 4223},
+            "http://localhost:3000",
+            "http://stats.local:4223",
+            id="stats-port-replaces-stats-url-port",
+        ),
+        pytest.param(
+            {"url": "https://comlink.example.com", "port": 8443},
+            "https://comlink.example.com:8443",
+            "http://localhost:3223",
+            id="port-keeps-url-scheme-and-host",
+        ),
+    ],
+)
+def test_host_and_port_arguments(kwargs: dict[str, Any], url_base: str, stats_url_base: str) -> None:
+    client = SwgohComlink(**kwargs)
+    assert client.url_base == url_base
+    assert client.stats_url_base == stats_url_base
+    client.close()
 
 
 # ── HMAC header construction ─────────────────────────────────────────────
+#
+# What a signed header holds is checked against the request as sent in test_client_requests.py.
 
 
 class TestHmacHeaders:
@@ -192,66 +165,6 @@ class TestHmacHeaders:
         client = SwgohComlink()
         headers = client._construct_request_headers("POST", "player", {"payload": {}})
         assert headers == {}
-        client.close()
-
-    def test_hmac_returns_auth_headers(self):
-        client = SwgohComlink(access_key="mykey", secret_key="mysecret")
-        headers = client._construct_request_headers("POST", "player", {"payload": {}})
-        assert "Authorization" in headers
-        assert "X-Date" in headers
-        assert headers["Authorization"].startswith("HMAC-SHA256 Credential=mykey,Signature=")
-        client.close()
-
-    def test_hmac_with_no_payload(self):
-        client = SwgohComlink(access_key="mykey", secret_key="mysecret")
-        headers = client._construct_request_headers("GET", "enums")
-        assert "Authorization" in headers
-        assert "X-Date" in headers
-        client.close()
-
-    def test_hmac_signature_changes_with_endpoint(self):
-        client = SwgohComlink(access_key="mykey", secret_key="mysecret")
-        h1 = client._construct_request_headers("POST", "player")
-        h2 = client._construct_request_headers("POST", "guild")
-        sig1 = h1["Authorization"].split("Signature=")[1]
-        sig2 = h2["Authorization"].split("Signature=")[1]
-        assert sig1 != sig2
-        client.close()
-
-    def test_hmac_empty_payload_uses_empty_string(self, monkeypatch):
-        """Verify empty payload is serialized as '""' not '{}' for comlink v4 compatibility (#51).
-
-        This test validates the "after" behavior (empty string) matches and the
-        "before" behavior (empty dict) would produce a different, incorrect signature.
-        """
-        import hmac as hmac_mod
-        import time
-
-        fixed_time = 1700000000.0
-        monkeypatch.setattr(time, "time", lambda: fixed_time)
-
-        client = SwgohComlink(access_key="mykey", secret_key="mysecret")
-        headers = client._construct_request_headers("POST", "enums")
-        actual_sig = headers["Authorization"].split("Signature=")[1]
-
-        req_time = str(int(fixed_time * 1000))
-
-        def _compute_sig(payload_string: str) -> str:
-            hmac_obj = hmac_mod.new(key=b"mysecret", digestmod=hashlib.sha256)
-            hmac_obj.update(req_time.encode())
-            hmac_obj.update(b"POST")
-            hmac_obj.update(b"/enums")
-            payload_hash = hashlib.md5(payload_string.encode()).hexdigest()  # noqa: S324
-            hmac_obj.update(payload_hash.encode())
-            return hmac_obj.hexdigest()
-
-        # "after" — comlink v4: empty body serialized as dumps("")
-        expected_sig = _compute_sig(dumps(""))
-        assert actual_sig == expected_sig
-
-        # "before" — pre-v4: empty body serialized as dumps({})
-        old_sig = _compute_sig(dumps({}))
-        assert actual_sig != old_sig
         client.close()
 
     def test_hmac_without_secret_key_raises_library_error(self):
@@ -282,6 +195,7 @@ def test_src_asserts_are_only_commented_type_narrowing():
 
 
 class TestGetPlayerPayload:
+    # The clients always pass enums, so only a direct call shows what it defaults to.
     def test_with_allycode(self):
         payload = SwgohComlinkBase._get_player_payload(allycode=123456789)
         assert payload == {"payload": {"allyCode": "123456789"}, "enums": False}
@@ -324,29 +238,28 @@ class TestBuildGameDataPayload:
             "enums": False,
         }
 
-    def test_with_items_string(self):
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="ALL")
-        assert payload["payload"]["items"] == "-1"
-        assert "requestSegment" not in payload["payload"]
-
-    # Python 3.15 stores DataItems.ALL as the union of every defined bit, not -1 (CPython gh-107538), but
-    # every spelling of "all collections" must still reach Comlink as -1.
     @pytest.mark.parametrize(
-        "items",
-        [DataItems.ALL, "ALL", -1, "-1"],
-        ids=["member", "name", "int", "numeric-string"],
+        ("items", "sent"),
+        [
+            # Python 3.15 stores DataItems.ALL as the union of every defined bit, not -1 (CPython gh-107538), but
+            # every spelling of "all collections" must still reach Comlink as -1.
+            pytest.param(DataItems.ALL, "-1", id="all-member"),
+            pytest.param("ALL", "-1", id="all-name"),
+            pytest.param(-1, "-1", id="all-int"),
+            pytest.param("-1", "-1", id="all-numeric-string"),
+            pytest.param(DataItems.UNITS | DataItems.SKILL, "137438953476", id="flag-combination"),
+            pytest.param(42, "42", id="plain-int"),
+            # A large plain int, as arithmetic on flag values gives.
+            pytest.param(2097151 | 68717379584, "68719476735", id="int-from-flag-arithmetic"),
+            pytest.param("SkillDefinitions", "4", id="known-name"),
+            # A numeric string, such as str(int(flags)), passes through as it is.
+            pytest.param("206196178989", "206196178989", id="numeric-string"),
+        ],
     )
-    def test_all_items_sent_as_minus_one(self, items):
+    def test_items_are_sent_as_a_string_instead_of_a_segment(self, items: str | int | DataItems, sent: str) -> None:
         payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items=items)
-        assert payload["payload"]["items"] == "-1"
-
-    def test_with_items_flag_combination(self):
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items=DataItems.UNITS | DataItems.SKILL)
-        assert payload["payload"]["items"] == str(2**37 | 4)
-
-    def test_with_items_known_constant(self):
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="SkillDefinitions")
-        assert payload["payload"]["items"] == "4"
+        assert payload["payload"]["items"] == sent
+        assert "requestSegment" not in payload["payload"]
 
     def test_with_items_unknown_string(self):
         with pytest.warns(SwgohComlinkDeprecationWarning, match="nonexistent"):
@@ -366,71 +279,26 @@ class TestBuildGameDataPayload:
             payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", request_segment=seg)
             assert payload["payload"]["requestSegment"] == seg
 
-    def test_with_numeric_string_items(self):
-        """Numeric strings (e.g. from str(int(IntFlag))) pass through as-is."""
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="206196178989")
-        assert payload["payload"]["items"] == "206196178989"
-        assert "requestSegment" not in payload["payload"]
-
-    def test_with_negative_numeric_string_items(self):
-        """Negative numeric strings (e.g. '-1' for ALL) pass through as-is."""
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items="-1")
-        assert payload["payload"]["items"] == "-1"
-        assert "requestSegment" not in payload["payload"]
-
 
 # ── _build_unit_stats_endpoint ───────────────────────────────────────────
-
-
-class TestBuildUnitStatsEndpoint:
-    def test_no_flags_no_language(self):
-        assert SwgohComlinkBase._build_unit_stats_endpoint() == "api"
-
-    def test_with_single_flag(self):
-        result = SwgohComlinkBase._build_unit_stats_endpoint(flags=["calcGP"])
-        assert result == "api?flags=calcGP"
-
-    def test_with_multiple_flags(self):
-        result = SwgohComlinkBase._build_unit_stats_endpoint(flags=["calcGP", "onlyGP"])
-        assert "flags=calcGP,onlyGP" in result
-
-    def test_with_language_only(self):
-        result = SwgohComlinkBase._build_unit_stats_endpoint(language="eng_us")
-        assert result == "api?language=eng_us"
-
-    def test_with_flags_and_language(self):
-        result = SwgohComlinkBase._build_unit_stats_endpoint(flags=["calcGP"], language="eng_us")
-        assert "flags=calcGP" in result
-        assert "language=eng_us" in result
-        assert result.startswith("api?")
-
-    def test_invalid_flags_raises(self):
-        with pytest.raises(SwgohComlinkValueError, match="flags"):
-            SwgohComlinkBase._build_unit_stats_endpoint(flags=["invalidFlag"])
-
-    def test_non_list_flags_raises(self):
-        with pytest.raises(SwgohComlinkValueError, match="flags"):
-            SwgohComlinkBase._build_unit_stats_endpoint(flags=cast(Any, "calcGP"))
-
+#
+# Tested with the stats requests in test_client_requests.py.
 
 # ── _mask ─────────────────────────────────────────────────────────────────
 
 
-class TestMask:
-    def test_none_returns_none_string(self):
-        assert SwgohComlinkBase._mask(None) == "None"
-
-    def test_short_value_fully_hidden(self):
-        assert SwgohComlinkBase._mask("abc") == "***"
-
-    def test_exact_visible_length_fully_hidden(self):
-        assert SwgohComlinkBase._mask("abcd") == "***"
-
-    def test_longer_value_partially_shown(self):
-        assert SwgohComlinkBase._mask("my_secret_key_value") == "my_s***"
-
-    def test_custom_visible_count(self):
-        assert SwgohComlinkBase._mask("my_secret_key_value", visible=2) == "my***"
+@pytest.mark.parametrize(
+    ("value", "kwargs", "masked"),
+    [
+        pytest.param(None, {}, "None", id="none"),
+        pytest.param("abc", {}, "***", id="shorter-than-visible-is-hidden"),
+        pytest.param("abcd", {}, "***", id="exactly-visible-is-hidden"),
+        pytest.param("my_secret_key_value", {}, "my_s***", id="longer-shows-the-first-four"),
+        pytest.param("my_secret_key_value", {"visible": 2}, "my***", id="custom-visible-count"),
+    ],
+)
+def test_mask(value: str | None, kwargs: dict[str, int], masked: str) -> None:
+    assert SwgohComlinkBase._mask(value, **kwargs) == masked
 
 
 # ── __repr__ ──────────────────────────────────────────────────────────────
@@ -454,20 +322,15 @@ class TestRepr:
         assert "secret_key='None'" in r
         client.close()
 
-    def test_repr_shows_url(self):
-        client = SwgohComlink(url="http://myhost:9000")
-        r = repr(client)
-        assert "http://myhost:9000" in r
-        client.close()
-
     @pytest.mark.parametrize(
         ("url", "shown"),
         [
+            pytest.param("http://myhost:9000", "http://myhost:9000", id="no-credentials"),
             pytest.param("http://user:hunter2@myhost:9000", "http://myhost:9000", id="url-as-given"),
             pytest.param("https://user:hunter2@myhost", "https://myhost:443", id="port-filled-in"),
         ],
     )
-    def test_repr_hides_url_credentials(self, url, shown):
+    def test_repr_shows_the_url_without_credentials(self, url: str, shown: str) -> None:
         client = SwgohComlink(url=url)
         r = repr(client)
         assert f"url={shown!r}" in r
@@ -506,18 +369,3 @@ class TestVersionProperty:
         with pytest.raises(AttributeError, match="read-only"):
             del client.version
         client.close()
-
-
-# ── _build_game_data_payload with int items ─────────────────────────────
-
-
-class TestBuildGameDataPayloadIntItems:
-    def test_int_items_passed_as_string(self):
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items=42)
-        assert payload["payload"]["items"] == "42"
-
-    def test_intflag_arithmetic(self):
-        # Simulate IntFlag result (just an int)
-        combined = 2097151 | 68717379584
-        payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items=combined)
-        assert payload["payload"]["items"] == str(combined)

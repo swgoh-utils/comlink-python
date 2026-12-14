@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -41,33 +42,29 @@ def _outer() -> str:
     return inner()
 
 
+async def _coroutine() -> str:
+    return get_function_name()
+
+
 MODULE_LEVEL_NAME = get_function_name()
 
 
-def test_get_function_name_plain_function() -> None:
-    assert _plain_function() == "_plain_function()"
-
-
-def test_get_function_name_methods() -> None:
-    assert _Holder().method() == "method()"
-    assert _Holder.class_method() == "class_method()"
-    assert _Holder.static_method() == "static_method()"
-
-
-def test_get_function_name_nested_function() -> None:
-    assert _outer() == "inner()"
-
-
-def test_get_function_name_lambda() -> None:
-    assert (lambda: get_function_name())() == "<lambda>()"
-
-
-def test_get_function_name_module_level() -> None:
-    assert MODULE_LEVEL_NAME == "<module>()"
-
-
-async def test_get_function_name_coroutine() -> None:
-    assert get_function_name() == "test_get_function_name_coroutine()"
+@pytest.mark.parametrize(
+    ("caller", "expected"),
+    [
+        pytest.param(_plain_function, "_plain_function()", id="plain-function"),
+        pytest.param(_Holder().method, "method()", id="method"),
+        pytest.param(_Holder.class_method, "class_method()", id="classmethod"),
+        pytest.param(_Holder.static_method, "static_method()", id="staticmethod"),
+        pytest.param(_outer, "inner()", id="nested-function"),
+        pytest.param(lambda: get_function_name(), "<lambda>()", id="lambda"),
+        pytest.param(lambda: MODULE_LEVEL_NAME, "<module>()", id="module-level"),
+        pytest.param(_coroutine, "_coroutine()", id="coroutine"),
+    ],
+)
+async def test_get_function_name_names_its_caller(caller: Callable[[], Any], expected: str) -> None:
+    name = caller()
+    assert (await name if inspect.isawaitable(name) else name) == expected
 
 
 def test_get_function_name_does_not_call_inspect_stack(monkeypatch: pytest.MonkeyPatch) -> None:

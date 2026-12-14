@@ -11,10 +11,8 @@ import pytest
 
 import swgoh_comlink
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
+from tests.unit.support import BASE_LOGGER, Client
 
-Client = SwgohComlink | SwgohComlinkAsync
-
-BASE_LOGGER = "swgoh_comlink._base"
 ENV_NAMES = ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY")
 HMAC = "Reading HMAC keys"
 
@@ -71,22 +69,24 @@ def test_each_client_warns_once(make_comlink: Callable[..., Client], monkeypatch
     assert len(_build(make_comlink)[1]) == 1
 
 
-def test_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+# Written per class, not with make_comlink: the client has to be built on a line of this file for the warning
+# to name it.
+@pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync], ids=["sync", "async"])
+async def test_deprecation_points_at_the_caller(cls: type[Client], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
     with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
-        client = SwgohComlink()
-    client.close()
+        client = cls()
+    if isinstance(client, SwgohComlinkAsync):
+        await client.aclose()
+    else:
+        client.close()
     assert record[0].filename == __file__
-
-
-async def test_async_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ACCESS_KEY", "old_pub")
-    monkeypatch.setenv("SECRET_KEY", "old_priv")
-    with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
-        client = SwgohComlinkAsync()
-    await client.aclose()
-    assert record[0].filename == __file__
+    # The package's own class: a FutureWarning is shown by default wherever it is raised, a DeprecationWarning
+    # only for code run as __main__.
+    assert record[0].category is SwgohComlinkDeprecationWarning
+    assert issubclass(record[0].category, FutureWarning)
+    assert not issubclass(record[0].category, DeprecationWarning)
 
 
 @pytest.mark.parametrize("parent", [SwgohComlink, SwgohComlinkAsync])

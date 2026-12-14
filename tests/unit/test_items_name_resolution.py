@@ -14,9 +14,8 @@ from typing import Any
 import pytest
 
 from swgoh_comlink._base import SwgohComlinkBase
-from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning, SwgohComlinkTypeError, SwgohComlinkValueError
+from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning, SwgohComlinkTypeError
 from swgoh_comlink.helpers import Constants, DataItems
-from swgoh_comlink.helpers._constants import _LEGACY_NAME_MAP
 
 # Every name that ``Constants.get()`` resolved on 2.9, with the value it returned. Captured from the unmodified code.
 RESOLVABLE_ON_2_9: dict[str, str] = {
@@ -371,29 +370,20 @@ class TestConstantsGet:
     def test_table_covers_every_name_resolvable_today(self) -> None:
         assert {n for n in set(Constants.get_names()) if Constants.get(n) is not None} == set(RESOLVABLE_ON_2_9)
 
-    @pytest.mark.parametrize("name", list(DataItems.members()))
-    def test_data_items_names_are_case_insensitive(self, name: str) -> None:
-        expected = Constants.get(name)
-        assert expected is not None
-        assert Constants.get(name.lower()) == expected
-        assert Constants.get(name.title()) == expected
-        assert Constants.get(name.swapcase()) == expected
-
-    @pytest.mark.parametrize("name", list(_LEGACY_NAME_MAP))
-    def test_legacy_names_are_case_insensitive(self, name: str) -> None:
-        expected = Constants.get(name)
-        assert expected is not None
-        assert Constants.get(name.lower()) == expected
-        assert Constants.get(name.upper()) == expected
+    def test_every_name_resolves_to_its_value_in_any_letter_case(self) -> None:
+        # One loop over the whole table, not a test per name: member names, legacy names and Constants' own numeric
+        # attributes all take the same path, and a spelling that resolves wrongly is reported with what it gave.
+        wrong = {
+            spelling: got
+            for name, value in RESOLVABLE_ON_2_9.items()
+            for spelling in (name.lower(), name.upper(), name.title(), name.swapcase())
+            if (got := Constants.get(spelling)) != value
+        }
+        assert wrong == {}
 
     def test_issue_examples(self) -> None:
         assert Constants.get("units") == Constants.get("UNITS") == "137438953472"
-        assert Constants.get("UNITS") == "137438953472"
         assert Constants.get("unitdefinitions") == "137438953472"
-
-    def test_own_numeric_attributes_are_case_insensitive(self) -> None:
-        assert Constants.get("segment1") == str(Constants.Segment1)
-        assert Constants.get("relic_offset") == "2"
 
     def test_case_folding_never_merges_names_with_different_values(self) -> None:
         by_folded: dict[str, set[str]] = {}
@@ -401,46 +391,46 @@ class TestConstantsGet:
             by_folded.setdefault(name.casefold(), set()).add(value)
         assert all(len(values) == 1 for values in by_folded.values())
 
-    @pytest.mark.parametrize("name", ["Unitz", "nonexistent", "", " units", "UNITS ", "TotallyFakeItem"])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            pytest.param("Unitz", id="near-miss"),
+            pytest.param("TotallyFakeItem", id="nothing-like-it"),
+            pytest.param("", id="empty"),
+            # Surrounding spaces are not stripped.
+            pytest.param(" units", id="leading-space"),
+            pytest.param("UNITS ", id="trailing-space"),
+        ],
+    )
     def test_unknown_string_still_returns_none(self, name: str) -> None:
         assert Constants.get(name) is None
 
-    @pytest.mark.parametrize("name", LISTED_BUT_UNRESOLVABLE)
-    def test_lookup_tables_are_not_collection_names(self, name: str) -> None:
-        assert Constants.get(name) is None
-        assert Constants.get(name.lower()) is None
+    def test_lookup_tables_are_not_collection_names(self) -> None:
+        # Every one of these attributes is a dict or a list, and only a number makes an attribute a collection name.
+        spellings = [spelling for name in LISTED_BUT_UNRESOLVABLE for spelling in (name, name.lower())]
+        assert {spelling: Constants.get(spelling) for spelling in spellings} == dict.fromkeys(spellings)
 
-    @pytest.mark.parametrize("bad", [5, 1.5, None, b"UNITS", DataItems.UNITS, ["UNITS"], True])
+    @pytest.mark.parametrize(
+        "bad",
+        [5, 1.5, None, b"UNITS", DataItems.UNITS, ["UNITS"], True],
+        ids=["int", "float", "none", "bytes", "member", "list", "bool"],
+    )
     def test_non_string_raises_library_type_error(self, bad: Any) -> None:
-        with pytest.raises(SwgohComlinkTypeError, match="str"):
+        with pytest.raises(SwgohComlinkTypeError, match="str") as raised:
             Constants.get(bad)
-
-    def test_non_string_error_is_still_a_type_error(self) -> None:
-        bad: Any = 5
-        with pytest.raises(TypeError):
-            Constants.get(bad)
+        assert isinstance(raised.value, TypeError)  # code that catches the built-in error keeps working
 
 
 class TestConstantsGetNames:
     def test_every_listed_name_resolves(self) -> None:
         assert [n for n in Constants.get_names() if Constants.get(n) is None] == []
 
-    def test_no_duplicates(self) -> None:
-        names = Constants.get_names()
-        assert len(names) == len(set(names))
-        assert names.count("ALL") == 1
-
-    @pytest.mark.parametrize("name", LISTED_BUT_UNRESOLVABLE)
-    def test_lookup_tables_are_not_listed(self, name: str) -> None:
-        assert name not in Constants.get_names()
-
     def test_lists_every_name_that_resolved_on_2_9_in_the_same_order(self) -> None:
         # The 2.9 order: own attributes, then the legacy map, then DataItems members; first occurrence wins.
+        # The exact list also pins that no name is repeated and that no lookup table (LISTED_BUT_UNRESOLVABLE) is
+        # listed: the expected list has neither.
         expected = list(dict.fromkeys(_ORDER_2_9))
         assert Constants.get_names() == expected
-
-    def test_still_lists_representative_names(self) -> None:
-        assert {"RELIC_OFFSET", "Segment1", "UnitDefinitions", "UNITS", "ALL"} <= set(Constants.get_names())
 
 
 class TestUnresolvedItemsName:
@@ -479,19 +469,30 @@ class TestUnresolvedItemsName:
         assert issubclass(caught[0].category, SwgohComlinkDeprecationWarning)
         assert caught[0].filename == __file__
 
-    @pytest.mark.parametrize("name", [*RESOLVABLE_ON_2_9, *(n.lower() for n in RESOLVABLE_ON_2_9)])
-    def test_no_warning_for_valid_names_in_any_case(self, name: str) -> None:
+    # The request sends whatever ``Constants.get()`` resolves, and TestConstantsGet pins that for every name in every
+    # letter case. So one name of each kind is enough here, with the value it must send written out.
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            pytest.param("UNITS", "137438953472", id="member"),
+            pytest.param("units", "137438953472", id="member-lower"),
+            pytest.param("Units", "137438953472", id="member-title"),
+            pytest.param("uNiTs", "137438953472", id="member-mixed"),
+            pytest.param("UnitDefinitions", "137438953472", id="legacy"),
+            pytest.param("unitdefinitions", "137438953472", id="legacy-lower"),
+            pytest.param("Segment1", "2097151", id="own-attribute"),
+            pytest.param("segment1", "2097151", id="own-attribute-lower"),
+            pytest.param("ALL", "-1", id="all"),
+            pytest.param("all", "-1", id="all-lower"),
+            # NONE resolves to "0", which must be sent as it is and not mistaken for an unresolved name.
+            pytest.param("NONE", "0", id="none"),
+            pytest.param("none", "0", id="none-lower"),
+        ],
+    )
+    def test_valid_name_in_any_case_sends_its_value_without_warning(self, name: str, expected: str) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            expected = Constants.get(name)
-            assert expected is not None
             assert _items_of(name) == expected
-
-    @pytest.mark.parametrize("name", ["UNITS", "units", "Units", "uNiTs", "UnitDefinitions", "unitdefinitions"])
-    def test_wrong_case_name_selects_one_collection(self, name: str) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            assert _items_of(name) == "137438953472"
 
 
 class TestItemsPathsUnchanged:
@@ -520,8 +521,3 @@ class TestItemsPathsUnchanged:
             payload = SwgohComlinkBase._build_game_data_payload(game_version="1.0", items=items, request_segment=3)
         assert payload["payload"]["requestSegment"] == 3
         assert "items" not in payload["payload"]
-
-    @pytest.mark.parametrize("segment", [-1, 5])
-    def test_request_segment_range_is_still_checked(self, segment: int) -> None:
-        with pytest.raises(SwgohComlinkValueError, match="request_segment"):
-            SwgohComlinkBase._build_game_data_payload(game_version="1.0", request_segment=segment)
