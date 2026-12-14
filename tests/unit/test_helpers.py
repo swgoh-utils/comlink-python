@@ -581,6 +581,33 @@ def test_omicron_breakdown_orders_skills_by_applied_count_then_members_by_name()
     assert [m["player_name"] for m in rows[0]["applied"]] == ["Alice", "Bob"]
 
 
+def test_omicron_breakdown_breaks_ties_by_player_id_and_by_skill_id():
+    # Given in the opposite order to the expected one, so only the second sort key can produce it.
+    skills = list(reversed(_with_modes(**{_JKCAL03: 8})))
+    twins = [
+        _cal_owner(player_id, "Twin", {"id": _JKCAL03, "tier": 6}, {"id": _JKCAL02, "tier": 3})
+        for player_id in ("pb", "pa")
+    ]
+    breakdown = get_omicron_breakdown(twins, skills, _BREAKDOWN_UNITS)
+    rows = next(mode for mode in breakdown["modes"] if mode["mode"] == 8)["skills"]
+    assert [row["skill_id"] for row in rows] == [_JKCAL03, _JKCAL02]
+    assert [[m["player_id"] for m in row["applied"]] for row in rows] == [["pa", "pb"], ["pa", "pb"]]
+
+
+def test_omicron_breakdown_reports_the_omicron_tier_and_counts_tiers_past_it():
+    # The omicron is tier index 3 of 6: a later zeta tier leaves a roster skill above it.
+    skills = [_omi_skill(_JKCAL03, 7, omicron=3, tiers=6)]
+    profiles = [
+        _cal_owner("p1", "Past", {"id": _JKCAL03, "tier": 5}),
+        _cal_owner("p2", "At", {"id": _JKCAL03, "tier": 3}),
+        _cal_owner("p3", "Short", {"id": _JKCAL03, "tier": 2}),
+    ]
+    row = _omi_row(get_omicron_breakdown(profiles, skills, _BREAKDOWN_UNITS), _JKCAL03)
+    assert row["omicron_tier"] == 3
+    assert [m["player_id"] for m in row["applied"]] == ["p2", "p1"]
+    assert [(m["player_id"], m["tier"]) for m in row["owned_not_applied"]] == [("p3", 2)]
+
+
 # A skill referenced by several base ids, as in live game data: a non-obtainable PVE_ mirror listed first, an
 # event variant whose obtainableTime is in the future, and the playable unit.
 _PVE_MIRROR = {"baseId": "PVE_JEDIKNIGHTCAL", "nameKey": "PVE_NAME", "rarity": 8, "obtainable": False}
@@ -1377,14 +1404,17 @@ class TestGetGuildActivity:
     def test_territory_war_record(self):
 
         activity = get_guild_activity(_guild_payload())
-        assert [(w["territory_war_id"], w["result"]) for w in activity["territory_wars"]] == [
-            ("TW1", "win"),
-            ("TW2", "loss"),
-            ("TW3", "tie"),
+        assert activity["territory_wars"] == [
+            {"territory_war_id": "TW1", "score": 27361, "opponent_score": 11916, "result": "win", "opponent_name": "A"},
+            {
+                "territory_war_id": "TW2",
+                "score": 12842,
+                "opponent_score": 26567,
+                "result": "loss",
+                "opponent_name": None,
+            },
+            {"territory_war_id": "TW3", "score": 100, "opponent_score": 100, "result": "tie", "opponent_name": None},
         ]
-        assert activity["territory_wars"][0]["score"] == 27361
-        assert activity["territory_wars"][0]["opponent_name"] == "A"
-        assert activity["territory_wars"][1]["opponent_name"] is None
         assert (activity["territory_war_wins"], activity["territory_war_losses"]) == (1, 1)
 
     def test_last_raid_and_member_scores(self):
@@ -1395,6 +1425,19 @@ class TestGetGuildActivity:
         assert raid["raid_id"] == "order66"
         assert raid["guild_score"] == 33_500_000 == sum(raid["member_scores"].values())
         assert [m["raid_score"] for m in activity["members"]] == [13_500_000, 20_000_000, None]
+
+    def test_last_raid_is_the_first_result_and_keeps_only_members_with_an_id(self):
+        first = {
+            "raidId": "order66",
+            "guildRewardScore": "300",
+            "raidMember": [{"playerId": "p1", "memberProgress": "100"}, {"memberProgress": "200"}, "not a member"],
+        }
+        older = {"raidId": "kraytdragon", "guildRewardScore": "1", "raidMember": [{"playerId": "p2"}]}
+
+        activity = get_guild_activity(_guild_payload(recentRaidResult=[first, older]))
+
+        assert activity["last_raid"] == {"raid_id": "order66", "guild_score": 300, "member_scores": {"p1": 100}}
+        assert [m["raid_score"] for m in activity["members"]] == [100, None, None]
 
     def test_members(self):
 
@@ -2400,12 +2443,17 @@ class TestItemHelpersRobustness:
         mod = {"id": "m", "slot": [2], "setId": "4", "minRarity": "NO_STAR", "maxRarity": 8, "minTier": 1, "maxTier": 1}
         assert ItemNames({"mysteryStatMod": [mod]}).get(16, "m") == "8-dot Speed Square mod (E)"
 
-    def test_valid_calls_do_not_walk_the_stack(self, monkeypatch: pytest.MonkeyPatch):
+    def test_valid_calls_do_not_look_up_their_own_name(self, monkeypatch: pytest.MonkeyPatch):
+        """The validators are given the caller's name, so a valid call pays for no frame lookup."""
+        from swgoh_comlink.helpers import _items, _utils
 
-        def fail() -> None:
-            raise AssertionError("inspect.stack() called on valid input")
+        def fail(*_args: Any, **_kwargs: Any) -> None:
+            raise AssertionError("a valid call looked up the calling function's name")
 
         monkeypatch.setattr(inspect, "stack", fail)
+        monkeypatch.setattr(_utils, "get_function_name", fail)
+        # Also the name _items would bind if it imported the function; today it does not.
+        monkeypatch.setattr(_items, "get_function_name", fail, raising=False)
         names = ItemNames(_ITEM_GAME_DATA, _ITEM_LOC)
         get_named_rewards([{"id": "GRIND", "type": 3}], names)
         get_data_disc_names(_ITEM_GAME_DATA["artifactDefinition"], _ITEM_LOC)

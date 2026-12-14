@@ -285,6 +285,7 @@ async def test_fetch_window_closes_cleanly_while_suspended():
     coroutine.close()  # must not raise "coroutine ignored GeneratorExit"
 
     leftover = asyncio.all_tasks() - before
+    assert len(leftover) == 5, "the window was closed before it had started a worker for each index"
     for task in leftover:
         task.cancel()
     await asyncio.gather(*leftover, return_exceptions=True)

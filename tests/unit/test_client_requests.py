@@ -243,6 +243,7 @@ async def test_request_shape(
     assert request is not None
     assert request.method == "POST"
     assert str(request.url) == url
+    assert request.headers["Content-Type"] == "application/json"
     assert json.loads(request.content) == body
     assert out == {"ok": 1}
 
@@ -427,6 +428,8 @@ def _comlink_signature(request: httpx.Request, secret_key: str) -> str:
         pytest.param("get_enums", {}, id="get-without-body"),
         pytest.param("get_player", {"allycode": 123456789}, id="post-with-body"),
         pytest.param("get_game_metadata", {}, id="post-with-empty-body"),
+        pytest.param("get_livez", {}, id="health-probe-livez"),
+        pytest.param("get_readyz", {}, id="health-probe-readyz"),
     ],
 )
 async def test_hmac_signature_matches_the_request_sent(

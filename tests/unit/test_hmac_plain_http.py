@@ -16,13 +16,6 @@ BASE_LOGGER = "swgoh_comlink._base"
 KEYS = {"access_key": "pub_key", "secret_key": "priv_key"}
 
 
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep credential variables from the outer shell from switching HMAC on."""
-    for name in ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY"):
-        monkeypatch.delenv(name, raising=False)
-
-
 def _plain_http_warnings(
     make_comlink: Callable[..., Client], caplog: pytest.LogCaptureFixture, **kwargs: Any
 ) -> list[logging.LogRecord]:
