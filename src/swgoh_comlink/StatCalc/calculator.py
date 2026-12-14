@@ -504,8 +504,10 @@ class StatCalc:
                         "level": unit.get("currentLevel"),
                         "gear": unit.get("currentTier"),
                         "equipped": [{"equipmentId": gid} for gid in unit.get("gear", [])],
-                        "mods": unit.get("equippedStatMod"),
-                        "skills": unit.get("skill", []),
+                        # Both are in the service's own shape, as a raw unit's are: the mods are read as
+                        # equippedStatMod, and an ability tier is two below the one the tables are keyed by.
+                        "equippedStatMod": unit.get("equippedStatMod"),
+                        "skills": [{"id": skill["id"], "tier": skill["tier"] + 2} for skill in unit.get("skill", [])],
                     }
                     temp_unit = self.calc_char_stats(temp_unit, datacron)
                     if "stats" in temp_unit:

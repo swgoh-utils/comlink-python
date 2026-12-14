@@ -536,6 +536,29 @@ class TestCalcRosterStats:
         assert "final" in unit["stats"]
         assert unit["gp"] > 0
 
+    def test_dict_format_legacy_roster_matches_the_same_unit_in_a_list(self, calc, player):
+        """The legacy form names a unit's fields as the service does, so it is read as the service's unit is."""
+        raw = copy.deepcopy(next(u for u in player["rosterUnit"] if u.get("equippedStatMod") and u.get("skill")))
+        # The legacy form carries neither of these.
+        raw["relic"] = None
+        raw["purchasedAbilityId"] = []
+        assert any(skill["tier"] for skill in raw["skill"]), "the unit must have an upgraded ability"
+        expected = calc.calc_char_stats(copy.deepcopy(raw))
+        unit: dict[str, Any] = {
+            "currentRarity": raw["currentRarity"],
+            "currentLevel": raw["currentLevel"],
+            "currentTier": raw["currentTier"],
+            "gear": [piece["equipmentId"] for piece in raw.get("equipment", [])],
+            "equippedStatMod": raw["equippedStatMod"],
+            "skill": raw["skill"],
+        }
+
+        calc.calc_roster_stats({_def_id(raw): [unit]})
+
+        assert unit["gp"] == expected["gp"]
+        assert unit["stats"] == expected["stats"]
+        assert "mods" in unit["stats"]
+
     @pytest.mark.parametrize(
         "make_roster",
         [
