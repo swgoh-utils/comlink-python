@@ -219,7 +219,15 @@ def _warn_if_unknown_league(league: str) -> None:
 
 
 def _event_instance(current_gac_event: Mapping[str, Any]) -> str:
-    return f"{current_gac_event['id']}:{current_gac_event['instance'][0]['id']}"
+    """The ``<event id>:<instance id>`` that names the running season in a leaderboard request."""
+    event_id = current_gac_event.get("id")
+    instances = current_gac_event.get("instance")
+    first = instances[0] if isinstance(instances, list) and instances else None
+    instance_id = first.get("id") if isinstance(first, dict) else None
+    if not event_id or not instance_id:
+        missing = "id" if not event_id else "instance with an id"
+        raise SwgohComlinkValueError(f"The current GAC event has no {missing}, so its brackets cannot be requested.")
+    return f"{event_id}:{instance_id}"
 
 
 async def _fetch_window(
@@ -290,7 +298,8 @@ def get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> dict[int, Any
         awaitable of that result.
 
     Raises:
-        SwgohComlinkValueError: If ``comlink`` or ``league`` is invalid, or no GAC event is running.
+        SwgohComlinkValueError: If ``comlink`` or ``league`` is invalid, no GAC event is running, or the running event
+            carries no id or instance to request its brackets by.
 
     """
     kind = _client_kind(comlink)
@@ -311,7 +320,8 @@ def get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> dict[int, Any
     def _fetch(index: int) -> list[Any]:
         group_id = f"{event_instance}:{league}:{index}"
         result = comlink.get_gac_leaderboard(leaderboard_type=4, event_instance_id=event_instance, group_id=group_id)
-        fetched[index] = result["player"]
+        # A bracket past the last one has no players; a service may send that as no list at all.
+        fetched[index] = result.get("player") or []
         return fetched[index]
 
     if limit > 0:
@@ -358,7 +368,8 @@ async def async_get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> d
         Dictionary mapping bracket index to player list.
 
     Raises:
-        SwgohComlinkValueError: If ``comlink`` or ``league`` is invalid, or no GAC event is running.
+        SwgohComlinkValueError: If ``comlink`` or ``league`` is invalid, no GAC event is running, or the running event
+            carries no id or instance to request its brackets by.
 
     """
     if _client_kind(comlink) != "async":
@@ -378,7 +389,8 @@ async def async_get_gac_brackets(comlink: Any, league: str, limit: int = 0) -> d
         result = await comlink.get_gac_leaderboard(
             leaderboard_type=4, event_instance_id=event_instance, group_id=group_id
         )
-        fetched[index] = result["player"]
+        # A bracket past the last one has no players; a service may send that as no list at all.
+        fetched[index] = result.get("player") or []
         return fetched[index]
 
     if limit > 0:

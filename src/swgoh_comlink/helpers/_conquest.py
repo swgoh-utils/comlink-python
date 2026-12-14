@@ -81,7 +81,8 @@ def calc_current_stamina(unit: Mapping[str, Any], pass_plus: bool = False) -> in
     if remaining_stamina < 0 or last_refresh_time < 0:
         raise SwgohComlinkValueError("Invalid unit data. Unable to determine current stamina and/or last refresh time.")
 
-    time_diff_minutes = floor((floor(time.time()) - last_refresh_time) / 60)
+    # A refresh time ahead of the clock (a clock running ahead) is no regeneration, not negative regeneration.
+    time_diff_minutes = max(0, floor((floor(time.time()) - last_refresh_time) / 60))
 
     # Stamina regenerates 1% every 30 minutes
     # Conquest Pass+ holders increase stamina regeneration by 33%

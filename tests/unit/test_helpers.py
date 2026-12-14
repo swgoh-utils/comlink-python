@@ -178,6 +178,11 @@ class TestSanitizeAllycode:
             pytest.param(0, id="zero"),
             pytest.param(3.14, id="float"),
             pytest.param([1, 2, 3], id="list"),
+            # Nine characters as text, but not nine digits.
+            pytest.param(-12345678, id="negative"),
+            pytest.param("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669", id="non-ascii-digits"),
+            pytest.param("12345678\u00b2", id="superscript-digit"),
+            pytest.param(True, id="bool"),
         ],
     )
     def test_invalid_raises(self, allycode):
@@ -195,8 +200,12 @@ class TestHumanTime:
             pytest.param(0, "1970-01-01 00:00:00", id="seconds"),
             pytest.param("0", "1970-01-01 00:00:00", id="string"),
             pytest.param(1700000000.5, "2023-11-14 22:13:20", id="float"),
-            # 13+ digit timestamps are milliseconds.
+            # From 1e11 up a timestamp is milliseconds: as seconds it would be past the year 5138.
             pytest.param(1700000000000, "2023-11-14 22:13:20", id="milliseconds"),
+            pytest.param(99_999_999_999, "5138-11-16 09:46:39", id="largest-seconds"),
+            pytest.param(100_000_000_000, "1973-03-03 09:46:40", id="smallest-milliseconds"),
+            pytest.param(999_999_999_999, "2001-09-09 01:46:39", id="twelve-digit-milliseconds"),
+            pytest.param("1700000000000", "2023-11-14 22:13:20", id="milliseconds-string"),
         ],
     )
     def test_formats_utc(self, timestamp, expected):
@@ -204,7 +213,15 @@ class TestHumanTime:
 
     @pytest.mark.parametrize(
         ("value", "match"),
-        [pytest.param("not_a_number", "Unable to convert", id="bad-string"), pytest.param([], "required", id="list")],
+        [
+            pytest.param("not_a_number", "Unable to convert", id="bad-string"),
+            pytest.param([], "required", id="list"),
+            # Past the year 9999, where no date can be formatted.
+            pytest.param(10**18, "out of range", id="too-far-ahead"),
+            pytest.param(-(10**18), "out of range", id="too-far-back"),
+            pytest.param(float("inf"), "out of range", id="infinity"),
+            pytest.param(float("nan"), "out of range", id="not-a-number"),
+        ],
     )
     def test_invalid_raises(self, value, match):
         with pytest.raises(SwgohComlinkValueError, match=match):
@@ -4048,6 +4065,70 @@ def test_web_output_is_well_nested(text):
     checker.close()
     assert checker.well_nested
     assert checker.stack == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param("[sub]x", "<p><sub>x</sub></p>", id="sub-left-open"),
+        pytest.param("[sup=0.5]x", '<p><sup style="font-size:0.5em">x</sup></p>', id="sup-left-open"),
+        pytest.param("[y=2]x", '<p><span style="font-size:2em">x</span></p>', id="scale-left-open"),
+        pytest.param("[b][sub]x", "<p><b><sub>x</sub></b></p>", id="closed-innermost-first"),
+        pytest.param("[sub][b]x", "<p><sub><b>x</b></sub></p>", id="closed-innermost-first-reversed"),
+        # A closer for an outer tag closes what was opened inside it, then reopens it.
+        pytest.param("[b][sup]x[/b]y", "<p><b><sup>x</sup></b><sup>y</sup></p>", id="outer-closed-first"),
+        pytest.param("[b][i]x[/b]y[/i]", "<p><b><em>x</em></b><em>y</em></p>", id="styles-overlap"),
+        pytest.param(
+            "[FF0000][sub]x[-]y",
+            '<p><span style="color:#FF0000"><sub>x</sub></span><sub>y</sub></p>',
+            id="color-ends-around-sub",
+        ),
+        pytest.param(
+            "[y=2][FF0000]x[/y]y",
+            '<p><span style="font-size:2em"><span style="color:#FF0000">x</span></span>'
+            '<span style="color:#FF0000">y</span></p>',
+            id="scale-ends-around-color",
+        ),
+    ],
+)
+def test_web_output_closes_whatever_the_markup_leaves_open(text: str, expected: str):
+    assert parse_swgoh_string(text, output="web") == expected
+
+
+class _TextAndNesting(_NestingChecker):
+    """Also collect the text between the tags."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.text: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.text.append(data)
+
+
+_MARKUP = ["x", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]", "[sub]", "[/sub]", "[sup=0.5]", "[/sup]", "[y=2]", "[/y]"]
+_COLORS = ["[FF0000]", "[00FF00]", "[-]", "[/c]"]
+_NESTING_CORE = ["x", "[b]", "[/b]", "[sub]", "[/sub]", "[y=2]", "[/y]", "[FF0000]", "[-]"]
+
+
+def test_web_output_is_well_nested_for_any_order_of_tags():
+    """Every string of up to three tags, and of up to four from a smaller set, is well nested and keeps its text."""
+    from itertools import product
+
+    texts = {
+        "".join(tokens)
+        for alphabet, longest in ((_MARKUP + _COLORS, 3), (_NESTING_CORE, 4))
+        for length in range(1, longest + 1)
+        for tokens in product(alphabet, repeat=length)
+    }
+    for text in texts:
+        html = parse_swgoh_string(text, output="web")
+        checker = _TextAndNesting()
+        checker.feed(html)
+        checker.close()
+        assert checker.well_nested, (text, html)
+        assert checker.stack == [], (text, html)
+        assert "".join(checker.text) == parse_swgoh_string(text), (text, html)
 
 
 # ── Additional quick-win helper tests ──────────────────────────────────

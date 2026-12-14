@@ -97,8 +97,41 @@ async def test_gac_helpers_without_a_gac_event_raise(
         await run(helper, **kwargs)
 
 
+@pytest.mark.parametrize(
+    "event",
+    [
+        pytest.param({"id": "SEASON", "type": 10}, id="no-instance-key"),
+        pytest.param({"id": "SEASON", "type": 10, "instance": []}, id="no-instances"),
+        pytest.param({"id": "SEASON", "type": 10, "instance": [{}]}, id="instance-without-an-id"),
+        pytest.param({"type": 10, "instance": [{"id": "INSTANCE"}]}, id="event-without-an-id"),
+    ],
+)
+async def test_get_gac_brackets_rejects_an_event_it_cannot_name(run: Run, http_mock: HTTPMock, event: dict[str, Any]):
+    http_mock.add_response(url=f"{URL}/getEvents", json={"gameEvent": [event]})
+
+    with pytest.raises(SwgohComlinkValueError, match="GAC event has no"):
+        await run("get_gac_brackets", league="kyber")
+
+    assert http_mock.get_requests(url=LEADERBOARD_URL) == []
+
+
 def _players(index: int) -> list[dict[str, str]]:
     return [{"name": f"P{index}"}]
+
+
+@pytest.mark.parametrize("limit", [0, 5])
+@pytest.mark.parametrize("empty", [{}, {"player": None}], ids=["players-left-out", "players-null"])
+async def test_get_gac_brackets_reads_a_bracket_with_no_player_list_as_empty(
+    run: Run, http_mock: HTTPMock, empty: dict[str, Any], limit: int
+):
+    def leaderboard(request: httpx.Request) -> httpx.Response:
+        index = int(json.loads(request.content)["payload"]["groupId"].rsplit(":", 1)[1])
+        return httpx.Response(200, json={"player": _players(index)} if index <= 1 else empty)
+
+    http_mock.add_response(url=f"{URL}/getEvents", json={"gameEvent": [_GAC_EVENT]})
+    http_mock.add_callback(leaderboard, url=LEADERBOARD_URL, is_reusable=True)
+
+    assert await run("get_gac_brackets", league="kyber", limit=limit) == {0: _players(0), 1: _players(1)}
 
 
 @pytest.mark.parametrize(
