@@ -8,8 +8,6 @@ time. The second half runs real threads, which a free-threaded Python build runs
 from __future__ import annotations
 
 import copy
-import hashlib
-import hmac
 import json
 import pickle
 import sys
@@ -17,7 +15,6 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,8 +24,8 @@ from swgoh_comlink._http import httpx
 from swgoh_comlink.retry import _Pacer
 from swgoh_comlink.StatCalc import calculator
 from tests.http_mock import HTTPMock
+from tests.unit.support import hmac_signature
 
-_PLAYER_FILE = Path(__file__).resolve().parent.parent / "resources" / "example-player.json"
 _THREADS = 8
 _TIMEOUT = 30
 
@@ -65,9 +62,9 @@ def other_game_data(game_data: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.fixture(scope="module")
-def roster() -> list[dict[str, Any]]:
+def roster(player: dict[str, Any]) -> list[dict[str, Any]]:
     """The example player's roster, in raw game format. Do not mutate: tests calculate on copies."""
-    roster: list[dict[str, Any]] = json.loads(_PLAYER_FILE.read_text())["rosterUnit"]
+    roster: list[dict[str, Any]] = player["rosterUnit"]
     return roster
 
 
@@ -369,12 +366,7 @@ def test_threads_holding_an_endpoint_together_keep_the_longest_hold(monkeypatch:
 
 def _signature(request: httpx.Request, secret_key: str) -> str:
     """The HMAC signature the comlink service would compute for *request*."""
-    signer = hmac.new(secret_key.encode(), digestmod=hashlib.sha256)
-    signer.update(request.headers["X-Date"].encode())
-    signer.update(request.method.encode())
-    signer.update(request.url.path.encode())
-    signer.update(hashlib.md5(request.content).hexdigest().encode())  # noqa: S324
-    return signer.hexdigest()
+    return hmac_signature(secret_key, request.headers["X-Date"], request.method, request.url.raw_path, request.content)
 
 
 def test_threads_sharing_a_client_each_get_the_response_to_their_own_request(http_mock: HTTPMock):

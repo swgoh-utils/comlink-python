@@ -10,7 +10,6 @@ import asyncio
 import contextvars
 import copy
 import gc
-import json
 import os
 import pickle
 import subprocess
@@ -34,16 +33,9 @@ from swgoh_comlink.StatCalc.data_builder import builder_async
 from tests.http_mock import HTTPMock
 
 _RESOURCES = Path(__file__).resolve().parent.parent / "resources"
-_PLAYER_FILE = _RESOURCES / "example-player.json"
 _TIMEOUT = 30
 _PREFIX = calculator_async._THREAD_NAME_PREFIX
 _GIL_ENABLED = getattr(sys, "_is_gil_enabled", lambda: True)()
-
-
-@pytest.fixture(scope="module")
-def player() -> dict[str, Any]:
-    """The 386-unit fixture player. Do not mutate; deep-copy it first."""
-    return json.loads(_PLAYER_FILE.read_text())
 
 
 @pytest.fixture(scope="module")

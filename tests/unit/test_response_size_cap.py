@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import RetryPolicy, SwgohComlink
 from swgoh_comlink import retry as retry_module
 from swgoh_comlink._base import GAME_DATA_TIMEOUT
 from swgoh_comlink._http import httpx
@@ -20,8 +20,8 @@ from swgoh_comlink.exceptions import (
     SwgohComlinkValueError,
 )
 from tests.http_mock import HTTPMock, IteratorStream
+from tests.unit.support import Client
 
-Client = SwgohComlink | SwgohComlinkAsync
 CAP_ARGS = ("max_response_bytes", "max_game_data_bytes")
 
 
@@ -70,18 +70,24 @@ async def test_caps_are_stored(make_comlink: Callable[..., Client], arg: str) ->
     assert getattr(make_comlink(**{arg: 1024}), arg) == 1024
 
 
+# The caps are checked by the base class both clients share, so the value tables run on one client;
+# test_caps_are_stored above shows each client passes both arguments on to it.
+
+
 @pytest.mark.parametrize("arg", CAP_ARGS)
 @pytest.mark.parametrize("value", [0, -1])
-async def test_caps_must_be_positive(make_comlink: Callable[..., Client], arg: str, value: int) -> None:
+def test_caps_must_be_positive(arg: str, value: int) -> None:
+    caps: dict[str, Any] = {arg: value}
     with pytest.raises(SwgohComlinkValueError, match=arg):
-        make_comlink(**{arg: value})
+        SwgohComlink(**caps)
 
 
 @pytest.mark.parametrize("arg", CAP_ARGS)
 @pytest.mark.parametrize("value", ["1024", 1024.0, True])
-async def test_caps_must_be_int(make_comlink: Callable[..., Client], arg: str, value: object) -> None:
+def test_caps_must_be_int(arg: str, value: Any) -> None:
+    caps: dict[str, Any] = {arg: value}
     with pytest.raises(SwgohComlinkTypeError, match=arg):
-        make_comlink(**{arg: value})
+        SwgohComlink(**caps)
 
 
 # ── Default path is unchanged ────────────────────────────────────────────

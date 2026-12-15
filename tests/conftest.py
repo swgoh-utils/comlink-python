@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -14,11 +15,24 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+RESOURCES = ROOT / "tests" / "resources"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+
+@pytest.fixture(scope="session")
+def game_data() -> dict[str, Any]:
+    """StatCalc game data from tests/resources/gameData.json, parsed once per session. Do not mutate."""
+    return json.loads((RESOURCES / "gameData.json").read_text())["data"]
+
+
+@pytest.fixture(scope="session")
+def player() -> dict[str, Any]:
+    """The 386-unit example player from tests/resources, parsed once per session. Do not mutate; deep-copy it first."""
+    return json.loads((RESOURCES / "example-player.json").read_text())
 
 
 def pytest_collection_modifyitems(config, items):

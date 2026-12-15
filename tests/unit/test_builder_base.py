@@ -191,31 +191,22 @@ def _rows(*pairs: tuple[str, Any]) -> list[dict[str, Any]]:
             {"1": 100, "2": 200, "3": 400},
             id="xp",
         ),
+        # No rows give an empty table, except gear level GP, which always has gear 1.
+        pytest.param(_rarity_rows, [], {}, id="rarity-empty"),
+        pytest.param(_tier_rows, [], {}, id="tier-empty"),
+        pytest.param(_int_rows, [], {}, id="int-empty"),
+        pytest.param(_relic_rows, [], {}, id="relic-empty"),
+        pytest.param(_stat_enum_rows, [], {}, id="stat-enum-empty"),
+        pytest.param(_mod_cr_rows, [], {}, id="mod-cr-empty"),
+        pytest.param(_mod_gp_rows, [], {}, id="mod-gp-empty"),
+        pytest.param(_gear_level_rows, [], {"1": 0}, id="gear-level-empty"),
+        pytest.param(_gear_piece_gp_rows, [], {}, id="gear-piece-empty"),
+        pytest.param(_ability_special_gp, [], {}, id="special-empty"),
+        pytest.param(_xp_rows, [], {}, id="xp-empty"),
     ],
 )
 def test_row_parser(parser: Callable[[list[dict[str, Any]]], dict[str, Any]], rows, expected):
     assert parser(rows) == expected
-
-
-@pytest.mark.parametrize(
-    ("parser", "expected"),
-    [
-        (_rarity_rows, {}),
-        (_tier_rows, {}),
-        (_int_rows, {}),
-        (_relic_rows, {}),
-        (_stat_enum_rows, {}),
-        (_mod_cr_rows, {}),
-        (_mod_gp_rows, {}),
-        (_gear_level_rows, {"1": 0}),
-        (_gear_piece_gp_rows, {}),
-        (_ability_special_gp, {}),
-        (_xp_rows, {}),
-    ],
-    ids=lambda p: getattr(p, "__name__", None),
-)
-def test_row_parser_empty_rows(parser: Callable[[list[dict[str, Any]]], dict[str, Any]], expected):
-    assert parser([]) == expected
 
 
 # ===================================================================

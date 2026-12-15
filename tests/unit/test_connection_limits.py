@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import types
 from typing import Any
 
 import pytest
@@ -82,11 +83,26 @@ def test_limits_is_keyword_only() -> None:
     assert param.default is None
 
 
-@pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
-@pytest.mark.parametrize("bad", [{"max_connections": 5}, 5, "limits"])
-def test_limits_must_be_httpx2_limits(cls: type[SwgohComlink] | type[SwgohComlinkAsync], bad: Any) -> None:
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param({"max_connections": 5}, id="dict"),
+        pytest.param(5, id="int"),
+        pytest.param("limits", id="str"),
+        # Has a limits field without being a Limits.
+        pytest.param(types.SimpleNamespace(max_connections=1), id="lookalike"),
+    ],
+)
+def test_limits_must_be_httpx2_limits(bad: Any) -> None:
+    """The check is the base class's, so the values run on one client; the async client forwards to it below."""
     with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx2.Limits or None"):
-        cls(limits=bad)
+        SwgohComlink(limits=bad)
+
+
+def test_async_client_rejects_other_limits_types_too() -> None:
+    not_limits: Any = {"max_connections": 5}  # the wrong type on purpose, so hidden from type checkers
+    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx2.Limits or None"):
+        SwgohComlinkAsync(limits=not_limits)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])

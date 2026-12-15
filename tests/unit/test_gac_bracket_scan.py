@@ -94,11 +94,17 @@ async def _scan(kind: str, count: int, limit: int, league: str = "kyber") -> tup
     return result, [index for _, index in client.requests]
 
 
-KINDS = ["sync", "dual", "async"]
+# "dual" is the sync name given an async client. It hands straight over to the async scan, so it runs the same code
+# as "async": the tables below use the two real kinds and add one "dual" row each to show the call is forwarded.
+KINDS = ["sync", "async"]
+
+_FULL_SCANS = [
+    *(pytest.param(kind, count, id=f"{kind}-{count}") for kind in KINDS for count in _COUNTS),
+    pytest.param("dual", 5, id="dual-5"),
+]
 
 
-@pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("count", _COUNTS)
+@pytest.mark.parametrize(("kind", "count"), _FULL_SCANS)
 async def test_full_scan_requests_each_bracket_once_and_matches_reference(kind: str, count: int):
     result, requested = await _scan(kind, count, 0)
 
@@ -107,9 +113,36 @@ async def test_full_scan_requests_each_bracket_once_and_matches_reference(kind: 
     assert [i for i, n in Counter(requested).items() if n > 1] == []
 
 
-@pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("count", [0, 1, 2, 5, 60, 1025])
-@pytest.mark.parametrize("limit", [1, 2, 5, 49, 50, 51, 120, 5000])
+# The limited async scan requests bracket 0, then phases 1 | 2-3 | 4-7 | 8-15 | ..., so where the league ends and where
+# the limit cuts a phase short both matter: every count is crossed with every limit. The limit 50 stands for any
+# limit inside the phase 32-63; the full window's size plays no part in a limited scan.
+_ASYNC_LIMITED = [
+    pytest.param("async", count, limit, id=f"async-count{count}-limit{limit}")
+    for count in (0, 1, 2, 5, 60, 1025)
+    for limit in (1, 2, 5, 50, 120, 5000)
+]
+# The limited sync scan is one loop from bracket 0 that stops at the limit or at the first empty bracket, so only how
+# the count compares with the limit matters: one row on each side of every boundary.
+_SYNC_LIMITED = [
+    pytest.param("sync", 0, 1, id="sync-empty-limit1"),
+    pytest.param("sync", 0, 5, id="sync-empty-limit5"),
+    pytest.param("sync", 1, 1, id="sync-count1-limit1"),
+    pytest.param("sync", 2, 1, id="sync-count2-limit1"),
+    pytest.param("sync", 1, 2, id="sync-count1-limit2"),
+    pytest.param("sync", 2, 2, id="sync-count2-limit2"),
+    pytest.param("sync", 2, 5, id="sync-count2-limit5"),
+    pytest.param("sync", 5, 5, id="sync-count5-limit5"),
+    pytest.param("sync", 60, 50, id="sync-count60-limit50"),
+    pytest.param("sync", 60, 120, id="sync-count60-limit120"),
+    pytest.param("sync", 1025, 120, id="sync-count1025-limit120"),
+    pytest.param("sync", 1025, 5000, id="sync-count1025-limit5000"),
+]
+
+
+@pytest.mark.parametrize(
+    ("kind", "count", "limit"),
+    [*_ASYNC_LIMITED, *_SYNC_LIMITED, pytest.param("dual", 1025, 120, id="dual-count1025-limit120")],
+)
 async def test_limited_scan_matches_reference_without_repeats(kind: str, count: int, limit: int):
     result, requested = await _scan(kind, count, limit)
 
@@ -120,19 +153,13 @@ async def test_limited_scan_matches_reference_without_repeats(kind: str, count: 
 
 
 @pytest.mark.parametrize("kind", KINDS)
-async def test_limit_one_costs_one_bracket_request(kind: str):
-    _, requested = await _scan(kind, 3000, 1)
-
-    assert requested == [0]
-
-
 @pytest.mark.parametrize("limit", [1, 3, 10, 200])
-async def test_limit_n_costs_at_most_n_bracket_requests(limit: int):
-    for kind in KINDS:
-        result, requested = await _scan(kind, 3000, limit)
-        assert len(result) == limit
-        # Every bracket is non-empty, so no request is spent proving emptiness.
-        assert len(requested) == limit
+async def test_limit_n_costs_exactly_n_bracket_requests(kind: str, limit: int):
+    result, requested = await _scan(kind, 3000, limit)
+
+    assert len(result) == limit
+    # Every bracket is non-empty, so no request is spent proving emptiness: brackets 0 to limit - 1 and nothing else.
+    assert sorted(requested) == list(range(limit))
 
 
 async def test_sync_limit_stops_at_the_first_empty_bracket():
@@ -204,23 +231,19 @@ async def _until(predicate: Any) -> None:
     raise AssertionError("condition never became true")
 
 
-@pytest.mark.parametrize("use_dual", [True, False])
-async def test_async_full_scan_runs_the_full_window(use_dual: bool):
+async def test_async_full_scan_runs_the_full_window():
     client = GatedAsync(3000)
-    scan = _scan_fn(get_gac_brackets if use_dual else async_get_gac_brackets)
 
-    result = await scan(client, "kyber", 0)
+    result = await async_get_gac_brackets(client, "kyber", 0)
 
     assert len(result) == 3000
     assert client.max_in_flight == _DEFAULT_BATCH_SIZE
 
 
-@pytest.mark.parametrize("use_dual", [True, False])
-async def test_async_limited_scan_stays_within_its_slow_start_width(use_dual: bool):
+async def test_async_limited_scan_stays_within_its_slow_start_width():
     client = GatedAsync(2000)
-    scan = _scan_fn(get_gac_brackets if use_dual else async_get_gac_brackets)
 
-    result = await scan(client, "kyber", 1500)
+    result = await async_get_gac_brackets(client, "kyber", 1500)
 
     assert len(result) == 1500
     assert 1 < client.max_in_flight <= _SLOW_START_MAX_WIDTH
@@ -337,8 +360,16 @@ async def test_unknown_league_logs_one_warning_and_is_sent_unchanged(kind: str, 
     assert "empty result" in message
 
 
-@pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("league", ["kyber", "KYBER", "Kyber"])
+# Both scans compare the name through one shared check, so every spelling runs on one kind and one on the other.
+@pytest.mark.parametrize(
+    ("kind", "league"),
+    [
+        pytest.param("sync", "kyber", id="sync-kyber"),
+        pytest.param("sync", "KYBER", id="sync-KYBER"),
+        pytest.param("sync", "Kyber", id="sync-Kyber"),
+        pytest.param("async", "KYBER", id="async-KYBER"),
+    ],
+)
 async def test_known_league_spellings_do_not_warn_and_are_sent_unchanged(
     kind: str, league: str, caplog: pytest.LogCaptureFixture
 ):

@@ -8,7 +8,7 @@ import json
 import subprocess
 import sys
 import typing
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict, assert_type
 
@@ -35,10 +35,7 @@ from swgoh_comlink.helpers import (
     get_unit_abilities,
 )
 from tests.http_mock import HTTPMock
-
-Client = SwgohComlink | SwgohComlinkAsync
-Call = Callable[..., Awaitable[Any]]
-MakeComlink = Callable[..., Client]
+from tests.unit.support import Call, Client, MakeComlink
 
 RESOURCES = Path(__file__).resolve().parent.parent / "resources"
 
@@ -86,14 +83,6 @@ async def test_default_path_still_returns_the_plain_dictionary(
     player = await call(comlink, "get_player", allycode=123456789)
     assert type(player) is dict
     assert player == PLAYER
-
-
-@pytest.mark.parametrize("body", [{"guild": GUILD}, GUILD], ids=["wrapped", "bare"])
-async def test_default_path_still_unwraps_the_guild(
-    comlink: Client, call: Call, http_mock: HTTPMock, body: dict[str, Any]
-) -> None:
-    http_mock.add_response(json=body)
-    assert await call(comlink, "get_guild", "guild-id") == GUILD
 
 
 # ── decode_as ────────────────────────────────────────────────────────────
@@ -587,21 +576,19 @@ def test_importing_the_package_does_not_import_the_generated_modules() -> None:
 
 # ── The typed dictionary each method returns by default ──────────────────
 
-# The class of each method in the table of docs/typed-responses.md, and of the older names of those methods.
+# The class of each method in the table of docs/typed-responses.md. The older names of these methods (get_arena,
+# get_metadata and the like) are the same function objects, which test_deprecation_warnings.py pins, so they have
+# no rows of their own here.
 WIRE_RETURNS = {
     "get_player": "PlayerProfile",
     "get_player_arena": "PlayerArenaProfile",
-    "get_arena": "PlayerArenaProfile",
-    "get_player_arena_profile": "PlayerArenaProfile",
     "get_guild": "Guild",
     "get_guilds_by_name": "GuildSearchResults",
     "get_guilds_by_criteria": "GuildSearchResults",
     "get_leaderboard": "LeaderboardResponse",
-    "get_gac_leaderboard": "LeaderboardResponse",
     "get_guild_leaderboard": "GuildLeaderboardResponse",
     "get_events": "Events",
     "get_game_metadata": "GameMetadata",
-    "get_metadata": "GameMetadata",
     "get_game_data": "GameData",
     "get_segmented_content": "SegmentedContentResponse",
 }

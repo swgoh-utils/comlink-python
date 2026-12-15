@@ -1,7 +1,8 @@
 """The clients' public signatures are visible to ``inspect``, IDEs and type checkers, and the package exports.
 
-The ``assert_type`` calls are checked by ``ty`` as well as run: if a signature is erased again (a constructor
-back to ``**kwargs`` or a decorated method back to ``Any``), type checking this file fails.
+The ``assert_type`` calls are checked by ``ty``: if a signature is erased again (a constructor back to
+``**kwargs`` or a decorated method back to ``Any``), type checking this file fails. Running one proves nothing,
+so those with no other assertion beside them are in the ``TYPE_CHECKING`` block at the end.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 import inspect
 import json
 import warnings
-from typing import Any, assert_type
+from typing import TYPE_CHECKING, Any, assert_type
 
 import pytest
 
@@ -20,19 +21,9 @@ from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, _base, wire
 from swgoh_comlink._base import SwgohComlinkBase, param_alias
 from swgoh_comlink.helpers import Unit, get_unit_from_skill
 from tests.http_mock import HTTPMock
+from tests.unit.support import URL, Client, close_client
 
-Client = SwgohComlink | SwgohComlinkAsync
-
-URL = "http://localhost:3000"
-GUILD_URL = f"{URL}/guild"
 ARENA_URL = f"{URL}/playerArena"
-
-
-async def _close(client: Client) -> None:
-    if isinstance(client, SwgohComlinkAsync):
-        await client.aclose()
-    else:
-        client.close()
 
 
 def _parameters(func: Any) -> list[tuple[str, inspect._ParameterKind, Any, Any]]:
@@ -59,7 +50,7 @@ def test_constructor_signature_is_not_bare_kwargs(cls: type[Client]) -> None:
 async def test_url_is_accepted_positionally(cls: type[Client]) -> None:
     client = cls("http://example.test:3100")
     assert client.url_base == "http://example.test:3100"
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -68,7 +59,7 @@ async def test_positional_order_is_the_base_class_order(cls: type[Client]) -> No
     assert (client.url_base, client.stats_url_base) == ("http://a.test:4000", "http://b.test:4001")
     assert (client.access_key, client.secret_key, client.hmac) == ("pub", "priv", True)
     assert (client.verify_ssl, client.version_cache_ttl) == (False, 12.5)
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -86,7 +77,7 @@ async def test_keywords_still_work(cls: type[Client]) -> None:
     )
     assert (client.url_base, client.stats_url_base) == ("http://c.test:5000", "http://c.test:5001")
     assert (client.max_response_bytes, client.max_game_data_bytes) == (10, 20)
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -113,7 +104,7 @@ async def test_subclass_forwarding_kwargs_still_works(cls: type[Client]) -> None
 
     client = Child(url="http://child.test:3001", verify_ssl=False)
     assert (client.url_base, client.verify_ssl) == ("http://child.test:3001", False)
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -126,7 +117,7 @@ async def test_subclass_with_its_own_signature_still_works(cls: type[Client]) ->
 
     client = Child("http://child.test:3002", insecure=True)
     assert (client.url_base, client.verify_ssl) == ("http://child.test:3002", False)
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -136,7 +127,7 @@ async def test_legacy_backend_warning_blames_the_caller(monkeypatch: pytest.Monk
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning) as record:
         client = cls("http://localhost:3000")
     assert [w.filename for w in record] == [__file__]
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -150,7 +141,7 @@ async def test_deprecated_env_var_warning_blames_the_caller(monkeypatch: pytest.
     with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning) as record:
         client = cls(verify_ssl=True)
     assert [w.filename for w in record] == [__file__]
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -175,20 +166,7 @@ async def test_warnings_through_a_user_subclass_blame_the_users_file(
     # The legacy backend warning and the environment variable warning.
     assert [w.category for w in record] == [swgoh_comlink.SwgohComlinkDeprecationWarning] * 2
     assert {w.filename for w in record} == {__file__}
-    await _close(client)
-
-
-def test_constructor_types_are_visible_to_type_checkers() -> None:
-    client = SwgohComlink("http://localhost:3000", verify_ssl=False, version_cache_ttl=1.5, max_response_bytes=1024)
-    assert_type(client, SwgohComlink)
-    assert_type(client.verify_ssl, bool)
-    client.close()
-
-
-async def test_async_constructor_types_are_visible_to_type_checkers() -> None:
-    client = SwgohComlinkAsync("http://localhost:3000", access_key=None, retry=None, limits=None)
-    assert_type(client, SwgohComlinkAsync)
-    await client.aclose()
+    await close_client(client)
 
 
 def test_class_docstring_documents_every_constructor_argument() -> None:
@@ -250,49 +228,20 @@ def test_decorated_methods_show_their_real_parameters(cls: type[Client], method:
     assert inspect.Parameter.VAR_KEYWORD not in {p.kind for p in params.values()}
 
 
+# The snake_case older names (get_arena, get_player_arena_profile) are the decorated methods themselves:
+# test_deprecation_warnings.py pins that for every one of them.
 @pytest.mark.parametrize(
     ("alias_name", "method"),
     [
-        ("get_arena", "get_player_arena"),
-        ("get_player_arena_profile", "get_player_arena"),
         ("getPlayerArena", "get_player_arena"),
         ("getPlayerArenaProfile", "get_player_arena"),
         ("getGuild", "get_guild"),
     ],
 )
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
-def test_class_level_aliases_are_the_decorated_methods(cls: type[Client], alias_name: str, method: str) -> None:
-    alias = getattr(cls, alias_name)
+def test_camel_case_aliases_wrap_the_decorated_methods(cls: type[Client], alias_name: str, method: str) -> None:
     # A camelCase alias is a deprecated wrapper of the method (see test_deprecation_warnings.py).
-    assert (alias.__wrapped__ if "_" not in alias_name else alias) is getattr(cls, method)
-
-
-def test_get_guild_types_and_alias_sync(http_mock: HTTPMock) -> None:
-    http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
-    client = SwgohComlink()
-    assert_type(client.get_guild("g"), wire.Guild)
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(client.getGuild("g"), wire.Guild)
-    legacy: dict[str, Any] = {"includeRecent": True}
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert client.get_guild("g", **legacy) == {"id": "g"}
-    body = json.loads(http_mock.get_requests(url=GUILD_URL)[-1].content)
-    assert body["payload"]["includeRecentGuildActivityInfo"] is True
-    client.close()
-
-
-async def test_get_guild_types_and_alias_async(http_mock: HTTPMock) -> None:
-    http_mock.add_response(url=GUILD_URL, json={"guild": {"id": "g"}}, is_reusable=True)
-    client = SwgohComlinkAsync()
-    assert_type(await client.get_guild("g"), wire.Guild)
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(await client.getGuild("g"), wire.Guild)
-    legacy: dict[str, Any] = {"includeRecent": True}
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert await client.get_guild("g", **legacy) == {"id": "g"}
-    body = json.loads(http_mock.get_requests(url=GUILD_URL)[-1].content)
-    assert body["payload"]["includeRecentGuildActivityInfo"] is True
-    await client.aclose()
+    assert getattr(cls, alias_name).__wrapped__ is getattr(cls, method)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -307,7 +256,7 @@ async def test_alias_wins_over_the_real_parameter_on_the_client(http_mock: HTTPM
     request = http_mock.get_request(url=ARENA_URL)
     assert request is not None
     assert json.loads(request.content)["payload"]["playerDetailsOnly"] is True
-    await _close(client)
+    await close_client(client)
 
 
 @pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync])
@@ -318,26 +267,6 @@ def test_unknown_keyword_on_a_decorated_method_raises(cls: type[Client]) -> None
         client.get_guild(**typo)
     if isinstance(client, SwgohComlink):
         client.close()
-
-
-def test_get_player_arena_types_sync(http_mock: HTTPMock) -> None:
-    http_mock.add_response(url=ARENA_URL, json={"name": "p"}, is_reusable=True)
-    client = SwgohComlink()
-    assert_type(client.get_player_arena(allycode=123456789, player_details_only=True), wire.PlayerArenaProfile)
-    assert_type(client.get_arena(allycode=123456789), wire.PlayerArenaProfile)
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(client.getPlayerArenaProfile(allycode=123456789), wire.PlayerArenaProfile)
-    client.close()
-
-
-async def test_get_player_arena_types_async(http_mock: HTTPMock) -> None:
-    http_mock.add_response(url=ARENA_URL, json={"name": "p"}, is_reusable=True)
-    client = SwgohComlinkAsync()
-    assert_type(await client.get_player_arena(allycode=123456789), wire.PlayerArenaProfile)
-    assert_type(await client.get_player_arena_profile(allycode=123456789), wire.PlayerArenaProfile)
-    with pytest.warns(swgoh_comlink.SwgohComlinkDeprecationWarning):
-        assert_type(await client.getPlayerArena(allycode=123456789), wire.PlayerArenaProfile)
-    await client.aclose()
 
 
 # ── Finding 3: __version__ ──────────────────────────────────────────────
@@ -369,3 +298,31 @@ def test_unit_is_exported_from_helpers() -> None:
     found = get_unit_from_skill(units, "s1")
     assert_type(found, Unit | None)
     assert found == Unit(baseId="HERO", nameKey="UNIT_HERO")
+
+
+# ── What type checkers see (checked by ty; never run) ────────────────────
+
+# What these calls do when they run is tested where it can fail: the constructor arguments above, the request a
+# legacy keyword sends in test_client_requests.py, and the warnings in test_deprecation_warnings.py.
+if TYPE_CHECKING:
+
+    def _typecheck_constructors() -> None:
+        client = SwgohComlink("http://localhost:3000", verify_ssl=False, version_cache_ttl=1.5, max_response_bytes=1024)
+        assert_type(client, SwgohComlink)
+        assert_type(client.verify_ssl, bool)
+        aio = SwgohComlinkAsync("http://localhost:3000", access_key=None, retry=None, limits=None)
+        assert_type(aio, SwgohComlinkAsync)
+
+    async def _typecheck_decorated_methods_and_their_aliases(sync: SwgohComlink, aio: SwgohComlinkAsync) -> None:
+        """A method under ``param_alias``, and each older name of it, keeps its return type."""
+        assert_type(sync.get_guild("g"), wire.Guild)
+        assert_type(sync.getGuild("g"), wire.Guild)
+        assert_type(await aio.get_guild("g"), wire.Guild)
+        assert_type(await aio.getGuild("g"), wire.Guild)
+
+        assert_type(sync.get_player_arena(allycode=123456789, player_details_only=True), wire.PlayerArenaProfile)
+        assert_type(sync.get_arena(allycode=123456789), wire.PlayerArenaProfile)
+        assert_type(sync.getPlayerArenaProfile(allycode=123456789), wire.PlayerArenaProfile)
+        assert_type(await aio.get_player_arena(allycode=123456789), wire.PlayerArenaProfile)
+        assert_type(await aio.get_player_arena_profile(allycode=123456789), wire.PlayerArenaProfile)
+        assert_type(await aio.getPlayerArena(allycode=123456789), wire.PlayerArenaProfile)

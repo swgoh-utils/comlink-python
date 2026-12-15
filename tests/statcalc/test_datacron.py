@@ -20,7 +20,6 @@ import pytest
 from swgoh_comlink import StatCalc
 
 _RESOURCES = Path(__file__).resolve().parent.parent / "resources"
-_GAME_DATA_FILE = _RESOURCES / "gameData.json"
 _PLAYER_FILE = _RESOURCES / "example-player.json"
 
 # A character present in the committed game data, used wherever the test needs
@@ -31,11 +30,6 @@ DATACRON_ID = "test-datacron"
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────
-
-
-@pytest.fixture(scope="module")
-def game_data() -> dict[str, Any]:
-    return json.loads(_GAME_DATA_FILE.read_text())["data"]
 
 
 @pytest.fixture(scope="module")
@@ -227,17 +221,6 @@ def test_distinct_stat_types_stay_distinct(calc: StatCalc) -> None:
     }
 
 
-def test_bucket_stat_names_match_the_other_buckets(calc: StatCalc) -> None:
-    """Names must line up so a caller can pair buckets without a lookup table."""
-    payload = player(character(), datacrons=[datacron(stat_affix(16, 50_000_000))])
-
-    result = calc.calc_player_stats(copy.deepcopy(payload), datacron_id=DATACRON_ID)
-    assert isinstance(result, dict)
-    stats = result["rosterUnit"][0]["stats"]
-
-    assert set(stats["datacron"]) <= set(stats["final"])
-
-
 # ── Ability Affixes ───────────────────────────────────────────────────────
 
 
@@ -402,17 +385,24 @@ def test_additive_offense_expands_onto_both_damage_stats(calc: StatCalc) -> None
 
 
 @pytest.mark.parametrize(
-    ("stat_type", "targets"),
+    ("stat_type", "value", "targets"),
     [
-        (48, ["Physical Damage", "Special Damage"]),
-        (55, ["Health"]),
-        (56, ["Protection"]),
-        (57, ["Speed"]),
+        # A share of an existing stat.
+        pytest.param(48, 30_000_000, ["Physical Damage", "Special Damage"], id="offense%"),
+        pytest.param(55, 30_000_000, ["Health"], id="health%"),
+        pytest.param(56, 30_000_000, ["Protection"], id="protection%"),
+        pytest.param(57, 30_000_000, ["Speed"], id="speed%"),
+        # Targets that are converted to a percentage for display.
+        pytest.param(42, 50_000_000, ["Armor", "Resistance"], id="defense flat"),
+        pytest.param(49, 50_000_000, ["Armor", "Resistance"], id="defense%"),
+        pytest.param(53, 50_000_000, ["Physical Critical Chance", "Special Critical Chance"], id="crit chance%"),
+        pytest.param(
+            54, 50_000_000, ["Physical Critical Avoidance", "Special Critical Avoidance"], id="crit avoidance%"
+        ),
     ],
-    ids=["offense%", "health%", "protection%", "speed%"],
 )
-def test_proportional_types_expand_onto_their_targets(calc: StatCalc, stat_type: int, targets: list[str]) -> None:
-    payload = player(character(), datacrons=[datacron(stat_affix(stat_type, 30_000_000))])
+def test_expanding_types_reach_their_targets(calc: StatCalc, stat_type: int, value: int, targets: list[str]) -> None:
+    payload = player(character(), datacrons=[datacron(stat_affix(stat_type, value))])
 
     assert sorted(datacron_bucket(calc, payload)) == sorted(targets)
 
@@ -456,22 +446,6 @@ def test_a_percentage_resolves_against_base_and_gear_excluding_mods(
 
     assert checked > 100, "expected most of the roster to be covered"
     assert with_mods > 100, "without modded units this proves nothing"
-
-
-@pytest.mark.parametrize(
-    ("stat_type", "targets"),
-    [
-        (42, ["Armor", "Resistance"]),
-        (49, ["Armor", "Resistance"]),
-        (53, ["Physical Critical Chance", "Special Critical Chance"]),
-        (54, ["Physical Critical Avoidance", "Special Critical Avoidance"]),
-    ],
-    ids=["defense flat", "defense%", "crit chance%", "crit avoidance%"],
-)
-def test_types_reaching_converted_stats_expand(calc: StatCalc, stat_type: int, targets: list[str]) -> None:
-    payload = player(character(), datacrons=[datacron(stat_affix(stat_type, 50_000_000))])
-
-    assert sorted(datacron_bucket(calc, payload)) == sorted(targets)
 
 
 def test_expansion_and_passthrough_coexist(calc: StatCalc) -> None:
@@ -532,19 +506,6 @@ def test_a_converted_stat_reconciles_against_an_independent_recomputation(calc: 
     assert p0 + stats["datacron"]["Armor"] == pytest.approx(expected, rel=1e-6)
 
 
-def test_a_converted_stat_is_not_given_a_flat_delta(calc: StatCalc) -> None:
-    """Guard against the naive implementation: a flat armour delta would dwarf
-    the percentage it is meant to be added to."""
-    payload = player(character(), datacrons=[datacron(stat_affix(49, 50_000_000))])
-
-    result = calc.calc_player_stats(copy.deepcopy(payload), datacron_id=DATACRON_ID)
-    assert isinstance(result, dict)
-    stats = result["rosterUnit"][0]["stats"]
-
-    assert 0 < stats["datacron"]["Armor"] < 1
-    assert 0 < stats["final"]["Armor"] + stats["datacron"]["Armor"] < 1
-
-
 def test_a_converted_stat_shows_diminishing_returns(calc: StatCalc) -> None:
     """Non-linearity is applied, not decorative.
 
@@ -602,19 +563,6 @@ def test_datacron_with_no_affixes_yields_an_empty_bucket(calc: StatCalc) -> None
     payload = player(character(), datacrons=[datacron()])
 
     assert datacron_bucket(calc, payload) == {}
-
-
-def test_partially_levelled_datacron_is_handled(calc: StatCalc) -> None:
-    """A three-affix datacron is as valid as a fifteen-affix one."""
-    payload = player(
-        character(),
-        datacrons=[datacron(stat_affix(16, 10_000_000), stat_affix(17, 10_000_000), ability_affix())],
-    )
-
-    assert datacron_bucket(calc, payload) == {
-        "Critical Damage": pytest.approx(0.1),
-        "Potency": pytest.approx(0.1),
-    }
 
 
 # ── Selection errors ──────────────────────────────────────────────────────

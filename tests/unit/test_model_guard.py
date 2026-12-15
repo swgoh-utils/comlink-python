@@ -50,10 +50,14 @@ CALCULATOR_ASYNC: dict[str, Function] = {
     "acalc_ship_stats": StatCalcAsync.acalc_ship_stats,
 }
 FUNCTIONS = {**HELPERS, **CALCULATOR, **CALCULATOR_ASYNC}
+# One row per function, on its first response parameter: a row fails when its function loses the guard. The guard
+# is one shared decorator that checks every argument alike, so the other parameters of a function would walk the
+# same path. Rows for a single record and for a list of them are both here; a model in a later position, in a
+# tuple, and in an async function of its own are the tests further down.
+FIRST_PARAM = {function_name: response_params(function)[0] for function_name, function in FUNCTIONS.items()}
 CASES = [
     pytest.param(function_name, name, many, id=f"{function_name}-{name}")
-    for function_name, function in FUNCTIONS.items()
-    for name, many in response_params(function)
+    for function_name, (name, many) in FIRST_PARAM.items()
 ]
 
 
@@ -62,6 +66,9 @@ def test_every_function_that_takes_a_response_is_covered() -> None:
     assert len(HELPERS) == 33
     assert all(response_params(function) for function in (*CALCULATOR.values(), *CALCULATOR_ASYNC.values()))
     assert len(FUNCTIONS) == len(HELPERS) + 8
+    assert len(CASES) == len(FUNCTIONS)
+    # Both kinds of row are in the table: a single record, and a list of records.
+    assert {many for _, many in FIRST_PARAM.values()} == {True, False}
 
 
 @pytest.mark.parametrize(("function_name", "name", "many"), CASES)

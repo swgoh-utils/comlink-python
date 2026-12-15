@@ -26,11 +26,8 @@ from swgoh_comlink.exceptions import SwgohComlinkValueError
 from swgoh_comlink.migrate._rules import CAMEL_CASE_METHODS
 from swgoh_comlink.migrate._scanner import scan_directory
 from tests.http_mock import HTTPMock
+from tests.unit.support import PLAYER_URL, URL, Client, close_client
 
-Client = SwgohComlink | SwgohComlinkAsync
-
-URL = "http://localhost:3000"
-PLAYER_URL = f"{URL}/player"
 ARENA_URL = f"{URL}/playerArena"
 GUILD_URL = f"{URL}/guild"
 ALLYCODE = 123456789
@@ -66,19 +63,12 @@ def _next_line() -> int:
     return sys._getframe(1).f_lineno + 1
 
 
-async def _close(client: Client) -> None:
-    if isinstance(client, SwgohComlinkAsync):
-        await client.aclose()
-    else:
-        client.close()
-
-
 @pytest.fixture(params=[SwgohComlink, SwgohComlinkAsync], ids=["sync", "async"])
 async def client(request: pytest.FixtureRequest) -> AsyncIterator[Any]:
     """A client built outside the test body, so its construction warnings are not recorded there."""
     built = request.param(URL)
     yield built
-    await _close(built)
+    await close_client(built)
 
 
 def test_the_aliases_are_the_ones_the_clients_define() -> None:
@@ -188,7 +178,7 @@ async def test_alias_called_from_a_user_subclass_blames_the_users_file(
         result = await result
     assert result == {"name": "p"}
     assert [w.filename for w in _deprecations(recorded)] == [__file__]
-    await _close(client)
+    await close_client(client)
 
 
 @CLIENTS
@@ -204,7 +194,7 @@ async def test_alias_called_from_a_subclass_inside_the_package_blames_its_caller
     monkeypatch.setattr(client, "get_player", lambda *args: args)
     assert client.fetch() == (1,)
     assert [w.filename for w in _deprecations(recorded)] == [__file__]
-    await _close(client)
+    await close_client(client)
 
 
 @CLIENTS
@@ -218,31 +208,40 @@ async def test_alias_follows_a_subclass_override(cls: type[Client], recorded: li
     client = Overriding(URL)
     assert client.getPlayer(ALLYCODE, enums=True) == ("override", (ALLYCODE,), {"enums": True})
     assert len(_deprecations(recorded)) == 1
-    await _close(client)
+    await close_client(client)
 
 
-@CLIENTS
-@pytest.mark.parametrize(("alias", "target"), sorted(CAMEL_CASE_METHODS.items()))
-def test_alias_introspection(cls: type[Client], alias: str, target: str) -> None:
+def _alias_mismatches(cls: type[Client], alias: str, target: str) -> list[str]:
+    """Each way the class attribute *alias* fails to stand in for the method *target*; empty when it does."""
     attribute = getattr(cls, alias)
     method = getattr(cls, target)
-    assert attribute.__wrapped__ is method
-    assert inspect.unwrap(attribute) is inspect.unwrap(method)
-    assert inspect.signature(attribute) == inspect.signature(method)
-    assert attribute.__name__ == alias
-    assert attribute.__qualname__ == f"{cls.__name__}.{alias}"
-    assert f"Deprecated alias of ``{target}()``" in (attribute.__doc__ or "")
-    assert inspect.iscoroutinefunction(attribute) == inspect.iscoroutinefunction(method)
+    checks = {
+        "__wrapped__ is the target": attribute.__wrapped__ is method,
+        "unwraps to the same function as the target": inspect.unwrap(attribute) is inspect.unwrap(method),
+        "has the target's signature": inspect.signature(attribute) == inspect.signature(method),
+        "__name__ is the alias": attribute.__name__ == alias,
+        "__qualname__ is the class and the alias": attribute.__qualname__ == f"{cls.__name__}.{alias}",
+        "docstring names the target": f"Deprecated alias of ``{target}()``" in (attribute.__doc__ or ""),
+        "is a coroutine function when the target is": (
+            inspect.iscoroutinefunction(attribute) == inspect.iscoroutinefunction(method)
+        ),
+        "has the target's type hints": typing.get_type_hints(attribute) == typing.get_type_hints(method) != {},
+        "has the target's annotations": inspect.get_annotations(attribute) == inspect.get_annotations(method) != {},
+        "__module__ is the client's": attribute.__module__ == method.__module__ == cls.__module__,
+    }
+    return [f"{cls.__name__}.{alias}: {check}" for check, holds in checks.items() if not holds]
 
 
+# Every alias is one descriptor class wrapped around a different target, so one test per client looks at all of
+# them and lists each alias that differs from its target, by name.
 @CLIENTS
-@pytest.mark.parametrize(("alias", "target"), sorted(CAMEL_CASE_METHODS.items()))
-def test_alias_annotations_are_the_targets(cls: type[Client], alias: str, target: str) -> None:
-    attribute = getattr(cls, alias)
-    method = getattr(cls, target)
-    assert typing.get_type_hints(attribute) == typing.get_type_hints(method) != {}
-    assert inspect.get_annotations(attribute) == inspect.get_annotations(method) != {}
-    assert attribute.__module__ == method.__module__ == cls.__module__
+def test_every_alias_introspects_as_its_target(cls: type[Client]) -> None:
+    mismatches = [
+        mismatch
+        for alias, target in sorted(CAMEL_CASE_METHODS.items())
+        for mismatch in _alias_mismatches(cls, alias, target)
+    ]
+    assert mismatches == []
 
 
 def test_async_alias_is_a_coroutine_function_on_every_supported_python() -> None:
@@ -325,20 +324,8 @@ async def test_two_deprecated_spellings_give_two_warnings_at_the_caller(
 # ── Part 3: the credential warning uses the package's warning class ─────
 
 
-@pytest.fixture
-def legacy_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ACCESS_KEY", "old_pub")
-    monkeypatch.setenv("SECRET_KEY", "old_priv")
-
-
-@pytest.mark.usefixtures("legacy_credentials")
-def test_credential_warning_is_a_swgoh_comlink_deprecation_warning(recorded: list[warnings.WarningMessage]) -> None:
-    SwgohComlink(URL).close()
-    [warning] = [w for w in _deprecations(recorded) if "HMAC" in str(w.message)]
-    assert warning.category is SwgohComlinkDeprecationWarning
-    assert issubclass(warning.category, FutureWarning)
-    assert not issubclass(warning.category, DeprecationWarning)
-    assert warning.filename == __file__
+# That the warning is a SwgohComlinkDeprecationWarning, a FutureWarning and not a DeprecationWarning, raised at the
+# caller, is checked in test_credential_env.py.
 
 
 def test_credential_warning_is_shown_by_default_from_an_imported_module(tmp_path: Path) -> None:

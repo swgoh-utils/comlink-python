@@ -6,24 +6,25 @@ result only when the client is async::
 
     async def test_something(comlink, call):
         assert await call(comlink, "get_enums") == ...
+
+``run`` does the same for the helpers that take a client, and adds their ``async_`` twins.
+Constants and plain functions that several test modules need are in ``support.py``.
 """
 
 from __future__ import annotations
 
 import inspect
-import json
 from collections.abc import AsyncIterator, Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
+import swgoh_comlink.helpers as helpers
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import retry as retry_module
+from tests.unit.support import STATS_URL, URL, Client, close_client
 
-Client = SwgohComlink | SwgohComlinkAsync
-
-COMLINK_URL = "http://localhost:3000"
-STATS_URL = "http://localhost:3223"
+Run = Callable[..., Awaitable[Any]]
 
 
 @pytest.fixture(params=[SwgohComlink, SwgohComlinkAsync], ids=["sync", "async"])
@@ -32,16 +33,13 @@ async def make_comlink(request: pytest.FixtureRequest) -> AsyncIterator[Callable
     clients: list[Client] = []
 
     def factory(**kwargs: Any) -> Client:
-        client = request.param(**{"url": COMLINK_URL, "stats_url": STATS_URL, **kwargs})
+        client = request.param(**{"url": URL, "stats_url": STATS_URL, **kwargs})
         clients.append(client)
         return client
 
     yield factory
     for client in clients:
-        if isinstance(client, SwgohComlinkAsync):
-            await client.aclose()
-        else:
-            client.close()
+        await close_client(client)
 
 
 @pytest.fixture
@@ -60,10 +58,40 @@ def call() -> Callable[..., Awaitable[Any]]:
     return _call
 
 
-@pytest.fixture(scope="session")
-def game_data() -> dict[str, Any]:
-    """StatCalc game data from tests/resources/gameData.json, parsed once per session. Do not mutate."""
-    return json.loads((Path(__file__).resolve().parent.parent / "resources" / "gameData.json").read_text())["data"]
+@pytest.fixture(params=["sync", "async", "async-twin"])
+async def run(request: pytest.FixtureRequest) -> AsyncIterator[Run]:
+    """``await run("get_guild_members", **kwargs)`` calls a client-backed helper three ways.
+
+    With the sync client, with the async client passed to the same helper (which must hand back an
+    awaitable), and through the helper's explicit ``async_`` twin.
+    """
+    client = SwgohComlink(url=URL) if request.param == "sync" else SwgohComlinkAsync(url=URL)
+
+    async def invoke(name: str, /, **kwargs: Any) -> Any:
+        helper = getattr(helpers, f"async_{name}" if request.param == "async-twin" else name)
+        result = helper(client, **kwargs)
+        if isinstance(client, SwgohComlinkAsync):
+            assert inspect.isawaitable(result), f"{name} must return an awaitable for the async client"
+            return await result
+        return result
+
+    yield invoke
+    await close_client(client)
+
+
+@pytest.fixture
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record every sleep the clients ask for instead of sleeping, on a frozen clock and without jitter."""
+    recorded: list[float] = []
+
+    async def async_sleep(seconds: float) -> None:
+        recorded.append(seconds)
+
+    monkeypatch.setattr(retry_module, "_sleep", recorded.append)
+    monkeypatch.setattr(retry_module, "_async_sleep", async_sleep)
+    monkeypatch.setattr(retry_module, "_clock", lambda: 1000.0)
+    monkeypatch.setattr(retry_module, "_random", lambda: 0.0)
+    return recorded
 
 
 @pytest.fixture

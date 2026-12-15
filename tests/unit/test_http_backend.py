@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-import types
 import warnings
 from typing import Any
 
@@ -12,7 +11,6 @@ import httpx2
 import pytest
 
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning, _base, _http
-from swgoh_comlink.exceptions import SwgohComlinkTypeError
 
 on_httpx2 = pytest.mark.skipif(_http.BACKEND != "httpx2", reason="assumes the default httpx2 backend")
 
@@ -130,9 +128,3 @@ def test_httpx2_limits_on_the_legacy_backend_convert_silently(monkeypatch: pytes
         warnings.simplefilter("error")
         converted = _base._coerce_limits(httpx2.Limits(keepalive_expiry=None))
     assert converted == legacy_httpx.Limits(keepalive_expiry=None)
-
-
-@pytest.mark.parametrize("bad", [{"max_connections": 7}, 7, types.SimpleNamespace(max_connections=1)])
-def test_other_limits_types_are_rejected(bad: Any) -> None:
-    with pytest.raises(SwgohComlinkTypeError, match="limits must be an httpx2.Limits or None"):
-        SwgohComlink(limits=bad)

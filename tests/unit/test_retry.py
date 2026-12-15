@@ -268,6 +268,42 @@ def test_pacer_never_holds_unpaced_endpoints(clock: list[float]) -> None:
     assert pacer.reserve("comlink:player", "player") == 0.0
 
 
+class CountedInterval(float):
+    """An interval that counts how often it is added to a deadline."""
+
+    additions = 0
+
+    def __radd__(self, other: float) -> float:
+        type(self).additions += 1
+        return other + float(self)
+
+
+def test_large_pending_queue_requires_linear_deadline_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retry_module, "_clock", lambda: 0.0)
+    CountedInterval.additions = 0
+    pacer = _Pacer(CountedInterval(1), frozenset())
+    count = 10_000
+    slots = [pacer.reserve_slot("key", "endpoint") for _ in range(count)]
+    assert slots[-1][0] == count - 1
+    # Two deadline operations per insertion, independent of queue length.
+    assert CountedInterval.additions <= 2 * count
+    for _, release in slots[::2]:
+        release()
+    for _, release in reversed(slots[1::2]):
+        release()
+    assert pacer.reserve("key", "endpoint") == 0
+
+
+def test_repeated_release_cannot_cancel_reused_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retry_module, "_clock", lambda: 0.0)
+    pacer = _Pacer(1, frozenset())
+    _, release = pacer.reserve_slot("key", "endpoint")
+    release()
+    assert pacer.reserve("key", "endpoint") == 0
+    release()
+    assert pacer.reserve("key", "endpoint") == 1
+
+
 @pytest.mark.parametrize(("draw", "expected"), [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)])
 def test_jitter_extra_scales_with_the_wait(monkeypatch: pytest.MonkeyPatch, draw: float, expected: float) -> None:
     monkeypatch.setattr(retry_module, "_random", lambda: draw)
