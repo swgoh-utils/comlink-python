@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Generic, ParamSpec, Self, TypedDict, TypeVar
-from urllib.parse import urlencode, urlparse, urlsplit, urlunparse, urlunsplit
+from urllib.parse import ParseResult, urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 
 from ._http import BACKEND, LEGACY_REASON, httpx
 from .exceptions import (
@@ -254,14 +254,19 @@ def _url_host(host: str | None) -> str:
     return str(host)
 
 
+def _netloc_with_port(parsed: ParseResult, port: int) -> str:
+    """The network location of *parsed* with its port set to *port*, keeping any ``user:password@``."""
+    userinfo, at, _ = parsed.netloc.rpartition("@")
+    return f"{userinfo}{at}{_url_host(parsed.hostname)}:{port}"
+
+
 def sanitize_url(url: str) -> str:
     """Make sure provided URL is in the expected format and return sanitized."""
     url = url.strip("/")
     if url.startswith("https"):
         parsed = urlparse(url)
         if parsed.port is None:
-            netloc = f"{_url_host(parsed.hostname)}:443"
-            url = urlunparse(parsed._replace(netloc=netloc))
+            url = urlunparse(parsed._replace(netloc=_netloc_with_port(parsed, 443)))
     return url
 
 
@@ -542,9 +547,9 @@ def _lookup_name(kind: str, table: dict[str, int], name: str) -> int:
 
 
 def _replace_port(url: str, port: int) -> str:
-    """Return *url* with its port set to *port*, keeping its scheme and host."""
+    """Return *url* with its port set to *port*, keeping its scheme, credentials and host."""
     parsed = urlparse(url)
-    return urlunparse(parsed._replace(netloc=f"{_url_host(parsed.hostname)}:{port}"))
+    return urlunparse(parsed._replace(netloc=_netloc_with_port(parsed, port)))
 
 
 def _with_port(name: str, url: str, port: int) -> str:
@@ -586,7 +591,7 @@ class SwgohComlinkBase:
         cls_name = type(self).__name__
         return (
             f"{cls_name} version {self.__version__!r} ("
-            f"url={self.url_base!r}, "
+            f"url={_without_userinfo(self.url_base)!r}, "
             f"hmac={self.hmac}, "
             f"access_key={self._mask(self.access_key)!r}, "
             f"secret_key={self._mask(self.secret_key)!r})"

@@ -96,37 +96,40 @@ def sanitize_allycode(allycode: str | int | None = None) -> str:
     # Handle string input validation
     if isinstance(allycode, str):
         allycode = allycode.replace("-", "")
-        if not allycode.isdigit() or len(allycode) != 9:
+        # str.isdigit() alone also accepts digits of other scripts and superscripts.
+        if not (allycode.isascii() and allycode.isdigit()) or len(allycode) != 9:
             err_msg = f"{get_function_name()}: Invalid ally code: {allycode}"
             raise SwgohComlinkValueError(err_msg)
         return allycode
 
-    if isinstance(allycode, int):
-        allycode = str(allycode)
-        if len(allycode) != 9:
+    if isinstance(allycode, int) and not isinstance(allycode, bool):
+        # A negative number is nine characters long one digit early: "-12345678".
+        if allycode < 0 or len(str(allycode)) != 9:
             err_msg = f"{get_function_name()}: Invalid ally code: {allycode}"
             raise SwgohComlinkValueError(err_msg)
-        return allycode
+        return str(allycode)
 
     err_msg = f"{get_function_name()}: Invalid ally code: {allycode}"
     raise SwgohComlinkValueError(err_msg)
+
+
+# Timestamps from this value up are milliseconds: as seconds they would be past the year 5138.
+_MILLISECONDS_FROM = 10**11
 
 
 def human_time(unix_time: int | float) -> str:
     """Convert unix time to human-readable string
 
     Args:
-        unix_time (int|float): standard unix time in seconds or milliseconds
+        unix_time (int|float): standard unix time in seconds or milliseconds. A value below ``1e11`` is
+            read as seconds (1e11 seconds is the year 5138) and anything larger as milliseconds.
 
     Returns:
-        str: human-readable time string
+        str: human-readable time string, in UTC
 
     Raises:
-        SwgohComlinkValueError: If the provided unix time is not of the expected type
-
-    Notes:
-        If the provided unix time is invalid or an error occurs, the default time string returned
-        is 1970-01-01 00:00:00
+        SwgohComlinkValueError: If the provided unix time is not a number, or is a moment no date can
+            be written for (before the year 1 or after the year 9999).
 
     """
     # Try to handle a numeric timestamp value that was passed in as a string
@@ -140,12 +143,14 @@ def human_time(unix_time: int | float) -> str:
         raise SwgohComlinkValueError("The 'unix_time' argument is required.")
     from datetime import UTC, datetime
 
-    if isinstance(unix_time, float):
-        unix_time = int(unix_time)
-
-    if len(str(unix_time)) >= 13:  # milliseconds
-        unix_time /= 1000
-    return datetime.fromtimestamp(unix_time, tz=UTC).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        seconds = int(unix_time)
+        if abs(seconds) >= _MILLISECONDS_FROM:
+            seconds //= 1000
+        return datetime.fromtimestamp(seconds, tz=UTC).strftime("%Y-%m-%d %H:%M:%S")
+    except (ValueError, OverflowError, OSError) as e:
+        # int() of infinity or NaN, or a moment outside the years a datetime can hold.
+        raise SwgohComlinkValueError(f"The 'unix_time' value {unix_time!r} is out of range for a date.") from e
 
 
 _RELIC_TIER_NAMES = {"RELICTIER_DEFAULT": 0, "RELIC_LOCKED": 1, "RELIC_UNLOCKED": 2}

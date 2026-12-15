@@ -235,8 +235,9 @@ unit with a `defId` is read as the normalized form; one without is read as the r
 
 Ships and crew follow the same rule. `calc_roster_stats` also accepts a legacy form: a
 `dict` keyed by unit id, whose values are lists of units in the older field names
-(`currentRarity`, `currentLevel`, `currentTier`, `gear`, `equippedStatMod`, `skill`). It
-calculates characters only.
+(`currentRarity`, `currentLevel`, `currentTier`, `gear`, `equippedStatMod`, `skill`).
+`equippedStatMod` and `skill` are read as `get_player()` returns them. It calculates
+characters only, and reads no `relic`.
 
 ## Errors
 

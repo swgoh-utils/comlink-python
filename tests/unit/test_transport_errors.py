@@ -239,14 +239,24 @@ async def test_stats_endpoint_is_named_with_its_query(
     assert str(info.value) == f"POST /api?flags=calcGP to {STATS_URL} failed: timed out connecting"
 
 
-async def test_message_never_carries_credentials(make_comlink: MakeComlink, call: Call, http_mock: HTTPMock) -> None:
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        pytest.param("http://user:hunter2@localhost:3000", URL, id="url-as-given"),
+        # The client fills in the https port and keeps the credentials, so they are there to leak.
+        pytest.param("https://user:hunter2@localhost", "https://localhost:443", id="port-filled-in"),
+    ],
+)
+async def test_message_never_carries_credentials(
+    make_comlink: MakeComlink, call: Call, http_mock: HTTPMock, url: str, shown: str
+) -> None:
     http_mock.add_exception(_refused())
-    comlink = make_comlink(url="http://user:hunter2@localhost:3000", access_key="pubkey", secret_key="privkey")
+    comlink = make_comlink(url=url, access_key="pubkey", secret_key="privkey")
 
     with pytest.raises(SwgohComlinkConnectionError) as info:
         await call(comlink, "get_player", allycode=123456789)
 
-    assert info.value.url == URL
+    assert info.value.url == shown
     text = f"{info.value}{info.value!r}"
     for secret in ("hunter2", "user:", "pubkey", "privkey", "Authorization", "allyCode", "123456789"):
         assert secret not in text
@@ -474,11 +484,19 @@ UNCHANGED_URLS: list[tuple[dict[str, Any], str, str]] = [
     ({"url": "https://[::1]:8443"}, "https://[::1]:8443", "http://localhost:3223"),
     ({"url": "http://[::1]"}, "http://[::1]", "http://localhost:3223"),
     ({"url": "http://user:pw@example.com:3000"}, "http://user:pw@example.com:3000", "http://localhost:3223"),
-    ({"url": "http://user:pw@example.com:3000", "port": 4000}, "http://example.com:4000", "http://localhost:3223"),
-    ({"url": "https://user:pw@example.com"}, "https://example.com:443", "http://localhost:3223"),
-    ({"url": "https://user:pw@example.com", "port": 4000}, "https://example.com:4000", "http://localhost:3223"),
+    (
+        {"url": "http://user:pw@example.com:3000", "port": 4000},
+        "http://user:pw@example.com:4000",
+        "http://localhost:3223",
+    ),
+    ({"url": "https://user:pw@example.com"}, "https://user:pw@example.com:443", "http://localhost:3223"),
+    ({"url": "https://user:pw@example.com", "port": 4000}, "https://user:pw@example.com:4000", "http://localhost:3223"),
     ({"url": "https://user:pw@example.com:8443"}, "https://user:pw@example.com:8443", "http://localhost:3223"),
-    ({"url": "https://user:pw@example.com:8443", "port": 4000}, "https://example.com:4000", "http://localhost:3223"),
+    (
+        {"url": "https://user:pw@example.com:8443", "port": 4000},
+        "https://user:pw@example.com:4000",
+        "http://localhost:3223",
+    ),
     ({"url": "http://example.com?x=1"}, "http://example.com?x=1", "http://localhost:3223"),
     ({"url": "http://example.com?x=1", "port": 4000}, "http://example.com:4000?x=1", "http://localhost:3223"),
     ({"url": "http://example.com/#frag"}, "http://example.com/#frag", "http://localhost:3223"),
@@ -496,6 +514,19 @@ UNCHANGED_URLS: list[tuple[dict[str, Any], str, str]] = [
     ({"stats_url": "ftp://x"}, "http://localhost:3000", "ftp://x"),
     ({"stats_url": "ftp://x", "stats_port": 4001}, "http://localhost:3000", "ftp://x:4001"),
     ({"stats_url": "https://stats.example.com"}, "http://localhost:3000", "https://stats.example.com:443"),
+    (
+        {"stats_url": "https://user:pw@stats.example.com"},
+        "http://localhost:3000",
+        "https://user:pw@stats.example.com:443",
+    ),
+    (
+        {"stats_url": "http://user:pw@stats.example.com:3223", "stats_port": 4001},
+        "http://localhost:3000",
+        "http://user:pw@stats.example.com:4001",
+    ),
+    # An "@" in the password stays part of the password, and an IPv6 host keeps its brackets.
+    ({"url": "https://user:p%40w@[::1]"}, "https://user:p%40w@[::1]:443", "http://localhost:3223"),
+    ({"url": "https://user@example.com"}, "https://user@example.com:443", "http://localhost:3223"),
     (
         {"stats_url": "https://stats.example.com", "stats_port": 4001},
         "http://localhost:3000",

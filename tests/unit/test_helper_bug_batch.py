@@ -228,6 +228,13 @@ def test_calc_current_stamina_rejects_unreadable_numbers_with_the_library_error(
         calc_current_stamina(unit)
 
 
+@pytest.mark.parametrize("pass_plus", [False, True])
+def test_calc_current_stamina_counts_no_regeneration_for_a_refresh_time_ahead_of_the_clock(pass_plus: bool):
+    """As calc_stamina_full_time does: a clock running ahead is not negative regeneration."""
+    ahead = int(time.time()) + 10 * 60 * 60
+    assert calc_current_stamina({"remainingStamina": 40, "lastRefreshTime": ahead}, pass_plus) == 40
+
+
 def test_calc_current_stamina_valid_input_is_unchanged():
     now = int(time.time())
     assert calc_current_stamina({"remainingStamina": 40, "lastRefreshTime": now}) == 40
