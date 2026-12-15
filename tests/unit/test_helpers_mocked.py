@@ -167,21 +167,32 @@ _ENG_BUNDLE = _loc_bundle(("Loc_ENG_US.txt", "UNIT_A|Vader\n#comment line\nUNIT_
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "bundle", "expected"),
+    ("kwargs", "bundle", "requested", "expected"),
     [
-        pytest.param({}, _ENG_BUNDLE, {"UNIT_A": "Vader", "UNIT_B": "Yoda"}, id="default-language"),
+        pytest.param({}, _ENG_BUNDLE, "loc-v1:ENG_US", {"UNIT_A": "Vader", "UNIT_B": "Yoda"}, id="default-language"),
         pytest.param(
-            {"language": "fre_fr"}, _loc_bundle(("Loc_FRE_FR.txt", "UNIT_A|Vador\n")), {"UNIT_A": "Vador"}, id="fre_fr"
+            {"language": "fre_fr"},
+            _loc_bundle(("Loc_FRE_FR.txt", "UNIT_A|Vador\n")),
+            "loc-v1:FRE_FR",
+            {"UNIT_A": "Vador"},
+            id="fre_fr",
         ),
     ],
 )
 async def test_get_localization_dictionary(
-    run: Run, http_mock: HTTPMock, kwargs: dict[str, str], bundle: dict[str, str], expected: dict[str, str]
+    run: Run,
+    http_mock: HTTPMock,
+    kwargs: dict[str, str],
+    bundle: dict[str, str],
+    requested: str,
+    expected: dict[str, str],
 ):
     http_mock.add_response(url=f"{URL}/metadata", json=_METADATA)
     http_mock.add_response(url=f"{URL}/localization", json=bundle)
 
     assert await run("get_localization_dictionary", **kwargs) == expected
+    # Only the one language is downloaded, at the version the metadata names.
+    assert _payloads(http_mock, f"{URL}/localization") == [{"id": requested}]
 
 
 @pytest.mark.parametrize(

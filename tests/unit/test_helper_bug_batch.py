@@ -177,7 +177,8 @@ def test_closers_with_nothing_open_emit_nothing(text: str, web: str, discord: st
 
 
 def test_scale_closer_with_nothing_open_emits_nothing():
-    assert parse_swgoh_string("a[/s]b", "web") == "<p>ab</p>"
+    assert parse_swgoh_string("a[/y]b", "web") == "<p>ab</p>"
+    assert parse_swgoh_string("a[/y]b", "discord") == "ab"
 
 
 @pytest.mark.parametrize(
@@ -202,6 +203,7 @@ def test_well_formed_sub_sup_and_scale_are_unchanged():
     assert parse_swgoh_string("H[sub]2[/sub]O x[sup]2[/sup]", "web") == "<p>H<sub>2</sub>O x<sup>2</sup></p>"
     assert parse_swgoh_string("[sub]1[/sub][sub]2[/sub]", "web") == "<p><sub>1</sub><sub>2</sub></p>"
     assert parse_swgoh_string("H[sub]2[/sub]O", "discord") == "H2O"
+    assert parse_swgoh_string("[y=2]x[/y]", "web") == '<p><span style="font-size:2em">x</span></p>'
 
 
 def test_terminal_output_is_unchanged_for_unopened_closers():

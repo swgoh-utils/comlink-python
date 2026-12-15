@@ -65,19 +65,8 @@ async def test_health_probe_gets_its_route(
     assert request.content == b""
 
 
-@pytest.mark.parametrize(("method", "route"), HEALTH_METHODS)
-async def test_health_probe_signs_the_request_when_hmac_is_set(
-    make_comlink: MakeClient, call: Call, http_mock: HTTPMock, method: str, route: str
-) -> None:
-    http_mock.add_response(json=OK)
-    comlink = make_comlink(access_key="public", secret_key="private")
-
-    assert await call(comlink, method) == OK
-
-    request = http_mock.get_request()
-    assert request is not None
-    assert "x-date" in request.headers
-    assert "authorization" in request.headers
+# That a probe is signed, and signed for its own route, is checked with the other requests in
+# test_client_requests.py::test_hmac_signature_matches_the_request_sent.
 
 
 @pytest.mark.parametrize("method", [m.values[0] for m in HEALTH_METHODS])

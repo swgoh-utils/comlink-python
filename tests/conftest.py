@@ -40,6 +40,17 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_exhaustive)
 
 
+@pytest.fixture(autouse=True)
+def no_ambient_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with none of the HMAC key variables set, whatever the outer shell exports.
+
+    A client built without keys reads them from the environment, so a key exported by the shell would switch
+    signing on, or raise the deprecation warning for the old names, in tests that expect neither.
+    """
+    for name in ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def http_mock(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[HTTPMock]:
     """Mock every request the clients send. Checked at teardown; see ``tests/http_mock.py`` for the rules."""

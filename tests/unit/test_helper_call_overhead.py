@@ -102,13 +102,26 @@ def test_func_debug_logger_skips_formatting_when_debug_disabled(caplog: pytest.L
     assert caplog.text == ""
 
 
-def test_func_timer_skips_formatting_when_debug_disabled(caplog: pytest.LogCaptureFixture) -> None:
+def test_func_timer_never_formats_the_result(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unlike func_debug_logger it logs the duration only, so the result is untouched even with DEBUG on."""
+    monkeypatch.setattr(_decorators.time, "perf_counter", lambda: 10.0)
+
     @func_timer
     def echo() -> object:
         return _ExplodingRepr()
 
-    with caplog.at_level(logging.INFO, logger=DECORATORS_LOGGER):
+    with caplog.at_level(logging.DEBUG, logger=DECORATORS_LOGGER):
         assert isinstance(echo(), _ExplodingRepr)
+    assert caplog.messages == ["echo executed in 0.0000s"]
+
+
+def test_func_timer_logs_nothing_when_debug_disabled(caplog: pytest.LogCaptureFixture) -> None:
+    @func_timer
+    def echo() -> int:
+        return 1
+
+    with caplog.at_level(logging.INFO, logger=DECORATORS_LOGGER):
+        assert echo() == 1
     assert caplog.text == ""
 
 

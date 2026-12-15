@@ -19,13 +19,6 @@ ENV_NAMES = ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_K
 HMAC = "Reading HMAC keys"
 
 
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test with none of the credential variables set, whatever the outer shell exports."""
-    for name in ENV_NAMES:
-        monkeypatch.delenv(name, raising=False)
-
-
 def _build(make_comlink: Callable[..., Client], **kwargs: str) -> tuple[Client, list[warnings.WarningMessage]]:
     """Build a client and return it with the credential deprecation warnings raised while constructing it."""
     with warnings.catch_warnings(record=True) as caught:
@@ -150,16 +143,16 @@ def test_old_names_ignored_once_a_new_name_is_set(
         client, deprecations = _build(make_comlink)
     assert (client.hmac, client.access_key, client.secret_key) == (False, "new_pub", None)
     assert deprecations == []
-    assert "COMLINK_SECRET_KEY" in caplog.text
+    assert "access_key is set but secret_key is not" in caplog.text
 
 
 @pytest.mark.parametrize(
-    ("env", "missing"),
+    ("env", "half"),
     [
-        ({"COMLINK_ACCESS_KEY": "new_pub"}, "secret_key"),
-        ({"COMLINK_SECRET_KEY": "new_priv"}, "access_key"),
-        ({"ACCESS_KEY": "old_pub"}, "secret_key"),
-        ({"SECRET_KEY": "old_priv"}, "access_key"),
+        ({"COMLINK_ACCESS_KEY": "new_pub"}, "access_key is set but secret_key is not"),
+        ({"COMLINK_SECRET_KEY": "new_priv"}, "secret_key is set but access_key is not"),
+        ({"ACCESS_KEY": "old_pub"}, "access_key is set but secret_key is not"),
+        ({"SECRET_KEY": "old_priv"}, "secret_key is set but access_key is not"),
     ],
 )
 def test_half_a_pair_logs_a_warning(
@@ -167,7 +160,7 @@ def test_half_a_pair_logs_a_warning(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     env: dict[str, str],
-    missing: str,
+    half: str,
 ) -> None:
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -177,8 +170,7 @@ def test_half_a_pair_logs_a_warning(
     warnings_logged = [r for r in caplog.records if r.levelno == logging.WARNING and r.name == BASE_LOGGER]
     assert len(warnings_logged) == 1
     text = warnings_logged[0].getMessage()
-    assert "HMAC" in text
-    assert missing in text
+    assert text.startswith(f"HMAC signing is off: {half}.")
     assert all(value not in text for value in env.values())
 
 
@@ -188,7 +180,7 @@ def test_half_a_pair_from_arguments_logs_a_warning(
     with caplog.at_level(logging.WARNING, logger=BASE_LOGGER):
         client, _ = _build(make_comlink, access_key="arg_pub")
     assert client.hmac is False
-    assert "secret_key" in caplog.text
+    assert "access_key is set but secret_key is not" in caplog.text
 
 
 def test_no_credentials_is_silent(make_comlink: Callable[..., Client], caplog: pytest.LogCaptureFixture) -> None:

@@ -327,8 +327,6 @@ async def test_two_deprecated_spellings_give_two_warnings_at_the_caller(
 
 @pytest.fixture
 def legacy_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY"):
-        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
 

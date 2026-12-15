@@ -468,9 +468,12 @@ async def test_decode_as_sends_the_same_request_on_every_get_method(
 ) -> None:
     http_mock.add_response(json=body, is_reusable=True)
     await call(comlink, method, **arguments)
-    plain = http_mock.get_requests()[-1]
+    sent_plain = http_mock.get_requests()
     await call(comlink, method, **arguments, decode_as=target)
-    typed = http_mock.get_requests()[-1]
+    sent = http_mock.get_requests()
+    # The typed call sent one request of its own, so the two compared below are not the same request.
+    assert len(sent) == len(sent_plain) + 1
+    plain, typed = sent_plain[-1], sent[-1]
     assert (plain.method, plain.url, plain.content) == (typed.method, typed.url, typed.content)
 
 

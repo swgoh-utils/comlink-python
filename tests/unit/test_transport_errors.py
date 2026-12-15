@@ -217,10 +217,20 @@ async def test_unresolvable_host_is_named(make_comlink: MakeComlink, call: Call,
         await call(make_comlink(), "get_player", allycode=123456789)
 
 
-async def test_get_request_and_stats_endpoint_are_named(
+async def test_get_request_is_named(make_comlink: MakeComlink, call: Call, http_mock: HTTPMock) -> None:
+    http_mock.add_exception(httpx.ConnectTimeout(""), url=f"{URL}/livez", method="GET")
+
+    with pytest.raises(SwgohComlinkConnectTimeoutError) as info:
+        await call(make_comlink(), "get_livez")
+
+    assert (info.value.method, info.value.endpoint, info.value.url) == ("GET", "livez", URL)
+    assert str(info.value) == f"GET /livez to {URL} failed: timed out connecting"
+
+
+async def test_stats_endpoint_is_named_with_its_query(
     make_comlink: MakeComlink, call: Call, http_mock: HTTPMock
 ) -> None:
-    http_mock.add_exception(httpx.ConnectTimeout(""), url=f"{STATS_URL}/api?flags=calcGP")
+    http_mock.add_exception(httpx.ConnectTimeout(""), url=f"{STATS_URL}/api?flags=calcGP", method="POST")
 
     with pytest.raises(SwgohComlinkConnectTimeoutError) as info:
         await call(make_comlink(), "get_unit_stats", request_payload=[{}], flags=["calcGP"])

@@ -10,13 +10,13 @@ import json
 import os
 import time
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from swgoh_comlink._http import httpx
+from swgoh_comlink.helpers import DataItems
 from swgoh_comlink.StatCalc.calculator import StatCalc
 from swgoh_comlink.StatCalc.calculator_async import StatCalcAsync
 from swgoh_comlink.StatCalc.data_builder import builder, builder_async
@@ -227,15 +227,13 @@ _RAW_GAME_DATA = {
 
 
 @pytest.mark.parametrize(
-    ("module", "builder_class", "client_mock"),
+    ("builder_class", "client_mock"),
     [
-        pytest.param(builder, builder.GameDataBuilder, MagicMock, id="sync"),
-        pytest.param(builder_async, builder_async.GameDataBuilderAsync, AsyncMock, id="async"),
+        pytest.param(builder.GameDataBuilder, MagicMock, id="sync"),
+        pytest.param(builder_async.GameDataBuilderAsync, AsyncMock, id="async"),
     ],
 )
-async def test_builder_fetches_required_items_and_transforms_them(
-    module: ModuleType, builder_class: type, client_mock: type
-) -> None:
+async def test_builder_fetches_required_items_and_transforms_them(builder_class: type, client_mock: type) -> None:
     client = client_mock()
     client.get_game_data.return_value = _RAW_GAME_DATA
 
@@ -243,7 +241,18 @@ async def test_builder_fetches_required_items_and_transforms_them(
     if inspect.isawaitable(result):
         result = await result
 
-    client.get_game_data.assert_called_once_with(items=str(int(module._REQUIRED_ITEMS)), include_pve_units=False)
+    # Spelled out here, not read from the module: the sync and async builders each keep their own copy.
+    required = (
+        DataItems.CATEGORY
+        | DataItems.SKILL
+        | DataItems.EQUIPMENT
+        | DataItems.XP_TABLE
+        | DataItems.STAT_PROGRESSION
+        | DataItems.STAT_MOD_SET
+        | DataItems.RELIC_TIER_DEFINITION
+        | DataItems.UNITS
+    )
+    client.get_game_data.assert_called_once_with(items=str(int(required)), include_pve_units=False)
     assert result == {
         "unitData": {},
         "gearData": {"gear001": {"stats": {"1": 100}}},
