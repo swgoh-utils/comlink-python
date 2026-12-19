@@ -85,6 +85,21 @@ async def test_acalc_player_stats_passes_the_datacron_id(calc: StatCalcAsync, pl
     assert any(u.get("stats", {}).get("datacron") == {"Critical Damage": 0.5} for u in result["rosterUnit"])
 
 
+@pytest.mark.parametrize("as_list", [False, True], ids=["dict", "list"])
+async def test_acalc_player_stats_leaves_era_units_out_of_gp(
+    calc: StatCalcAsync, player: dict[str, Any], as_list: bool
+) -> None:
+    era_units = {s["unitBaseId"] for s in player["eraUnitStatus"]}
+    p = copy.deepcopy(player)
+
+    await calc.acalc_player_stats([p] if as_list else p)
+
+    assert p["rosterUnit"] == calc.calc_player_stats(copy.deepcopy(player))["rosterUnit"]
+    gp_of = {unit_def_id(u): u.get("gp") for u in p["rosterUnit"]}
+    assert era_units <= gp_of.keys()
+    assert all((gp is None) == (base_id in era_units) for base_id, gp in gp_of.items())
+
+
 async def test_acalc_roster_stats_passes_the_datacron(calc: StatCalcAsync, player: dict[str, Any]) -> None:
     expected = calc.calc_roster_stats(copy.deepcopy(player["rosterUnit"]), _DATACRON)
 

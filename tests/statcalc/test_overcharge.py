@@ -148,8 +148,15 @@ def test_own_era_unit_leaves_its_mods_out(calc: StatCalc) -> None:
     assert own[0]["eraLevel"] == 48
     # The +30 Speed mod is not applied: Era modes apply no mods.
     _assert_stats(own[0]["stats"])
-    assert isinstance(own[0]["gp"], int)
     assert player == snapshot
+
+
+def test_era_units_carry_no_gp(calc: StatCalc) -> None:
+    # Neither the player's own Era units nor loaned units add to the player's Galactic Power.
+    units = calc.calc_era_stats(_player(own=True))
+
+    assert [u["loaned"] for u in units] == [False, True]
+    assert all("gp" not in u and "gp" not in u["stats"] for u in units)
 
 
 def test_era_units_come_in_era_order_own_first(calc: StatCalc) -> None:
@@ -249,8 +256,14 @@ def test_calc_player_stats_includes_own_overcharge(calc: StatCalc) -> None:
 
     _assert_stats(unit["stats"])
     assert "overcharge" not in other["stats"]
-    # Overcharge does not change Galactic Power.
-    assert unit["gp"] == calc.calc_char_stats(_raw_unit())["gp"]
+    # An Era unit adds nothing to the player's Galactic Power until its Era ends.
+    assert "gp" not in unit
+    assert "gp" not in unit["stats"]
+    assert other["gp"] > 0
+
+
+def test_overcharge_does_not_change_a_units_gp(calc: StatCalc) -> None:
+    assert calc.calc_char_stats(_raw_unit(), overcharge=_STATUS)["gp"] == calc.calc_char_stats(_raw_unit())["gp"]
 
 
 def test_owned_unit_matches_in_game_readings(era_game_data: dict[str, Any]) -> None:
@@ -467,7 +480,9 @@ def test_era_id_is_used_when_the_player_names_no_era(calc: StatCalc) -> None:
 async def test_async_calculations_match_sync(era_game_data: dict[str, Any], calc: StatCalc) -> None:
     unit = {"defId": _UNIT, "rarity": 7, "level": 41, "gear": 6}
     async with StatCalcAsync(game_data=era_game_data) as acalc:
-        assert await acalc.acalc_era_stats(_player(own=True)) == calc.calc_era_stats(_player(own=True))
+        era_units = await acalc.acalc_era_stats(_player(own=True))
+        assert era_units == calc.calc_era_stats(_player(own=True))
+        assert all("gp" not in u and "gp" not in u["stats"] for u in era_units)
         assert await acalc.acalc_char_stats(dict(unit), overcharge=_STATUS) == calc.calc_char_stats(
             dict(unit), overcharge=_STATUS
         )

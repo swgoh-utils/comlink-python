@@ -553,9 +553,53 @@ class TestCalcPlayerStats:
     @pytest.mark.parametrize("as_list", [False, True], ids=["dict", "list"])
     def test_adds_stats_and_gp_to_every_unit(self, calc, player, as_list: bool):
         p = copy.deepcopy(player)
+        del p["eraUnitStatus"]
         result = calc.calc_player_stats([p] if as_list else p)
         assert result == ([p] if as_list else p)
         assert all("final" in u["stats"] and u["gp"] > 0 for u in p["rosterUnit"])
+
+    @pytest.mark.parametrize("as_list", [False, True], ids=["dict", "list"])
+    def test_era_units_carry_no_gp(self, calc, game_data, player, as_list: bool):
+        # An Era unit that crews a ship: the ship's GP still comes from the crew's.
+        ship, crew = _find_ship(player["rosterUnit"], game_data["unitData"], with_crew=True)
+        era_units = {s["unitBaseId"] for s in player["eraUnitStatus"]} | {unit_def_id(crew[0])}
+        expected = copy.deepcopy(player)
+        del expected["eraUnitStatus"]
+        calc.calc_player_stats(expected)
+        p = copy.deepcopy(player)
+        p["eraUnitStatus"] = [*p["eraUnitStatus"], {"unitBaseId": unit_def_id(crew[0])}]
+
+        calc.calc_player_stats([p] if as_list else p)
+
+        assert len(era_units) == 8
+        for unit, before in zip(p["rosterUnit"], expected["rosterUnit"], strict=True):
+            if unit_def_id(unit) in era_units:
+                assert "gp" not in unit
+                assert unit["stats"] == {k: v for k, v in before["stats"].items() if k != "gp"}
+            else:
+                assert unit == before
+        assert any(unit_def_id(u) == unit_def_id(ship) and u["gp"] > 0 for u in p["rosterUnit"])
+        assert sum(u.get("gp", 0) for u in p["rosterUnit"]) == sum(
+            u["gp"] for u in expected["rosterUnit"] if unit_def_id(u) not in era_units
+        )
+
+    def test_a_player_without_era_units_keeps_every_gp(self, calc, player):
+        with_empty = copy.deepcopy(player)
+        with_empty["eraUnitStatus"] = []
+        without = copy.deepcopy(player)
+        del without["eraUnitStatus"]
+
+        calc.calc_player_stats(with_empty)
+        calc.calc_player_stats(without)
+
+        assert with_empty["rosterUnit"] == without["rosterUnit"]
+        assert all(u["gp"] > 0 for u in without["rosterUnit"])
+
+    def test_roster_stats_keeps_era_units_gp(self, calc, player):
+        """A bare roster does not say which units are Era units."""
+        roster = calc.calc_roster_stats(copy.deepcopy(player["rosterUnit"]))
+        era_units = {s["unitBaseId"] for s in player["eraUnitStatus"]}
+        assert all(u["gp"] > 0 for u in roster if unit_def_id(u) in era_units)
 
     @pytest.mark.parametrize(
         ("players", "error", "match"),

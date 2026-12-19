@@ -81,6 +81,7 @@ async def main():
     #     await calc.acalc_player_stats(player)
     #     for unit in player["rosterUnit"][:3]:
     #         name = unit["definitionId"].split(":")[0]
+    #         # The player's Era units have no "gp": they add nothing to Galactic Power.
     #         gp = unit.get("gp", "N/A")
     #         print(f"{name}: GP={gp}")
 

@@ -505,6 +505,11 @@ class StatCalc:
             that are not in the game data, for which one warning per call lists
             how many were skipped; refresh the game data when that happens.
 
+            A bare roster does not say which of its units are the player's Era
+            units, which add nothing to the player's Galactic Power, so every
+            unit keeps its `gp`. Use :meth:`calc_player_stats` on the player
+            object for GP that adds up to the player's Galactic Power.
+
         Raises:
             SwgohComlinkValueError: *overcharge* is given and the game data has no
                 Overcharge tables.
@@ -632,6 +637,10 @@ class StatCalc:
             plain dictionary because those fields are not part of the service's response: read them from
             the returned value.
 
+            The player's Era units, those listed in `eraUnitStatus`, get `stats` but no `gp`: they add
+            nothing to the player's Galactic Power until their Era ends. The other units' `gp` then sums
+            to the player's Galactic Power. A ship crewed by an Era unit keeps its `gp`.
+
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.
             TypeError: If the input object is not a list or dict.
@@ -654,7 +663,7 @@ class StatCalc:
         return players
 
     def _calc_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
-        """Calculate one player's roster in place, with the Overcharge of the player's own Era units."""
+        """Calculate one player's roster in place: the player's own Era units get Overcharge and no `gp`."""
         roster = player.get("rosterUnit")
         datacron = self._select_datacron(player, datacron_id)
         overcharge = self._own_overcharge(player)
@@ -663,6 +672,13 @@ class StatCalc:
             self.calc_roster_stats(roster, datacron, overcharge=overcharge)
         else:
             self.calc_roster_stats(roster, datacron)
+        era_units = {status.get("unitBaseId") for status in player.get("eraUnitStatus") or ()}
+        if not era_units or not isinstance(roster, list):
+            return
+        # After the whole roster, so a ship crewed by an Era unit has its GP from the crew's as before.
+        for unit in roster:
+            if self._get_def_id(unit) in era_units:
+                self._drop_gp(unit)
 
     def _own_overcharge(self, player: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         """Return the Overcharge statuses of *player*'s own Era units, or none if they cannot be applied."""
@@ -690,6 +706,14 @@ class StatCalc:
     def _require_overcharge_tables(self) -> None:
         if not self._tables().overcharge_groups:
             raise SwgohComlinkValueError(_NO_OVERCHARGE_TABLES)
+
+    @staticmethod
+    def _drop_gp(unit: dict[str, Any]) -> dict[str, Any]:
+        """Remove *unit*'s `gp`, for a unit that adds nothing to the player's Galactic Power."""
+        unit.pop("gp", None)
+        if isinstance(stats := unit.get("stats"), dict):
+            stats.pop("gp", None)
+        return unit
 
     @staticmethod
     def _select_datacron(player: Mapping[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
@@ -732,9 +756,9 @@ class StatCalc:
             per Era unit, the player's own first, each with `loaned`, `eraLevel` and
             `stats` keys. `stats["final"]` holds the unit without mods and
             `stats["overcharge"]` what Overcharge adds, so `final + overcharge` is the
-            unit in those modes. The player's own units also carry `gp`; loaned units do
-            not, as they add none to the player's Galactic Power. Abilities are left out,
-            as they do not change stats.
+            unit in those modes. No unit carries `gp`: neither Era units nor loaned units
+            add to the player's Galactic Power. Abilities are left out, as they do not
+            change stats.
 
         Raises:
             SwgohComlinkValueError: No Era is given and the player has none, *era_id* is
@@ -771,7 +795,7 @@ class StatCalc:
             status = own_status.get(base_id) or {}
             char["loaned"] = False
             char["eraLevel"] = status.get("eraLevel")
-            results.append(self.calc_char_stats(char, overcharge=status))
+            results.append(self._drop_gp(self.calc_char_stats(char, overcharge=status)))
 
         loaned_level = player.get("loanedUnitEraLevel")
         build = era["levels"].get(str(loaned_level))
@@ -785,10 +809,7 @@ class StatCalc:
                 continue
             char = self._loaned_unit(base_id, build)
             char["eraLevel"] = loaned_level
-            result = self.calc_char_stats(char, overcharge=loaned_status.get(base_id) or {})
-            result.pop("gp", None)
-            result["stats"].pop("gp", None)
-            results.append(result)
+            results.append(self._drop_gp(self.calc_char_stats(char, overcharge=loaned_status.get(base_id) or {})))
         return results
 
     def _loaned_unit(self, base_id: str, build: Mapping[str, Any]) -> dict[str, Any]:

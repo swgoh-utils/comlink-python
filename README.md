@@ -208,7 +208,7 @@ calc = StatCalcAsync(game_data=my_game_data_dict)
 | `calc_char_stats(unit)` | Calculate stats and GP for a single character (modifies in-place) |
 | `calc_ship_stats(unit, crew)` | Calculate stats and GP for a ship with its crew |
 | `calc_roster_stats(units)` | Calculate stats for all units in a roster (list or dict) |
-| `calc_player_stats(players)` | Calculate stats for one or more full player payloads |
+| `calc_player_stats(players)` | Calculate stats for one or more full player payloads; the player's Era units get no GP |
 | `calc_char_gp(char)` | Calculate GP for a character |
 | `calc_ship_gp(ship, crew)` | Calculate GP for a ship |
 | `set_game_data(game_data)` | Replace the game data used by the calculator |

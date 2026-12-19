@@ -406,7 +406,8 @@ class StatCalcAsync(StatCalc):
                 units, as in :meth:`calc_roster_stats`.
 
         Returns:
-            Input object with `stats` and `gp` fields added for each unit.
+            Input object with `stats` and `gp` fields added for each unit. Every
+            unit keeps its `gp`, as in :meth:`calc_roster_stats`.
         """
         if overcharge is None:
             # Passed only when given, so a subclass overriding calc_roster_stats without it keeps working.
@@ -448,7 +449,7 @@ class StatCalcAsync(StatCalc):
 
         Returns:
             The input object with `stats` and `gp` fields added for each player's roster, typed as a plain
-            dictionary as in :meth:`calc_player_stats`.
+            dictionary as in :meth:`calc_player_stats`. The player's Era units get no `gp`, as there.
 
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.

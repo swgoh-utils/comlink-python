@@ -108,6 +108,10 @@ Characters are processed first, then ships (which depend on their crew stats). A
 is not fully present in the roster is skipped (no `stats` or `gp` key) with a logged warning,
 and processing continues with the remaining ships.
 
+A bare roster does not say which units are the player's Era units, so every unit keeps its
+`gp`, Era units included. To add up a player's Galactic Power, pass the player to
+`calc_player_stats` instead (see [Era units and Galactic Power](#era-units-and-galactic-power)).
+
 ### Calculate stats for one or more players
 
 ```python
@@ -121,6 +125,13 @@ players = [
     comlink.get_player(allycode=123456789),
 ]
 calc.calc_player_stats(players)
+```
+
+The player's Era units get `stats` but no `gp`, so the roster's `gp` adds up to the
+player's Galactic Power (see [Era units and Galactic Power](#era-units-and-galactic-power)):
+
+```python
+galactic_power = sum(unit.get("gp", 0) for unit in player["rosterUnit"])
 ```
 
 ### Calculate GP only
@@ -242,8 +253,8 @@ Each result is a new, normalized unit; the player is not modified.
   game keeps at the unit's Era level. Their mods are left out.
 - **Loaned units** are built from the Era level the player's loaned units share,
   `loanedUnitEraLevel`: that level's unit level, gear tier, the first gear slots of that
-  tier and relic tier, at 7 stars. They carry no `gp`, as they add nothing to the player's
-  Galactic Power.
+  tier and relic tier, at 7 stars.
+- **No unit carries `gp`**: neither kind adds to the player's Galactic Power.
 - **`stats["overcharge"]`** holds what Overcharge adds, kept beside `final` as the
   `datacron` bucket is, so `final + overcharge` is the unit as it fights. A stat group's
   levels fill its tiers in order (in Era 11, 4 levels, then 8, then 12), each level adding
@@ -266,6 +277,22 @@ together.
 
 Overcharge stops applying in the game when the Era ends. The calculator does not check the
 date: it calculates whatever Overcharge the player data holds.
+
+#### Era units and Galactic Power
+
+A player's Era units, those listed in the player's `eraUnitStatus`, add nothing to the
+player's Galactic Power until their Era ends. Then they move to the player's legacy
+collection and count in full, mods included. So:
+
+- `calc_player_stats` calculates the stats of every unit but leaves `gp` out (both
+  `unit["gp"]` and `unit["stats"]["gp"]`) for the units in `eraUnitStatus`. The other
+  units' `gp` adds up to the player's Galactic Power. A ship crewed by an Era unit keeps
+  its `gp`.
+- `calc_era_stats` returns no `gp` for any unit.
+- `calc_roster_stats` and `calc_char_stats` have no player to read `eraUnitStatus` from, so
+  every unit they calculate carries `gp`.
+
+This needs no Era tables: the static GitHub game data serves `calc_player_stats` as well.
 
 ## Result shape
 
@@ -299,7 +326,8 @@ A ship's stats are keyed by stat id as a string, not by name: `"1"` is Health, `
 and `"6"` is Physical Damage. Look the names up in `StatCalc.STATS_NAME_MAP`.
 
 `calc_roster_stats` and `calc_player_stats` fill in every unit of the roster this way, in
-the list you passed.
+the list you passed, except that `calc_player_stats` leaves `gp` out for the player's Era
+units (see [Era units and Galactic Power](#era-units-and-galactic-power)).
 
 ## Input formats
 
