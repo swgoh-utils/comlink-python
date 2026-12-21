@@ -341,11 +341,7 @@ class StatCalcAsync(StatCalc):
 
     @rejects_models
     async def acalc_char_stats(
-        self,
-        unit: WireUnit | dict[str, Any],
-        datacron: dict[str, Any] | None = None,
-        *,
-        overcharge: Mapping[str, Any] | None = None,
+        self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """Run :meth:`calc_char_stats` on the calculator's worker threads.
 
@@ -356,16 +352,11 @@ class StatCalcAsync(StatCalc):
             unit: Character object in either normalized (`defId`) or raw game
                 format (`definitionId`).
             datacron: Optional datacron object to apply, as in :meth:`calc_char_stats`.
-            overcharge: Keyword-only. Optional Overcharge status to apply, as in
-                :meth:`calc_char_stats`.
 
         Returns:
             The input unit with `stats` and `gp` keys added.
         """
-        if overcharge is None:
-            # Passed only when given, so a subclass overriding calc_char_stats without it keeps working.
-            return await self._run(None, self.calc_char_stats, unit, datacron)
-        return await self._run(None, self.calc_char_stats, unit, datacron, overcharge=overcharge)
+        return await self._run(None, self.calc_char_stats, unit, datacron)
 
     @rejects_models
     async def acalc_ship_stats(
@@ -458,24 +449,6 @@ class StatCalcAsync(StatCalc):
         for player in players:
             await self._run(context, self._calc_listed_player, player, datacron_id)
         return players
-
-    @rejects_models
-    async def acalc_era_stats(
-        self, player: WirePlayerProfile | dict[str, Any], era_id: str | None = None
-    ) -> list[dict[str, Any]]:
-        """Run :meth:`calc_era_stats` on the calculator's worker threads.
-
-        Concurrent ``acalc_*`` calls are queued (see the class docstring).
-        Cancelling the awaiting task does not stop a calculation that has started.
-
-        Args:
-            player: A player object, as ``get_player()`` returns it. It is not modified.
-            era_id: The Era to calculate, as in :meth:`calc_era_stats`.
-
-        Returns:
-            One normalized unit with `stats` per Era unit, as in :meth:`calc_era_stats`.
-        """
-        return await self._run(None, self.calc_era_stats, player, era_id)
 
     def _calc_listed_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
         """What :meth:`calc_player_stats` does for each player of a list."""

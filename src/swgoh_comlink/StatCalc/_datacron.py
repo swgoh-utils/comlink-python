@@ -21,10 +21,10 @@ __all__ = [
 ]
 
 # Percent-additive stat ids do not name the stat they affect: they expand onto one
-# or more real target stats. Mods, datacrons and Overcharge expand the same ids onto
-# the same targets, so the mapping is shared. What a percentage resolves against is
-# not (mods and Overcharge use base alone, datacrons base plus gear), but two copies
-# of the mapping could drift apart and silently credit the wrong stat.
+# or more real target stats. Mods and datacrons expand the same ids onto the same
+# targets, so the mapping is shared. The arithmetic is not (mods resolve against
+# base alone, datacrons against base plus gear), but two copies of the mapping
+# could drift apart and silently credit the wrong stat.
 
 #: Stat ids that add their value to each of several stats (e.g. 41, Offense, adds to 6 and 7).
 STAT_SPLITS: dict[int, tuple[str, ...]] = {

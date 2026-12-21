@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from swgoh_comlink._http import httpx
-from swgoh_comlink.exceptions import SwgohComlinkClientError
 from swgoh_comlink.helpers import DataItems
 from swgoh_comlink.StatCalc.calculator_async import StatCalcAsync
 from swgoh_comlink.StatCalc.data_builder import builder, builder_async
@@ -164,81 +163,41 @@ _RAW_GAME_DATA = {
 }
 
 
-_BUILDERS = pytest.mark.parametrize(
+@pytest.mark.parametrize(
     ("builder_class", "client_mock"),
     [
         pytest.param(builder.GameDataBuilder, MagicMock, id="sync"),
         pytest.param(builder_async.GameDataBuilderAsync, AsyncMock, id="async"),
     ],
 )
-
-# Spelled out here, not read from the module, so a change to what the builders fetch fails a test.
-_REQUIRED_ITEMS = (
-    DataItems.CATEGORY
-    | DataItems.SKILL
-    | DataItems.EQUIPMENT
-    | DataItems.XP_TABLE
-    | DataItems.STAT_PROGRESSION
-    | DataItems.STAT_MOD_SET
-    | DataItems.RELIC_TIER_DEFINITION
-    | DataItems.UNITS
-)
-_ERA_ITEMS = DataItems.ERA_DEFINITION | DataItems.OVERCHARGE
-
-_BUILT_FROM_RAW = {
-    "unitData": {},
-    "gearData": {"gear001": {"stats": {"1": 100}}},
-    "modSetData": {},
-    "crTables": {},
-    "gpTables": {},
-    "relicData": {},
-}
-
-
-async def _build(builder_class: type, client: Any) -> Any:
-    result = builder_class(client).build()
-    return await result if inspect.isawaitable(result) else result
-
-
-@_BUILDERS
-async def test_builder_fetches_required_and_era_items_and_transforms_them(
-    builder_class: type, client_mock: type
-) -> None:
+async def test_builder_fetches_required_items_and_transforms_them(builder_class: type, client_mock: type) -> None:
     client = client_mock()
     client.get_game_data.return_value = _RAW_GAME_DATA
 
-    result = await _build(builder_class, client)
+    result = builder_class(client).build()
+    if inspect.isawaitable(result):
+        result = await result
 
-    client.get_game_data.assert_called_once_with(items=str(int(_REQUIRED_ITEMS | _ERA_ITEMS)), include_pve_units=False)
-    assert result == _BUILT_FROM_RAW
-
-
-@_BUILDERS
-async def test_builder_falls_back_without_era_items_when_comlink_rejects_them(
-    builder_class: type, client_mock: type, caplog: pytest.LogCaptureFixture
-) -> None:
-    client = client_mock()
-    client.get_game_data.side_effect = [SwgohComlinkClientError("HTTP 400", status=400), _RAW_GAME_DATA]
-
-    result = await _build(builder_class, client)
-
-    assert [c.kwargs["items"] for c in client.get_game_data.call_args_list] == [
-        str(int(_REQUIRED_ITEMS | _ERA_ITEMS)),
-        str(int(_REQUIRED_ITEMS)),
-    ]
-    assert result == _BUILT_FROM_RAW
-    assert "Comlink 4.6.0" in caplog.text
-
-
-@_BUILDERS
-async def test_builder_raises_other_client_errors(builder_class: type, client_mock: type) -> None:
-    client = client_mock()
-    client.get_game_data.side_effect = SwgohComlinkClientError("HTTP 404", status=404)
-
-    with pytest.raises(SwgohComlinkClientError):
-        await _build(builder_class, client)
-
-    client.get_game_data.assert_called_once()
+    # Spelled out here, not read from the module: the sync and async builders each keep their own copy.
+    required = (
+        DataItems.CATEGORY
+        | DataItems.SKILL
+        | DataItems.EQUIPMENT
+        | DataItems.XP_TABLE
+        | DataItems.STAT_PROGRESSION
+        | DataItems.STAT_MOD_SET
+        | DataItems.RELIC_TIER_DEFINITION
+        | DataItems.UNITS
+    )
+    client.get_game_data.assert_called_once_with(items=str(int(required)), include_pve_units=False)
+    assert result == {
+        "unitData": {},
+        "gearData": {"gear001": {"stats": {"1": 100}}},
+        "modSetData": {},
+        "crTables": {},
+        "gpTables": {},
+        "relicData": {},
+    }
 
 
 # ── StatCalcAsync GitHub fetch ─────────────────────────────────────────
