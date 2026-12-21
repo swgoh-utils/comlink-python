@@ -7,7 +7,6 @@ These examples use the `SwgohComlinkAsync` async client. All methods must be `aw
 | File | Description |
 |------|-------------|
 | `calc_datacron_stats.py` | Apply a datacron to a roster and combine it with `final` stats |
-| `calc_era_stats.py` | Calculate a player's Era units with Overcharge, as in Era Arena and the Coliseum |
 | `calc_stats_local.py` | Calculate character stats locally using `StatCalcAsync` |
 | `get_events.py` | Retrieve current game events with timestamps and status |
 | `get_gac_brackets.py` | Scan GAC brackets for a league and search for a player (parallel batches) |

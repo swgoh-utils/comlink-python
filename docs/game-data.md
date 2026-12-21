@@ -115,7 +115,7 @@ two collections most programs read.
 ### What `GameDataBuilder` requests
 
 [`GameDataBuilder`](api/statcalc.md#gamedatabuilder-gamedatabuilderasync) makes one
-`get_game_data()` call with `include_pve_units=False` and ten collections:
+`get_game_data()` call with `include_pve_units=False` and eight collections:
 
 ```python
 from swgoh_comlink.helpers import DataItems
@@ -129,14 +129,10 @@ items = (
     | DataItems.STAT_MOD_SET
     | DataItems.RELIC_TIER_DEFINITION
     | DataItems.UNITS
-    | DataItems.ERA_DEFINITION
-    | DataItems.OVERCHARGE
 )
 ```
 
-That is all `StatCalc` needs. The last two serve `calc_era_stats` and Overcharge. A Comlink
-release before 4.6.0 answers a request for `DataItems.OVERCHARGE` with HTTP 400; the
-builder then repeats the call without the last two and logs a warning. On the async builder, turning the response into StatCalc
+That is all `StatCalc` needs. On the async builder, turning the response into StatCalc
 tables runs in a worker thread; the JSON decode of the response itself does not (see
 [below](#json-decoding-and-the-event-loop)).
 
