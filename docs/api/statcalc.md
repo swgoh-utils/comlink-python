@@ -229,13 +229,43 @@ If you have only the roster, pass the statuses along:
 calc.calc_roster_stats(player["rosterUnit"], overcharge=player["eraUnitStatus"])
 ```
 
-Do not pass `loanedEraUnitStatus` there. It describes the loaned units, not the units of the
-same name the player may own.
+Do not pass `loanedEraUnitStatus` there: it belongs to the loaned units, which are not in the
+roster.
+
+#### Loaned units are not roster copies
+
+During an Era the game lends every player some existing characters for the Era's modes. A
+loaned unit shares only its name with the copy a player may have in the roster. The game
+builds it at the player's loaned-unit Era level, whatever the state of the player's own copy
+and whether or not the player owns one.
+
+| | Own Era unit | Loaned unit | Roster copy of a loaned character |
+|-|--------------|-------------|-----------------------------------|
+| In the player data | `rosterUnit` and `eraUnitStatus` | `loanedEraUnitStatus` only | `rosterUnit`, if the player owns the character |
+| Level, gear and relic | The unit's own Era level, already in its roster entry | The one Era level all loaned units share (`loanedUnitEraLevel`), at 7 stars | What the player has built |
+| Mods | None | None | The player's |
+| Overcharge | From `eraUnitStatus` | From `loanedEraUnitStatus` | None |
+| Galactic Power | None until the Era ends | None | Counts |
+| Calculated by | `calc_player_stats` and `calc_era_stats` | `calc_era_stats` | `calc_player_stats` |
+
+The two can be far apart. For one player, both units being called `VADER`:
+
+| | Speed | Health |
+|-|-------|--------|
+| Roster copy, mods included | 255 | 61,010 |
+| Loaned unit | 121 | 22,974 |
+| Loaned unit with Overcharge | 223 | 43,191 |
+
+!!! warning "Do not combine the two"
+    Never add a loaned unit's `overcharge` to the roster copy's `final`, or pass a
+    `loanedEraUnitStatus` entry to `calc_char_stats` with a roster unit. Either gives stats
+    that no unit in the game has. `calc_era_stats` pairs each loaned unit with its own
+    Overcharge.
 
 #### Every unit in Era Arena and the Coliseum
 
-Those modes field the player's own Era units and loaned units that are not in the roster,
-and apply no mods or datacrons. `calc_era_stats` builds all of them:
+Those modes field the player's own Era units and the loaned units, and apply no mods or
+datacrons. `calc_era_stats` calculates all of them, and `loaned` tells them apart:
 
 ```python
 for unit in calc.calc_era_stats(player):
@@ -247,7 +277,15 @@ for unit in calc.calc_era_stats(player):
     print(unit["defId"], unit["loaned"], unit["eraLevel"], in_battle["Speed"])
 ```
 
-Each result is a new, normalized unit; the player is not modified.
+To get only the loaned units, filter on `loaned`:
+
+```python
+loaned = {unit["defId"]: unit["stats"] for unit in calc.calc_era_stats(player) if unit["loaned"]}
+```
+
+Each result is a new, normalized unit; the player is not modified, and no loaned unit is added
+to `rosterUnit`. The units are identified by `defId` (`"VADER"`), where roster units have a
+`definitionId` (`"VADER:SEVEN_STAR"`).
 
 - **The player's own Era units** come from `rosterUnit`, whose level, gear and relic the
   game keeps at the unit's Era level. Their mods are left out.
@@ -263,10 +301,11 @@ Each result is a new, normalized unit; the player is not modified.
   Each is rounded down to whole points.
 - Abilities are left out: they do not change stats.
 
-To add one unit's Overcharge yourself, pass its entry from `eraUnitStatus` or
-`loanedEraUnitStatus` to `calc_char_stats`:
+To add the Overcharge of one of the player's own Era units yourself, pass its entry from
+`eraUnitStatus` to `calc_char_stats`:
 
 ```python
+unit = next(u for u in player["rosterUnit"] if u["definitionId"].startswith("MOROFF:"))
 status = next(s for s in player["eraUnitStatus"] if s["unitBaseId"] == "MOROFF")
 calc.calc_char_stats(unit, overcharge=status)
 ```
@@ -312,6 +351,16 @@ For a character, after `calc_char_stats(unit)`:
 Each of `final`, `mods`, `datacron` and `overcharge` maps a stat name to a number, such as `"Health"`,
 `"Speed"` or `"Physical Damage"`. The names come from `StatCalc.STATS_NAME_MAP`. Stats the
 game shows as percentages are fractions: an `"Armor"` of `0.5875` is 58.75%.
+
+`calc_era_stats(player)` returns a new list instead. Each unit in it has a `stats` of the same
+shape, always with an `overcharge` bucket and never with `gp`, and these keys:
+
+| Key | Holds |
+|-----|-------|
+| `unit["defId"]` | The unit id, without the rarity: `"VADER"`. |
+| `unit["loaned"]` | `True` for a loaned unit, `False` for the player's own Era unit. |
+| `unit["eraLevel"]` | The unit's Era level. Loaned units all have the same one. |
+| `unit["level"]`, `unit["gear"]`, `unit["rarity"]`, `unit["relic"]`, `unit["equipped"]` | The build the stats were calculated for. |
 
 For a ship, after `calc_ship_stats(ship, crew)`:
 

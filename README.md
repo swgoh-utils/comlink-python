@@ -175,6 +175,27 @@ print(unit["stats"])  # final stats, mods, and GP added in-place
 print(unit["gp"])     # galactic power
 ```
 
+### Era units, loaned units and Overcharge
+
+Overcharge needs game data built from Comlink 4.6.0 or later:
+
+```python
+from swgoh_comlink import GameDataBuilder, StatCalc, SwgohComlink
+
+comlink = SwgohComlink()
+calc = StatCalc(game_data=GameDataBuilder(comlink).build())
+player = comlink.get_player(allycode=314927874)
+
+# The roster: the player's own Era units also get stats["overcharge"]
+calc.calc_player_stats(player)
+
+# The units of Era Arena and the Coliseum: the player's own Era units, then the loaned ones
+for unit in calc.calc_era_stats(player):
+    print(unit["defId"], unit["loaned"], unit["stats"]["final"], unit["stats"]["overcharge"])
+```
+
+A loaned unit is not the player's roster copy of that character: the game builds it at a level of its own, without the player's gear or mods, and it is not in `rosterUnit`. Only `calc_era_stats` returns loaned units. See [Loaned units are not roster copies](https://swgoh-utils.github.io/comlink-python/api/statcalc/#loaned-units-are-not-roster-copies).
+
 ### Offline / pre-loaded game data
 
 ```python
@@ -183,7 +204,7 @@ calc = StatCalc(game_data=my_game_data_dict)
 
 ### Async usage (`StatCalcAsync`)
 
-`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats` and `acalc_player_stats` methods run the matching `calc_*` method on the calculator's own worker threads, so a large roster does not stall the event loop. With the GIL there is one worker, so concurrent calls on one calculator queue (see `max_workers`, `aclose()` and `aset_game_data()` in the [StatCalc API](https://swgoh-utils.github.io/comlink-python/api/statcalc/)). The inherited synchronous `calc_*` methods still work but block the loop while they run.
+`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats`, `acalc_player_stats` and `acalc_era_stats` methods run the matching `calc_*` method on the calculator's own worker threads, so a large roster does not stall the event loop. With the GIL there is one worker, so concurrent calls on one calculator queue (see `max_workers`, `aclose()` and `aset_game_data()` in the [StatCalc API](https://swgoh-utils.github.io/comlink-python/api/statcalc/)). The inherited synchronous `calc_*` methods still work but block the loop while they run.
 
 ```python
 from swgoh_comlink import SwgohComlinkAsync, StatCalcAsync
@@ -209,6 +230,7 @@ calc = StatCalcAsync(game_data=my_game_data_dict)
 | `calc_ship_stats(unit, crew)` | Calculate stats and GP for a ship with its crew |
 | `calc_roster_stats(units)` | Calculate stats for all units in a roster (list or dict) |
 | `calc_player_stats(players)` | Calculate stats for one or more full player payloads; the player's Era units get no GP |
+| `calc_era_stats(player)` | Calculate a player's own Era units and loaned units, with Overcharge, as in Era Arena and the Coliseum |
 | `calc_char_gp(char)` | Calculate GP for a character |
 | `calc_ship_gp(ship, crew)` | Calculate GP for a ship |
 | `set_game_data(game_data)` | Replace the game data used by the calculator |

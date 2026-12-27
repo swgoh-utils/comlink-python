@@ -390,8 +390,9 @@ class StatCalc:
                 is not summed into `final`; `final + datacron` is the unit's
                 value with the datacron applied, for every stat.
             overcharge: Keyword-only. Optional Overcharge status of the unit: its
-                entry in a player's `eraUnitStatus` or `loanedEraUnitStatus`.
-                When given, `stats` gains an `overcharge` bucket holding what
+                entry in a player's `eraUnitStatus`. An entry of
+                `loanedEraUnitStatus` belongs to a loaned unit, not to the
+                roster's unit of the same name. When given, `stats` gains an `overcharge` bucket holding what
                 Overcharge adds to this unit, kept beside `final` as the
                 `datacron` bucket is. Overcharge applies in Era Arena and the
                 Coliseum, where datacrons do not: when both are given, each
@@ -743,7 +744,9 @@ class StatCalc:
           relic the game keeps at the unit's Era level.
         - **Loaned units**, which are not in the roster. Each is built from the Era level
           the player's loaned units share (`loanedUnitEraLevel`): that level's unit level,
-          gear tier, the first gear slots of that tier and relic tier, at 7 stars.
+          gear tier, the first gear slots of that tier and relic tier, at 7 stars. A copy
+          of the same character in the roster is a separate unit with its own gear and
+          mods, and plays no part here.
 
         Args:
             player: A player object, as ``get_player()`` returns it. It is not modified.

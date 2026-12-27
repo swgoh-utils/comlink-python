@@ -11,6 +11,7 @@ Demonstrates:
   1. Calculating every Era unit of a player's current Era
   2. Combining `final` and `overcharge` to get in-battle stats
   3. Reading Overcharge from `calc_player_stats`, beside the rest of the roster
+  4. Telling a loaned unit from the player's roster copy of the same character
 
 Each `acalc_*` method runs the matching `calc_*` method in a worker thread, so the
 event loop keeps running.
@@ -75,6 +76,23 @@ async def show(calc: StatCalcAsync, player: PlayerProfile) -> None:
     for unit in calculated["rosterUnit"]:
         if overcharge := unit.get("stats", {}).get("overcharge"):
             print(f"  {unit['definitionId'].split(':')[0]}: {overcharge}")
+
+    # ── Example 4: loaned units are not roster copies ──────────────────────────
+    #
+    # A loaned unit shares only its name with the copy the player may own. The game
+    # builds it at the loaned units' Era level, without the player's gear or mods, so
+    # never add its Overcharge to the roster copy's stats.
+
+    print("\n=== Example 4: loaned unit or roster copy ===")
+    roster = {unit["definitionId"].split(":")[0]: unit for unit in calculated["rosterUnit"]}
+    for unit in era_units:
+        if not unit["loaned"]:
+            continue
+        speed = unit["stats"]["final"]["Speed"]
+        boosted = speed + unit["stats"]["overcharge"].get("Speed", 0)
+        copy = roster.get(unit["defId"])
+        owned = f"{copy['stats']['final']['Speed']:.0f} with mods" if copy else "not owned"
+        print(f"  {unit['defId']:<22} loaned: Speed {speed:.0f} -> {boosted:.0f}   roster copy: {owned}")
 
 
 asyncio.run(main())
