@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
 from typing import Any, ParamSpec, Self, TypeVar, overload
@@ -18,7 +18,14 @@ from .._http import httpx
 from .._modelguard import rejects_models
 from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
-from .calculator import _ACTIVE_CALL, _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
+from .calculator import (
+    _ACTIVE_CALL,
+    _GAMEDATA_TIMEOUT,
+    StatCalc,
+    _check_fetch_options,
+    _era_tables,
+    _GameDataDownload,
+)
 
 # Worker threads are named "<prefix>_<n>".
 _THREAD_NAME_PREFIX = "swgoh-statcalc"
@@ -279,7 +286,8 @@ class StatCalcAsync(StatCalc):
         """Factory method to create a :class:`StatCalcAsync` instance.
 
         If *game_data* is ``None``, the latest payload is fetched
-        asynchronously from the swgoh-utils GitHub repository. Parsing the
+        asynchronously from the swgoh-utils GitHub repository, with the Era
+        and Overcharge data published beside it. Parsing the
         download and building the calculator's tables run in a worker thread,
         so the event loop keeps running.
 
@@ -287,7 +295,11 @@ class StatCalcAsync(StatCalc):
             game_data: Optional pre-loaded game data payload.
             game_data_url: URL to fetch the game data from when *game_data* is
                 omitted. Defaults to the latest ``main`` of swgoh-utils/gamedata.
-            expected_sha256: Hex SHA-256 digest the fetched body must match.
+                Only this one file is fetched, so Overcharge needs it to hold
+                those tables.
+            expected_sha256: Hex SHA-256 digest the fetched body must match. As
+                it covers one file, no other is fetched: the Era and Overcharge
+                data is left out.
             max_workers: Number of worker threads for the ``acalc_*`` methods,
                 or ``None`` for the default (see the class docstring). Passed
                 to ``cls`` only when given: on a subclass whose ``__init__``
@@ -341,7 +353,11 @@ class StatCalcAsync(StatCalc):
 
     @rejects_models
     async def acalc_char_stats(
-        self, unit: WireUnit | dict[str, Any], datacron: dict[str, Any] | None = None
+        self,
+        unit: WireUnit | dict[str, Any],
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run :meth:`calc_char_stats` on the calculator's worker threads.
 
@@ -352,11 +368,16 @@ class StatCalcAsync(StatCalc):
             unit: Character object in either normalized (`defId`) or raw game
                 format (`definitionId`).
             datacron: Optional datacron object to apply, as in :meth:`calc_char_stats`.
+            overcharge: Keyword-only. Optional Overcharge status to apply, as in
+                :meth:`calc_char_stats`.
 
         Returns:
             The input unit with `stats` and `gp` keys added.
         """
-        return await self._run(None, self.calc_char_stats, unit, datacron)
+        if overcharge is None:
+            # Passed only when given, so a subclass overriding calc_char_stats without it keeps working.
+            return await self._run(None, self.calc_char_stats, unit, datacron)
+        return await self._run(None, self.calc_char_stats, unit, datacron, overcharge=overcharge)
 
     @rejects_models
     async def acalc_ship_stats(
@@ -377,7 +398,13 @@ class StatCalcAsync(StatCalc):
         return await self._run(None, self.calc_ship_stats, unit, crew_member)
 
     @rejects_models
-    async def acalc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
+    async def acalc_roster_stats(
+        self,
+        units: Any,
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Iterable[Mapping[str, Any]] | None = None,
+    ) -> Any:
         """Run :meth:`calc_roster_stats` on the calculator's worker threads.
 
         Concurrent ``acalc_*`` calls are queued (see the class docstring).
@@ -387,11 +414,17 @@ class StatCalcAsync(StatCalc):
             units: Either a list of units or a legacy dict keyed by unit id.
             datacron: Optional datacron object to apply to every character, as
                 in :meth:`calc_roster_stats`.
+            overcharge: Keyword-only. Optional Overcharge statuses of the roster's
+                units, as in :meth:`calc_roster_stats`.
 
         Returns:
-            Input object with `stats` and `gp` fields added for each unit.
+            Input object with `stats` and `gp` fields added for each unit. Every
+            unit keeps its `gp`, as in :meth:`calc_roster_stats`.
         """
-        return await self._run(None, self.calc_roster_stats, units, datacron)
+        if overcharge is None:
+            # Passed only when given, so a subclass overriding calc_roster_stats without it keeps working.
+            return await self._run(None, self.calc_roster_stats, units, datacron)
+        return await self._run(None, self.calc_roster_stats, units, datacron, overcharge=overcharge)
 
     @overload
     async def acalc_player_stats(
@@ -428,7 +461,7 @@ class StatCalcAsync(StatCalc):
 
         Returns:
             The input object with `stats` and `gp` fields added for each player's roster, typed as a plain
-            dictionary as in :meth:`calc_player_stats`.
+            dictionary as in :meth:`calc_player_stats`. The player's Era units get no `gp`, as there.
 
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.
@@ -447,12 +480,26 @@ class StatCalcAsync(StatCalc):
         active = _ACTIVE_CALL.get()
         context.run(_ACTIVE_CALL.set, active if active is not None and active[0] is self else (self, self._data))
         for player in players:
-            await self._run(context, self._calc_listed_player, player, datacron_id)
+            await self._run(context, self._calc_player, player, datacron_id)
         return players
 
-    def _calc_listed_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
-        """What :meth:`calc_player_stats` does for each player of a list."""
-        self.calc_roster_stats(player.get("rosterUnit"), self._select_datacron(player, datacron_id))
+    @rejects_models
+    async def acalc_era_stats(
+        self, player: WirePlayerProfile | dict[str, Any], era_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Run :meth:`calc_era_stats` on the calculator's worker threads.
+
+        Concurrent ``acalc_*`` calls are queued (see the class docstring).
+        Cancelling the awaiting task does not stop a calculation that has started.
+
+        Args:
+            player: A player object, as ``get_player()`` returns it. It is not modified.
+            era_id: The Era to calculate, as in :meth:`calc_era_stats`.
+
+        Returns:
+            One normalized unit with `stats` per Era unit, as in :meth:`calc_era_stats`.
+        """
+        return await self._run(None, self.calc_era_stats, player, era_id)
 
     @classmethod
     async def _async_fetch_game_data_from_github(
@@ -461,21 +508,41 @@ class StatCalcAsync(StatCalc):
         """Fetch game data from GitHub asynchronously using httpx2, parsing it in a worker thread."""
         _warn_legacy_backend()
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
-        download = _GameDataDownload(url, expected_sha256)
+        with_era_tables = cls._fetches_era_tables(url, expected_sha256)
         try:
             cls._LOGGER.info("Fetching game data from %s", url)
-            async with (
-                httpx.AsyncClient(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client,
-                client.stream("GET", url) as response,
-            ):
-                response.raise_for_status()
-                async for chunk in response.aiter_bytes():
-                    download.feed(chunk)
-            payload = await asyncio.to_thread(download.parse)
+            async with httpx.AsyncClient(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client:
+                download = await cls._async_download(client, url, expected_sha256)
+                payload = await asyncio.to_thread(download.parse)
+                era_tables = await cls._async_fetch_era_tables(client) if with_era_tables else {}
         except SwgohComlinkValueError:
             raise
         except Exception as exc:
             cls._LOGGER.exception("Failed to fetch game data from %s", url)
             raise RuntimeError(f"Unable to retrieve game data from {url}") from exc
 
-        return cls._normalize_game_data_payload(payload)
+        return {**era_tables, **cls._normalize_game_data_payload(payload)}
+
+    @staticmethod
+    async def _async_download(
+        client: httpx.AsyncClient, url: str, expected_sha256: str | None = None
+    ) -> _GameDataDownload:
+        """Download *url* within the size cap, without parsing it."""
+        download = _GameDataDownload(url, expected_sha256)
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            async for chunk in response.aiter_bytes():
+                download.feed(chunk)
+        return download
+
+    @classmethod
+    async def _async_fetch_era_tables(cls, client: httpx.AsyncClient) -> dict[str, Any]:
+        """Download and build the Era and Overcharge tables, or return none of them if that fails."""
+        try:
+            downloads = {
+                name: await cls._async_download(client, url) for name, url in cls._era_collection_urls().items()
+            }
+            return await asyncio.to_thread(_era_tables, downloads)
+        except Exception as exc:
+            cls._warn_no_era_tables(exc)
+            return {}

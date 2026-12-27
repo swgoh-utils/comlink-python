@@ -125,7 +125,7 @@ Both clients accept the same constructor parameters and support connection pooli
 
 ### Building game data from Comlink
 
-Instead of fetching a static `gameData.json` from GitHub, you can build game data
+Instead of downloading the published game data from GitHub, you can build game data
 dynamically from a running Comlink service using `GameDataBuilder` / `GameDataBuilderAsync`:
 
 ```python
@@ -175,6 +175,27 @@ print(unit["stats"])  # final stats, mods, and GP added in-place
 print(unit["gp"])     # galactic power
 ```
 
+### Era units, loaned units and Overcharge
+
+The game data `StatCalc()` downloads by default covers Overcharge, as does game data built by `GameDataBuilder` from Comlink 4.6.0 or later:
+
+```python
+from swgoh_comlink import StatCalc, SwgohComlink
+
+comlink = SwgohComlink()
+calc = StatCalc()
+player = comlink.get_player(allycode=314927874)
+
+# The roster: the player's own Era units also get stats["overcharge"]
+calc.calc_player_stats(player)
+
+# The units of Era Arena and the Coliseum: the player's own Era units, then the loaned ones
+for unit in calc.calc_era_stats(player):
+    print(unit["defId"], unit["loaned"], unit["stats"]["final"], unit["stats"]["overcharge"])
+```
+
+A loaned unit is not the player's roster copy of that character: the game builds it at a level of its own, without the player's gear or mods, and it is not in `rosterUnit`. Only `calc_era_stats` returns loaned units. See [Loaned units are not roster copies](https://swgoh-utils.github.io/comlink-python/api/statcalc/#loaned-units-are-not-roster-copies).
+
 ### Offline / pre-loaded game data
 
 ```python
@@ -183,7 +204,7 @@ calc = StatCalc(game_data=my_game_data_dict)
 
 ### Async usage (`StatCalcAsync`)
 
-`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats` and `acalc_player_stats` methods run the matching `calc_*` method on the calculator's own worker threads, so a large roster does not stall the event loop. With the GIL there is one worker, so concurrent calls on one calculator queue (see `max_workers`, `aclose()` and `aset_game_data()` in the [StatCalc API](https://swgoh-utils.github.io/comlink-python/api/statcalc/)). The inherited synchronous `calc_*` methods still work but block the loop while they run.
+`StatCalcAsync` provides an async factory method for fetching game data without blocking the event loop. Its `acalc_char_stats`, `acalc_ship_stats`, `acalc_roster_stats`, `acalc_player_stats` and `acalc_era_stats` methods run the matching `calc_*` method on the calculator's own worker threads, so a large roster does not stall the event loop. With the GIL there is one worker, so concurrent calls on one calculator queue (see `max_workers`, `aclose()` and `aset_game_data()` in the [StatCalc API](https://swgoh-utils.github.io/comlink-python/api/statcalc/)). The inherited synchronous `calc_*` methods still work but block the loop while they run.
 
 ```python
 from swgoh_comlink import SwgohComlinkAsync, StatCalcAsync
@@ -208,7 +229,8 @@ calc = StatCalcAsync(game_data=my_game_data_dict)
 | `calc_char_stats(unit)` | Calculate stats and GP for a single character (modifies in-place) |
 | `calc_ship_stats(unit, crew)` | Calculate stats and GP for a ship with its crew |
 | `calc_roster_stats(units)` | Calculate stats for all units in a roster (list or dict) |
-| `calc_player_stats(players)` | Calculate stats for one or more full player payloads |
+| `calc_player_stats(players)` | Calculate stats for one or more full player payloads; the player's Era units get no GP |
+| `calc_era_stats(player)` | Calculate a player's own Era units and loaned units, with Overcharge, as in Era Arena and the Coliseum |
 | `calc_char_gp(char)` | Calculate GP for a character |
 | `calc_ship_gp(ship, crew)` | Calculate GP for a ship |
 | `set_game_data(game_data)` | Replace the game data used by the calculator |
@@ -383,6 +405,8 @@ The [`examples/`](https://github.com/swgoh-utils/comlink-python/tree/main/exampl
 | [`get_gac_leaderboard.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/get_gac_leaderboard.py) | Get GAC leaderboard data |
 | [`get_gac_brackets.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/get_gac_brackets.py) | Scan GAC brackets and search for a player |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_stats_local.py) | Calculate character stats locally with `StatCalc` |
+| [`calc_datacron_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_datacron_stats.py) | Apply a datacron to a roster and combine it with `final` stats |
+| [`calc_era_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_era_stats.py) | Calculate a player's own Era units and loaned units with Overcharge |
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/search_for_guilds.py) | Search for guilds by name or criteria |
 | [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`guild_omicron_breakdown.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/guild_omicron_breakdown.py) | Report omicron adoption across a guild by game mode |
@@ -398,6 +422,8 @@ The [`examples/`](https://github.com/swgoh-utils/comlink-python/tree/main/exampl
 | [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`guild_omicron_breakdown.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/guild_omicron_breakdown.py) | Report omicron adoption across a guild, fetching member profiles concurrently |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_stats_local.py) | Calculate character stats locally with `StatCalcAsync` |
+| [`calc_datacron_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_datacron_stats.py) | Apply a datacron to a roster and combine it with `final` stats |
+| [`calc_era_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_era_stats.py) | Calculate a player's own Era units and loaned units with Overcharge |
 
 See the [full examples listing](https://github.com/swgoh-utils/comlink-python/blob/main/examples/README.md) for all available scripts and usage details.
 

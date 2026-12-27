@@ -24,6 +24,8 @@ These examples use `SwgohComlink` — the synchronous client. Simple blocking ca
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/search_for_guilds.py) | Search for guilds by name or criteria |
 | [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_stats_local.py) | Calculate character stats locally using `StatCalc` |
+| [`calc_datacron_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_datacron_stats.py) | Apply a datacron to a roster and combine it with `final` stats |
+| [`calc_era_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/calc_era_stats.py) | Calculate a player's own Era units and loaned units with Overcharge, and compare loaned units with the roster copies |
 
 ### Quick start
 
@@ -55,6 +57,8 @@ These examples use `SwgohComlinkAsync` — the asynchronous client. Supports con
 | [`search_for_guilds.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/search_for_guilds.py) | Search for guilds by name or criteria |
 | [`typed_responses.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py) | Read responses as typed dictionaries, generated models or your own types |
 | [`calc_stats_local.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_stats_local.py) | Calculate character stats locally using `StatCalcAsync` |
+| [`calc_datacron_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_datacron_stats.py) | Apply a datacron to a roster and combine it with `final` stats |
+| [`calc_era_stats.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/calc_era_stats.py) | Calculate a player's own Era units and loaned units with Overcharge, and compare loaned units with the roster copies |
 | [`concurrent_requests.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/concurrent_requests.py) | Fetch multiple players in parallel with `asyncio.gather()` |
 | [`streaming_guild_roster.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/streaming_guild_roster.py) | Fetch all guild members concurrently with `asyncio.TaskGroup` |
 | [`streaming_guild_roster_advanced.py`](https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/streaming_guild_roster_advanced.py) | Production-quality guild roster fetch with CLI args, retry logic, and debug output |

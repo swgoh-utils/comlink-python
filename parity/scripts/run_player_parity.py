@@ -33,9 +33,14 @@ class _ParityStatCalc(StatCalc):
 def _run_python(player: dict[str, Any], game_data: dict[str, Any]) -> dict[str, Any]:
     calc = _ParityStatCalc(game_data)
     payload = _sanitize_player(player, game_data)
+    # The JS baseline gives every unit GP, while calc_player_stats leaves the player's Era units out
+    # of it. Hide them from the calculation so both sides compare the same stats and GP.
+    era_units = payload.pop("eraUnitStatus", None)
     # Compare the mutated player only: JS calcPlayerStats returns a unit count, while the Python
     # calc_player_stats returns the player itself, so the two return values are not comparable.
     calc.calc_player_stats(payload)
+    if era_units is not None:
+        payload["eraUnitStatus"] = era_units
     return {"player": payload}
 
 
