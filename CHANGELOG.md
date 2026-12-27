@@ -7,25 +7,19 @@
 
 ### Features
 
-- **statcalc:** support Overcharge with the default game data download ([dfc16ff](https://github.com/swgoh-utils/comlink-python/commit/dfc16ffdff1a9ae86e3afb98c52c8978395d0c93))
-- **statcalc:** return Overcharge from player and roster calculations ([25fbd57](https://github.com/swgoh-utils/comlink-python/commit/25fbd57de9548d19e76f806d57f1583f0f90dbf8))
-- **statcalc:** restore Era unit and Overcharge calculations ([d6e4e62](https://github.com/swgoh-utils/comlink-python/commit/d6e4e628ac1fa30208ebde0a30e153cd7d01d177))
-- **statcalc:** calculate Era units with Overcharge ([a8bb92a](https://github.com/swgoh-utils/comlink-python/commit/a8bb92a2fe98b6d0c80f02f1d329666bf7912a9f))
+- **statcalc:** calculate Overcharge. `calc_player_stats` adds an `overcharge` stat bucket to each of a player's own Era units, and `calc_char_stats` and `calc_roster_stats` take an `overcharge` argument ([a8bb92a](https://github.com/swgoh-utils/comlink-python/commit/a8bb92a2fe98b6d0c80f02f1d329666bf7912a9f), [d6e4e62](https://github.com/swgoh-utils/comlink-python/commit/d6e4e628ac1fa30208ebde0a30e153cd7d01d177), [25fbd57](https://github.com/swgoh-utils/comlink-python/commit/25fbd57de9548d19e76f806d57f1583f0f90dbf8), [795e651](https://github.com/swgoh-utils/comlink-python/commit/795e6519fba25bd12304206f1e57c96ad6e350b9))
+- **statcalc:** add `calc_era_stats`, which returns every unit a player can use in Era Arena and the Coliseum: their own Era units and the loaned ones ([a8bb92a](https://github.com/swgoh-utils/comlink-python/commit/a8bb92a2fe98b6d0c80f02f1d329666bf7912a9f), [d6e4e62](https://github.com/swgoh-utils/comlink-python/commit/d6e4e628ac1fa30208ebde0a30e153cd7d01d177), [795e651](https://github.com/swgoh-utils/comlink-python/commit/795e6519fba25bd12304206f1e57c96ad6e350b9))
+- **statcalc:** download the Era and Overcharge tables with the default game data, so Overcharge works without a Comlink service. `GameDataBuilder` builds them too, from Comlink 4.6.0 or newer ([dfc16ff](https://github.com/swgoh-utils/comlink-python/commit/dfc16ffdff1a9ae86e3afb98c52c8978395d0c93), [a8bb92a](https://github.com/swgoh-utils/comlink-python/commit/a8bb92a2fe98b6d0c80f02f1d329666bf7912a9f))
+- return typed dictionaries from every method with a response class. The values are still plain dictionaries at runtime ([050d9a4](https://github.com/swgoh-utils/comlink-python/commit/050d9a49694f8ca011c75bc3b6724d6d6d1575d8), [be9c653](https://github.com/swgoh-utils/comlink-python/commit/be9c653a69e8537751da6da8aff19a927229fa99))
+- add `decode_as`, which decodes a response into a generated model or a type of your own. It needs the `msgspec` extra ([050d9a4](https://github.com/swgoh-utils/comlink-python/commit/050d9a49694f8ca011c75bc3b6724d6d6d1575d8), [b19dee7](https://github.com/swgoh-utils/comlink-python/commit/b19dee7e1ae6d5cc69b5e58181a32082146491bb), [23d2135](https://github.com/swgoh-utils/comlink-python/commit/23d21353ff9705e3ebf5966082e4c2f10d859771), [648b4fe](https://github.com/swgoh-utils/comlink-python/commit/648b4fe7fb1d96078b1b313465293675c6893266), [11cdcda](https://github.com/swgoh-utils/comlink-python/commit/11cdcdabc735d6ea382fae2f6b55b29aa49a56bb))
 - refuse a decode_as model in StatCalc and the helpers with a clear error ([a90c741](https://github.com/swgoh-utils/comlink-python/commit/a90c74157412705b3aa6a8757d6075936aa495ac))
-- return typed dictionaries from every method with a response class ([be9c653](https://github.com/swgoh-utils/comlink-python/commit/be9c653a69e8537751da6da8aff19a927229fa99))
-- add decode_as to the remaining get_ methods ([b19dee7](https://github.com/swgoh-utils/comlink-python/commit/b19dee7e1ae6d5cc69b5e58181a32082146491bb))
-- prototype typed responses for get_player and get_guild ([050d9a4](https://github.com/swgoh-utils/comlink-python/commit/050d9a49694f8ca011c75bc3b6724d6d6d1575d8))
 
 ### Bug Fixes
 
-- **statcalc:** keep old calc_* overrides working and refuse a mismatched Era ([795e651](https://github.com/swgoh-utils/comlink-python/commit/795e6519fba25bd12304206f1e57c96ad6e350b9))
-- **statcalc:** leave Era units out of player GP ([388f388](https://github.com/swgoh-utils/comlink-python/commit/388f388c958151c549d050ccc26601d5612c9ace))
+- **statcalc:** leave Era units out of player GP, as the game does until their Era ends. **This changes results:** `calc_player_stats` no longer returns `gp` for the units listed in `eraUnitStatus`, so read it with `unit.get("gp")` ([388f388](https://github.com/swgoh-utils/comlink-python/commit/388f388c958151c549d050ccc26601d5612c9ace))
 - **core:** send the metadata enums flag and keep URL credentials when the port changes ([d20b61a](https://github.com/swgoh-utils/comlink-python/commit/d20b61a066d56340614e9ebe288a570c5940965b))
 - **statcalc:** read mods and ability tiers in a legacy dict roster as a raw unit's ([6627796](https://github.com/swgoh-utils/comlink-python/commit/662779609bbe01c9d1835dc4cf58ab0760f90129))
 - **helpers:** close open web markup and reject input five helpers mishandled ([ae79015](https://github.com/swgoh-utils/comlink-python/commit/ae7901551344a66a02955c77aa8278d7eacfc8be))
-- close the minor review findings on typed responses ([11cdcda](https://github.com/swgoh-utils/comlink-python/commit/11cdcdabc735d6ea382fae2f6b55b29aa49a56bb))
-- close the review findings on typed responses ([648b4fe](https://github.com/swgoh-utils/comlink-python/commit/648b4fe7fb1d96078b1b313465293675c6893266))
-- say to pass the class when decode_as is given a string ([23d2135](https://github.com/swgoh-utils/comlink-python/commit/23d21353ff9705e3ebf5966082e4c2f10d859771))
 
 ### Docs
 
