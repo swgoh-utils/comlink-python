@@ -3,7 +3,7 @@
 Transforms raw Comlink game data responses into the dict format expected
 by ``StatCalc.set_game_data()``.  All methods are pure computation — no I/O.
 
-The output dict has six top-level keys:
+The output dict has six required top-level keys:
 
 - ``unitData``   — per-unit combat metadata (gear tiers, skills, relics, etc.)
 - ``gearData``   — equipment stat bonuses
@@ -11,6 +11,11 @@ The output dict has six top-level keys:
 - ``crTables``   — crew-rating lookup tables (plus mastery tables)
 - ``gpTables``   — galactic-power lookup tables
 - ``relicData``  — relic tier stat bonuses and growth modifiers
+
+and two optional ones, present when the raw data holds Eras and Overcharge:
+
+- ``overchargeData`` — Overcharge stat groups: per-tier stats and levels per tier
+- ``eraData``        — Era units, loaned units and the unit build at each Era level
 """
 
 from __future__ import annotations
@@ -21,7 +26,36 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from ...helpers import DataItems
+
 logger = logging.getLogger(__name__)
+
+# Collections needed to produce a full StatCalc game-data payload.
+_REQUIRED_ITEMS: int = (
+    DataItems.CATEGORY
+    | DataItems.SKILL
+    | DataItems.EQUIPMENT
+    | DataItems.XP_TABLE
+    | DataItems.STAT_PROGRESSION
+    | DataItems.STAT_MOD_SET
+    | DataItems.RELIC_TIER_DEFINITION
+    | DataItems.UNITS
+)
+
+# Eras and Overcharge, fetched with the required collections when the service serves them.
+# Comlink releases before 4.6.0 reject a request for Overcharge with HTTP 400.
+_ERA_ITEMS: int = DataItems.ERA_DEFINITION | DataItems.OVERCHARGE
+
+_NO_ERA_DATA_WARNING = (
+    "Comlink rejected the request for Era and Overcharge data (it needs Comlink 4.6.0 or later); "
+    "built game data without them, so Overcharge and loaned Era units cannot be calculated"
+)
+
+
+def _items_param(items: int) -> str:
+    # int() gives a plain numeric string regardless of Python version (IntFlag.__str__ changed in 3.11).
+    return str(int(items))
+
 
 # ---------------------------------------------------------------------------
 # Enum / constant mappings
@@ -161,7 +195,7 @@ class GameDataBuilderBase:
             stat_tables,
         )
 
-        result = {
+        result: dict[str, Any] = {
             "unitData": unit_data,
             "gearData": gear_data,
             "modSetData": mod_set_data,
@@ -169,6 +203,12 @@ class GameDataBuilderBase:
             "gpTables": gp_tables,
             "relicData": relic_data,
         }
+        if raw.get("overchargeDefinition"):
+            result["overchargeData"] = _build_overcharge_data(
+                raw["overchargeDefinition"], raw.get("overchargeStatGroup", []), raw.get("table", [])
+            )
+        if raw.get("eraDefinition"):
+            result["eraData"] = _build_era_data(raw["eraDefinition"])
         logger.info(
             "Built game data: units=%d gear=%d relics=%d",
             len(unit_data),
@@ -510,6 +550,70 @@ def _build_relic_data(
             stats[str(s.get("unitStatId", ""))] = _num(s.get("unscaledDecimalValue", 0))
         gms = dict(stat_tables.get(relic.get("relicStatTable", ""), {}))
         data[relic_id] = {"stats": stats, "gms": gms}
+    return data
+
+
+def _build_overcharge_data(
+    raw_definitions: list[dict[str, Any]],
+    raw_groups: list[dict[str, Any]],
+    raw_tables: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Build ``{statGroupId: {tierLevels: [n, ...], tiers: [{statId: value}, ...]}}``.
+
+    A stat group's tiers are filled in order: tier ``i`` takes ``tierLevels[i]`` levels, each
+    adding that tier's stats once. The level counts come from the table named by the
+    definition that lists the group, so a group no definition lists is left out.
+    """
+    tables = {t.get("id", ""): t.get("row", []) for t in raw_tables}
+    groups = {g.get("id", ""): g for g in raw_groups}
+    data: dict[str, dict[str, Any]] = {}
+    for definition in raw_definitions:
+        rows = tables.get(definition.get("levelsPerTierTableId", ""))
+        if rows is None:
+            logger.warning(
+                "Overcharge definition %s names no known levels-per-tier table; its stat groups are skipped",
+                definition.get("id", ""),
+            )
+            continue
+        tier_levels = [int(_num(r.get("value", 0))) for r in sorted(rows, key=lambda r: int(_num(r.get("key", 0))))]
+        for group_id in definition.get("statGroupId", []):
+            group = groups.get(group_id)
+            if group is None:
+                continue
+            tiers = [
+                {
+                    str(s.get("unitStatId", "")): _num(s.get("unscaledDecimalValue", 0))
+                    for s in tier.get("statProgression", {}).get("stat", {}).get("stat", [])
+                }
+                for tier in group.get("tier", [])
+            ]
+            data[group_id] = {"tierLevels": tier_levels, "tiers": tiers}
+    return data
+
+
+def _build_era_data(raw_eras: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Build ``{eraId: {units, loanedUnits, levels: {eraLevel: unit build}}}``.
+
+    Each Era level fixes the unit level, gear tier, number of filled gear slots, relic tier
+    and ability level of a unit at that level.
+    """
+    data: dict[str, dict[str, Any]] = {}
+    for era in raw_eras:
+        data[era.get("id", "")] = {
+            "units": list(era.get("eraUnitId", [])),
+            "loanedUnits": [u.get("id", "") for u in era.get("loanedUnit", [])],
+            "levels": {
+                str(row.get("level", 0)): {
+                    "unitLevel": row.get("currentUnitLevel", 1),
+                    "gear": row.get("currentGearTier", 1),
+                    "gearPieces": row.get("currentGearPieces", 0),
+                    "relic": row.get("currentRelicTier", 1),
+                    "abilityLevel": row.get("currentAbilityLevel", 0),
+                    "rarity": row.get("requiredRarity", 1),
+                }
+                for row in era.get("eraLevel", [])
+            },
+        }
     return data
 
 

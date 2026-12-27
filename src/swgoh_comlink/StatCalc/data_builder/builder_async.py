@@ -6,25 +6,19 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
-from ...helpers import DataItems
-from ._builder_base import GameDataBuilderBase
+from ...exceptions import SwgohComlinkClientError
+from ._builder_base import (
+    _ERA_ITEMS,
+    _NO_ERA_DATA_WARNING,
+    _REQUIRED_ITEMS,
+    GameDataBuilderBase,
+    _items_param,
+)
 
 if TYPE_CHECKING:
     from swgoh_comlink import SwgohComlinkAsync
 
 logger = logging.getLogger(__name__)
-
-# Collections needed to produce a full StatCalc game-data payload.
-_REQUIRED_ITEMS: int = (
-    DataItems.CATEGORY
-    | DataItems.SKILL
-    | DataItems.EQUIPMENT
-    | DataItems.XP_TABLE
-    | DataItems.STAT_PROGRESSION
-    | DataItems.STAT_MOD_SET
-    | DataItems.RELIC_TIER_DEFINITION
-    | DataItems.UNITS
-)
 
 
 class GameDataBuilderAsync(GameDataBuilderBase):
@@ -50,6 +44,10 @@ class GameDataBuilderAsync(GameDataBuilderBase):
     async def build(self) -> dict[str, Any]:
         """Fetch game data from Comlink and transform it.
 
+        Eras and Overcharge are included when the service serves them (Comlink 4.6.0 or
+        later). An older service rejects that request; the game data is then fetched and
+        built without them, and a warning is logged.
+
         The transformation is CPU-bound, so it runs in a worker thread and
         the event loop keeps running.
 
@@ -57,11 +55,15 @@ class GameDataBuilderAsync(GameDataBuilderBase):
             Dict suitable for ``StatCalcAsync(game_data=...)`` or
             ``StatCalc.set_game_data()``.
         """
-        logger.info("Fetching game data from Comlink (items=%d)", _REQUIRED_ITEMS)
-        raw = await self._client.get_game_data(
-            # Use int() to ensure a plain numeric string regardless of
-            # Python version (IntFlag.__str__ changed in 3.11).
-            items=str(int(_REQUIRED_ITEMS)),
-            include_pve_units=False,
-        )
+        logger.info("Fetching game data from Comlink (items=%d)", _REQUIRED_ITEMS | _ERA_ITEMS)
+        try:
+            raw = await self._client.get_game_data(
+                items=_items_param(_REQUIRED_ITEMS | _ERA_ITEMS), include_pve_units=False
+            )
+        except SwgohComlinkClientError as error:
+            # An older Comlink answers the unknown Overcharge bit with HTTP 400.
+            if error.status != 400:
+                raise
+            logger.warning(_NO_ERA_DATA_WARNING)
+            raw = await self._client.get_game_data(items=_items_param(_REQUIRED_ITEMS), include_pve_units=False)
         return await asyncio.to_thread(self._build_game_data, raw)
