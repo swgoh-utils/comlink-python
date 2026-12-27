@@ -14,6 +14,7 @@ Constants and plain functions that several test modules need are in ``support.py
 from __future__ import annotations
 
 import inspect
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
@@ -22,6 +23,7 @@ import pytest
 import swgoh_comlink.helpers as helpers
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink import retry as retry_module
+from tests.http_mock import HTTPMock
 from tests.unit.support import STATS_URL, URL, Client, close_client
 
 Run = Callable[..., Awaitable[Any]]
@@ -100,3 +102,10 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> dict[str, float]:
     state = {"t": 1000.0}
     monkeypatch.setattr("swgoh_comlink._base._now", lambda: state["t"])
     return state
+
+
+@pytest.fixture
+def no_era_files(http_mock: HTTPMock) -> None:
+    """Answer 404 for the Era and Overcharge files StatCalc fetches after the default gameData.json."""
+    files = re.compile(r".*/gamedata/main/(eraDefinition|overcharge\w+|table)\.json$")
+    http_mock.add_response(url=files, status_code=404, is_optional=True, is_reusable=True)

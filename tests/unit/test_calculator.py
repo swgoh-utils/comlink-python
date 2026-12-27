@@ -233,6 +233,7 @@ def test_set_game_data_rejects_missing_or_none_table(calc, game_data, key):
     assert (sc._unit_data, sc._gear_data, sc._mod_set_data, sc._cr_tables, sc._gp_tables, sc._relic_data) == before
 
 
+@pytest.mark.usefixtures("no_era_files")
 def test_game_data_is_fetched_from_github_when_not_given(monkeypatch, game_data, http_mock: HTTPMock):
     http_mock.add_response(url=StatCalc._DEFAULT_GAMEDATA_URL, json={"data": {"unitData": game_data["unitData"]}})
     loaded: list[dict[str, Any]] = []
@@ -240,7 +241,7 @@ def test_game_data_is_fetched_from_github_when_not_given(monkeypatch, game_data,
 
     StatCalc()
 
-    assert [str(r.url) for r in http_mock.get_requests()] == [StatCalc._DEFAULT_GAMEDATA_URL]
+    assert str(http_mock.get_requests()[0].url) == StatCalc._DEFAULT_GAMEDATA_URL
     assert loaded == [{"unitData": game_data["unitData"]}]  # the {"data": ...} wrapper is unwrapped
 
 

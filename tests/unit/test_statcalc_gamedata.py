@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import inspect
 import json
+import logging
 from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 import pytest
 
 from swgoh_comlink import StatCalc, StatCalcAsync
+from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import SwgohComlinkValueError
 from swgoh_comlink.StatCalc import calculator
 from tests.http_mock import HTTPMock, IteratorStream
@@ -78,6 +80,7 @@ def test_statcalc_does_not_use_urllib():
     assert [p.name for p in sources if "urllib" in p.read_text(encoding="utf-8")] == []
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_default_url_is_the_latest_main_branch(fetch: Fetch, http_mock: HTTPMock):
     assert DEFAULT_URL == "https://raw.githubusercontent.com/swgoh-utils/gamedata/main/gameData.json"
     http_mock.add_response(url=DEFAULT_URL, json={"data": {"unitData": {"X": {}}}})
@@ -91,6 +94,7 @@ async def test_game_data_url_overrides_the_default(fetch: Fetch, http_mock: HTTP
     assert await fetch(MIRROR_URL) == {"unitData": {"Y": {}}}
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_redirects_are_followed(fetch: Fetch, http_mock: HTTPMock):
     http_mock.add_response(url=DEFAULT_URL, status_code=302, headers={"Location": MIRROR_URL})
     http_mock.add_response(url=MIRROR_URL, json={"unitData": {"Z": {}}})
@@ -103,6 +107,120 @@ async def test_http_errors_still_raise_runtime_error(fetch: Fetch, http_mock: HT
 
     with pytest.raises(RuntimeError, match=f"Unable to retrieve game data from {MIRROR_URL}"):
         await fetch(MIRROR_URL)
+
+
+# ── Era and Overcharge files ─────────────────────────────────────────────
+
+# Raw game data, as the gamedata repository publishes it beside gameData.json.
+_ERA_FILES: dict[str, list[dict[str, Any]]] = {
+    "eraDefinition": [
+        {
+            "id": "ERA",
+            "eraUnitId": ["BOSSK"],
+            "loanedUnit": [{"id": "KUIIL"}],
+            "eraLevel": [
+                {
+                    "level": 1,
+                    "currentUnitLevel": 85,
+                    "currentGearTier": 10,
+                    "currentGearPieces": 0,
+                    "currentRelicTier": 1,
+                }
+            ],
+        }
+    ],
+    "overchargeDefinition": [{"id": "ERA_OC", "statGroupId": ["speed"], "levelsPerTierTableId": "levels"}],
+    "overchargeStatGroup": [
+        {
+            "id": "speed",
+            "tier": [{"statProgression": {"stat": {"stat": [{"unitStatId": 5, "unscaledDecimalValue": "500000000"}]}}}],
+        }
+    ],
+    "table": [{"id": "levels", "row": [{"key": "1", "value": "4"}]}],
+}
+_OVERCHARGED_PLAYER: dict[str, Any] = {
+    "eraStatusId": "ERA",
+    "loanedUnitEraLevel": 1,
+    "rosterUnit": [],
+    "eraUnitStatus": [],
+    "loanedEraUnitStatus": [{"unitBaseId": "KUIIL", "statGroupStatus": [{"id": "speed", "level": 3}]}],
+}
+
+
+def _file_url(name: str) -> str:
+    return DEFAULT_URL.replace("gameData", name)
+
+
+def _add_era_files(http_mock: HTTPMock, *names: str) -> None:
+    for name in names or _ERA_FILES:
+        http_mock.add_response(url=_file_url(name), json={"version": "1", "data": _ERA_FILES[name]})
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"game_data_url": DEFAULT_URL}], ids=["no url", "default url"])
+async def test_the_default_download_supports_overcharge(
+    create: Create, http_mock: HTTPMock, body: bytes, kwargs: dict[str, Any], caplog: pytest.LogCaptureFixture
+):
+    http_mock.add_response(url=DEFAULT_URL, content=body)
+    _add_era_files(http_mock)
+
+    with caplog.at_level(logging.WARNING):
+        calc = await create(**kwargs)
+
+    (loaned,) = calc.calc_era_stats(_OVERCHARGED_PLAYER)
+    assert (loaned["defId"], loaned["loaned"], loaned["level"]) == ("KUIIL", True, 85)
+    assert loaned["stats"]["overcharge"] == {"Speed": 15}
+    assert not caplog.records
+
+
+def _bad_response(http_mock: HTTPMock, url: str, kind: str) -> None:
+    if kind == "timeout":
+        http_mock.add_exception(httpx.ReadTimeout("slow"), url=url)
+    elif kind == "missing":
+        http_mock.add_response(url=url, status_code=404)
+    else:
+        http_mock.add_response(
+            url=url, text={"not json": "<html>", "no data": "{}", "wrong shape": '{"data": [1]}'}[kind]
+        )
+
+
+@pytest.mark.parametrize("kind", ["timeout", "missing", "not json", "no data", "wrong shape"])
+async def test_a_failed_era_file_leaves_only_overcharge_out(
+    create: Create, http_mock: HTTPMock, body: bytes, kind: str, caplog: pytest.LogCaptureFixture
+):
+    http_mock.add_response(url=DEFAULT_URL, content=body)
+    _add_era_files(http_mock, "eraDefinition", "overchargeDefinition", "overchargeStatGroup")
+    _bad_response(http_mock, _file_url("table"), kind)
+
+    with caplog.at_level(logging.WARNING):
+        calc = await create()
+
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+    assert "Could not load the Era and Overcharge data" in caplog.text
+    assert calc.calc_char_gp({"defId": "BOSSK", "rarity": 7, "level": 85, "gear": 13}) > 0
+    with pytest.raises(SwgohComlinkValueError, match="no Era or Overcharge tables"):
+        calc.calc_era_stats(_OVERCHARGED_PLAYER)
+
+
+async def test_era_tables_in_the_game_data_itself_win(fetch: Fetch, http_mock: HTTPMock):
+    http_mock.add_response(url=DEFAULT_URL, json={"data": {"unitData": {}, "eraData": {"OWN": {}}}})
+    _add_era_files(http_mock)
+
+    data = await fetch()
+
+    assert data["eraData"] == {"OWN": {}}
+    assert list(data["overchargeData"]) == ["speed"]
+
+
+@pytest.mark.parametrize("option", ["game_data_url", "expected_sha256"])
+async def test_a_chosen_url_or_digest_fetches_nothing_else(
+    create: Create, http_mock: HTTPMock, body: bytes, option: str
+):
+    url = MIRROR_URL if option == "game_data_url" else DEFAULT_URL
+    http_mock.add_response(url=url, content=body)
+
+    await create(**{option: MIRROR_URL if option == "game_data_url" else _sha256(body)})
+
+    assert [str(r.url) for r in http_mock.get_requests()] == [url]
 
 
 # ── Size cap ─────────────────────────────────────────────────────────────
@@ -131,6 +249,7 @@ async def test_oversized_body_raises_before_it_is_fully_read(fetch: Fetch, http_
     assert len(served) < total_chunks
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_body_at_the_cap_loads(fetch: Fetch, http_mock: HTTPMock, small_cap: int):
     payload = json.dumps({"unitData": {}}).encode()
     http_mock.add_response(url=DEFAULT_URL, content=payload.ljust(small_cap))

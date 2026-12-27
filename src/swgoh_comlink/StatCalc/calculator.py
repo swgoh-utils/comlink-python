@@ -22,11 +22,15 @@ from ._datacron import STAT_PERCENT_OF_BASE as _MOD_STAT_PERCENT_OF_BASE
 from ._datacron import STAT_SPLITS as _MOD_STAT_SPLITS
 from ._datacron import resolve_datacron_stats
 from ._overcharge import resolve_overcharge_stats
+from .data_builder._builder_base import _build_era_tables
 
 # Largest game data body accepted, counted after any Content-Encoding is decoded
 # (gameData.json is about 1.6 MB).
 _MAX_GAMEDATA_BYTES = 64 * 1024 * 1024
 _GAMEDATA_TIMEOUT = 30.0
+# Collections published beside gameData.json, as raw game data, that the Era and Overcharge tables are
+# built from. gameData.json itself has neither table.
+_ERA_COLLECTIONS: tuple[str, ...] = ("eraDefinition", "overchargeDefinition", "overchargeStatGroup", "table")
 # How many unknown definition ids calc_roster_stats names in its warning.
 _UNKNOWN_UNITS_SHOWN = 5
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
@@ -51,7 +55,8 @@ _LOANED_UNIT_RARITY = 7
 _SIDE_BUCKETS: tuple[str, ...] = ("datacron", "overcharge")
 
 _NO_OVERCHARGE_TABLES = (
-    "The game data has no Overcharge tables; build it with GameDataBuilder from Comlink 4.6.0 or later"
+    "The game data has no Overcharge tables; use the game data StatCalc downloads by default, "
+    "or build it with GameDataBuilder from Comlink 4.6.0 or later"
 )
 
 # 10 ** digits for the precisions StatCalc._floor is called with.
@@ -267,19 +272,27 @@ class _GameDataDownload:
         return json.loads(self._body.decode("utf-8"))
 
 
+def _era_tables(downloads: Mapping[str, _GameDataDownload]) -> dict[str, Any]:
+    """Build the Era and Overcharge tables from *downloads*, keyed by collection name."""
+    return _build_era_tables({name: download.parse()["data"] for name, download in downloads.items()})
+
+
 class StatCalc:
     """SWGOH stat calculator
 
     Args:
         game_data: Optional preloaded game data payload. If omitted, the
             calculator fetches the latest payload from the swgoh-utils
-            GitHub game data repository.
+            GitHub game data repository, with the Era and Overcharge data
+            published beside it.
         game_data_url: Keyword-only. URL to fetch the game data from instead
             of the latest ``main`` of swgoh-utils/gamedata, such as a mirror
-            or a fork. Only used when *game_data* is omitted.
+            or a fork. Only used when *game_data* is omitted. Only this one
+            file is fetched, so Overcharge needs it to hold those tables.
         expected_sha256: Keyword-only. Hex SHA-256 digest the fetched body
             must match; checked before parsing. Only used when *game_data*
-            is omitted.
+            is omitted. As the digest covers one file, no other is fetched:
+            the Era and Overcharge data is left out.
     """
 
     _FIXED_GAME_STYLE = True
@@ -348,8 +361,9 @@ class StatCalc:
         Args:
             game_data: Game data payload containing unit, gear, CR, GP, relic,
                 and mod set tables, and optionally the ``overchargeData`` and
-                ``eraData`` tables :class:`GameDataBuilder` adds, which
-                Overcharge and :meth:`calc_era_stats` need.
+                ``eraData`` tables, which Overcharge and :meth:`calc_era_stats`
+                need. The default download and :class:`GameDataBuilder` provide
+                them; ``gameData.json`` alone does not.
 
         Raises:
             SwgohComlinkValueError: A required table is missing or ``None``. The
@@ -616,8 +630,8 @@ class StatCalc:
 
         Each of the player's own Era units (`eraUnitStatus`) also gets an
         `overcharge` stat bucket holding what its Overcharge adds, as in
-        :meth:`calc_char_stats`, if the game data has the Overcharge tables
-        :class:`GameDataBuilder` adds. Without them, or in a subclass whose
+        :meth:`calc_char_stats`, if the game data has the Overcharge tables, as
+        the default download and :class:`GameDataBuilder` provide. Without them, or in a subclass whose
         `calc_roster_stats` or `calc_char_stats` does not accept `overcharge`, the
         bucket is left out, and a warning is logged once if a player has
         Overcharge. Loaned units are not part of the roster: :meth:`calc_era_stats`
@@ -771,7 +785,8 @@ class StatCalc:
         data = self._tables()
         if not data.eras or not data.overcharge_groups:
             raise SwgohComlinkValueError(
-                "The game data has no Era or Overcharge tables; build it with GameDataBuilder from Comlink 4.6.0 or later"
+                "The game data has no Era or Overcharge tables; use the game data StatCalc downloads by default, "
+                "or build it with GameDataBuilder from Comlink 4.6.0 or later"
             )
         player = cast(dict[str, Any], player)
         current_era = player.get("eraStatusId")
@@ -901,25 +916,62 @@ class StatCalc:
     @classmethod
     def _fetch_game_data_from_github(cls, url: str | None = None, expected_sha256: str | None = None) -> dict[str, Any]:
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
+        with_era_tables = cls._fetches_era_tables(url, expected_sha256)
         _warn_legacy_backend()
-        download = _GameDataDownload(url, expected_sha256)
         try:
             cls._LOGGER.info("Fetching game data from %s", url)
-            with (
-                httpx.Client(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client,
-                client.stream("GET", url) as response,
-            ):
-                response.raise_for_status()
-                for chunk in response.iter_bytes():
-                    download.feed(chunk)
-            payload = download.parse()
+            with httpx.Client(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client:
+                payload = cls._download(client, url, expected_sha256).parse()
+                era_tables = cls._fetch_era_tables(client) if with_era_tables else {}
         except SwgohComlinkValueError:
             raise
         except Exception as exc:
             cls._LOGGER.exception("Failed to fetch game data from %s", url)
             raise RuntimeError(f"Unable to retrieve game data from {url}") from exc
 
-        return cls._normalize_game_data_payload(payload)
+        return {**era_tables, **cls._normalize_game_data_payload(payload)}
+
+    @staticmethod
+    def _download(client: httpx.Client, url: str, expected_sha256: str | None = None) -> _GameDataDownload:
+        """Download *url* within the size cap, without parsing it."""
+        download = _GameDataDownload(url, expected_sha256)
+        with client.stream("GET", url) as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                download.feed(chunk)
+        return download
+
+    @classmethod
+    def _fetch_era_tables(cls, client: httpx.Client) -> dict[str, Any]:
+        """Download and build the Era and Overcharge tables, or return none of them if that fails."""
+        try:
+            return _era_tables({name: cls._download(client, url) for name, url in cls._era_collection_urls().items()})
+        except Exception as exc:
+            cls._warn_no_era_tables(exc)
+            return {}
+
+    @classmethod
+    def _fetches_era_tables(cls, url: str, expected_sha256: str | None) -> bool:
+        """Whether to fetch the Era and Overcharge collections as well as the game data.
+
+        Only with the default download: another host may not serve them, and a caller who gives a digest
+        asks for nothing but the bytes it covers.
+        """
+        return url == cls._DEFAULT_GAMEDATA_URL and expected_sha256 is None
+
+    @classmethod
+    def _era_collection_urls(cls) -> dict[str, str]:
+        base = cls._DEFAULT_GAMEDATA_URL.rpartition("/")[0]
+        return {name: f"{base}/{name}.json" for name in _ERA_COLLECTIONS}
+
+    @classmethod
+    def _warn_no_era_tables(cls, exc: Exception) -> None:
+        # Not an error: every other calculation works without these tables.
+        cls._LOGGER.warning(
+            "Could not load the Era and Overcharge data (%s: %s); Overcharge and Era units cannot be calculated",
+            type(exc).__name__,
+            exc,
+        )
 
     @staticmethod
     def _normalize_game_data_payload(payload: dict[str, Any]) -> dict[str, Any]:

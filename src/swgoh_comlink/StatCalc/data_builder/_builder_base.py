@@ -203,12 +203,7 @@ class GameDataBuilderBase:
             "gpTables": gp_tables,
             "relicData": relic_data,
         }
-        if raw.get("overchargeDefinition"):
-            result["overchargeData"] = _build_overcharge_data(
-                raw["overchargeDefinition"], raw.get("overchargeStatGroup", []), raw.get("table", [])
-            )
-        if raw.get("eraDefinition"):
-            result["eraData"] = _build_era_data(raw["eraDefinition"])
+        result |= _build_era_tables(raw)
         logger.info(
             "Built game data: units=%d gear=%d relics=%d",
             len(unit_data),
@@ -551,6 +546,18 @@ def _build_relic_data(
         gms = dict(stat_tables.get(relic.get("relicStatTable", ""), {}))
         data[relic_id] = {"stats": stats, "gms": gms}
     return data
+
+
+def _build_era_tables(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Build the optional ``overchargeData`` and ``eraData`` tables, each only if *raw* has its collection."""
+    result: dict[str, Any] = {}
+    if raw.get("overchargeDefinition"):
+        result["overchargeData"] = _build_overcharge_data(
+            raw["overchargeDefinition"], raw.get("overchargeStatGroup", []), raw.get("table", [])
+        )
+    if raw.get("eraDefinition"):
+        result["eraData"] = _build_era_data(raw["eraDefinition"])
+    return result
 
 
 def _build_overcharge_data(

@@ -418,6 +418,7 @@ async def test_a_cancelled_queued_call_never_runs(
 # ── setup off the loop ───────────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_create_parses_and_builds_off_the_loop(
     monkeypatch: pytest.MonkeyPatch, http_mock: HTTPMock, game_data: dict[str, Any]
 ) -> None:
@@ -444,6 +445,7 @@ async def test_create_parses_and_builds_off_the_loop(
     assert threading.current_thread() not in threads.values()
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_create_warns_about_the_legacy_backend_at_the_callers_line(
     monkeypatch: pytest.MonkeyPatch, http_mock: HTTPMock, game_data: dict[str, Any]
 ) -> None:

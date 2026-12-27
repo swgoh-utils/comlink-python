@@ -18,7 +18,14 @@ from .._http import httpx
 from .._modelguard import rejects_models
 from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkTypeError, SwgohComlinkValueError
-from .calculator import _ACTIVE_CALL, _GAMEDATA_TIMEOUT, StatCalc, _check_fetch_options, _GameDataDownload
+from .calculator import (
+    _ACTIVE_CALL,
+    _GAMEDATA_TIMEOUT,
+    StatCalc,
+    _check_fetch_options,
+    _era_tables,
+    _GameDataDownload,
+)
 
 # Worker threads are named "<prefix>_<n>".
 _THREAD_NAME_PREFIX = "swgoh-statcalc"
@@ -279,7 +286,8 @@ class StatCalcAsync(StatCalc):
         """Factory method to create a :class:`StatCalcAsync` instance.
 
         If *game_data* is ``None``, the latest payload is fetched
-        asynchronously from the swgoh-utils GitHub repository. Parsing the
+        asynchronously from the swgoh-utils GitHub repository, with the Era
+        and Overcharge data published beside it. Parsing the
         download and building the calculator's tables run in a worker thread,
         so the event loop keeps running.
 
@@ -287,7 +295,11 @@ class StatCalcAsync(StatCalc):
             game_data: Optional pre-loaded game data payload.
             game_data_url: URL to fetch the game data from when *game_data* is
                 omitted. Defaults to the latest ``main`` of swgoh-utils/gamedata.
-            expected_sha256: Hex SHA-256 digest the fetched body must match.
+                Only this one file is fetched, so Overcharge needs it to hold
+                those tables.
+            expected_sha256: Hex SHA-256 digest the fetched body must match. As
+                it covers one file, no other is fetched: the Era and Overcharge
+                data is left out.
             max_workers: Number of worker threads for the ``acalc_*`` methods,
                 or ``None`` for the default (see the class docstring). Passed
                 to ``cls`` only when given: on a subclass whose ``__init__``
@@ -496,21 +508,41 @@ class StatCalcAsync(StatCalc):
         """Fetch game data from GitHub asynchronously using httpx2, parsing it in a worker thread."""
         _warn_legacy_backend()
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
-        download = _GameDataDownload(url, expected_sha256)
+        with_era_tables = cls._fetches_era_tables(url, expected_sha256)
         try:
             cls._LOGGER.info("Fetching game data from %s", url)
-            async with (
-                httpx.AsyncClient(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client,
-                client.stream("GET", url) as response,
-            ):
-                response.raise_for_status()
-                async for chunk in response.aiter_bytes():
-                    download.feed(chunk)
-            payload = await asyncio.to_thread(download.parse)
+            async with httpx.AsyncClient(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client:
+                download = await cls._async_download(client, url, expected_sha256)
+                payload = await asyncio.to_thread(download.parse)
+                era_tables = await cls._async_fetch_era_tables(client) if with_era_tables else {}
         except SwgohComlinkValueError:
             raise
         except Exception as exc:
             cls._LOGGER.exception("Failed to fetch game data from %s", url)
             raise RuntimeError(f"Unable to retrieve game data from {url}") from exc
 
-        return cls._normalize_game_data_payload(payload)
+        return {**era_tables, **cls._normalize_game_data_payload(payload)}
+
+    @staticmethod
+    async def _async_download(
+        client: httpx.AsyncClient, url: str, expected_sha256: str | None = None
+    ) -> _GameDataDownload:
+        """Download *url* within the size cap, without parsing it."""
+        download = _GameDataDownload(url, expected_sha256)
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            async for chunk in response.aiter_bytes():
+                download.feed(chunk)
+        return download
+
+    @classmethod
+    async def _async_fetch_era_tables(cls, client: httpx.AsyncClient) -> dict[str, Any]:
+        """Download and build the Era and Overcharge tables, or return none of them if that fails."""
+        try:
+            downloads = {
+                name: await cls._async_download(client, url) for name, url in cls._era_collection_urls().items()
+            }
+            return await asyncio.to_thread(_era_tables, downloads)
+        except Exception as exc:
+            cls._warn_no_era_tables(exc)
+            return {}

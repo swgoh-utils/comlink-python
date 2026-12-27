@@ -12,15 +12,13 @@ Demonstrates:
   3. Reading Overcharge from `calc_player_stats`, beside the rest of the roster
   4. Telling a loaned unit from the player's roster copy of the same character
 
-Needs a running Comlink service, 4.6.0 or later: the game data must be built from it
-with GameDataBuilder, as the gameData.json that StatCalc downloads from GitHub by
-default has no Era or Overcharge tables.
+The game data is downloaded from GitHub. The player comes from a running Comlink service.
 """
 
-from swgoh_comlink import GameDataBuilder, StatCalc, SwgohComlink
+from swgoh_comlink import StatCalc, SwgohComlink
 
 comlink = SwgohComlink()
-calc = StatCalc(game_data=GameDataBuilder(comlink).build())
+calc = StatCalc()  # fetches game data from GitHub, Era and Overcharge data included
 player = comlink.get_player(allycode=314927874)
 
 

@@ -261,6 +261,7 @@ async def test_builder_raises_other_client_errors(builder_class: type, client_mo
 _GITHUB_URL = StatCalcAsync._DEFAULT_GAMEDATA_URL
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_fetch_rejects_an_unsupported_payload(http_mock: HTTPMock):
     http_mock.add_response(url=_GITHUB_URL, json={"bad": 1})
 

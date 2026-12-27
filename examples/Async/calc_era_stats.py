@@ -16,22 +16,20 @@ Demonstrates:
 Each `acalc_*` method runs the matching `calc_*` method in a worker thread, so the
 event loop keeps running.
 
-Needs a running Comlink service, 4.6.0 or later: the game data must be built from it
-with GameDataBuilder, as the gameData.json that StatCalc downloads from GitHub by
-default has no Era or Overcharge tables.
+The game data is downloaded from GitHub. The player comes from a running Comlink service.
 """
 
 import asyncio
 
-from swgoh_comlink import GameDataBuilderAsync, StatCalcAsync, SwgohComlinkAsync
+from swgoh_comlink import StatCalcAsync, SwgohComlinkAsync
 from swgoh_comlink.wire import PlayerProfile
 
 
 async def main() -> None:
     async with SwgohComlinkAsync() as comlink:
-        game_data = await GameDataBuilderAsync(comlink).build()
         player = await comlink.get_player(allycode=314927874)
-    async with StatCalcAsync(game_data=game_data) as calc:
+    # Fetches game data from GitHub, Era and Overcharge data included.
+    async with await StatCalcAsync.create() as calc:
         await show(calc, player)
 
 

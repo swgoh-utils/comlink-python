@@ -39,6 +39,8 @@ The `game_data` parameter accepts what `GameDataBuilder.build()` returns, or the
 of `gameData.json` from the [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata)
 repository. Pass `payload["data"]`, not the whole file, which also has a `version` key.
 
+### The default download
+
 When `game_data` is omitted, the calculator downloads the latest `gameData.json`
 from the `main` branch of that repository over `httpx2` (sync and async alike). HTTPS certificates are checked
 against the operating system's trust store; see
@@ -52,6 +54,17 @@ raises `SwgohComlinkValueError`. The keyword-only options apply only to that dow
   `SwgohComlinkValueError` if they do not match.
 
 Passing either option together with `game_data` raises `SwgohComlinkValueError`.
+
+`gameData.json` has no Era or Overcharge tables. The default download therefore also fetches
+four small files from the same repository, `eraDefinition.json`, `overchargeDefinition.json`,
+`overchargeStatGroup.json` and `table.json`, and builds the tables as `GameDataBuilder` does.
+
+- If one of them cannot be fetched or read, the calculator logs a `WARNING` and works without
+  Overcharge. Only a failure to fetch `gameData.json` raises.
+- With `game_data_url` set to another URL, or with `expected_sha256`, only the one file is
+  fetched: another host may not serve the others, and the digest does not cover them. To use
+  Overcharge then, host a file that includes the `eraData` and `overchargeData` tables, such as
+  the saved result of `GameDataBuilder(comlink).build()`.
 
 ## Usage Examples
 
@@ -208,10 +221,10 @@ reads it from the player and adds an `overcharge` bucket to each of the player's
 units:
 
 ```python
-from swgoh_comlink import GameDataBuilder, StatCalc, SwgohComlink
+from swgoh_comlink import StatCalc, SwgohComlink
 
 comlink = SwgohComlink()
-calc = StatCalc(game_data=GameDataBuilder(comlink).build())
+calc = StatCalc()
 player = comlink.get_player(allycode=314927874)
 
 for unit in calc.calc_player_stats(player)["rosterUnit"]:
@@ -219,18 +232,17 @@ for unit in calc.calc_player_stats(player)["rosterUnit"]:
         print(unit["definitionId"], unit["stats"]["final"], unit["stats"]["overcharge"])
 ```
 
-!!! important "Overcharge needs game data built from Comlink"
-    Build the game data with `GameDataBuilder` from Comlink 4.6.0 or later. The one file that
-    `StatCalc()` downloads by default, `gameData.json` in the
-    [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata) repository, has no Era or
-    Overcharge tables (checked on 2026-12-26). With it, `calc_player_stats` leaves the bucket
-    out and logs one warning, and `calc_era_stats` raises `SwgohComlinkValueError`.
+!!! important "Game data for Overcharge"
+    Overcharge and `calc_era_stats` need the Era and Overcharge tables. Two sources have them:
 
-    The repository does publish the game's raw Era and Overcharge collections, in separate
-    files such as `eraDefinition.json`, `overchargeDefinition.json` and
-    `overchargeStatGroup.json`. `StatCalc` does not download those, and does not accept them as
-    they are: `GameDataBuilder` builds its tables from the same collections, fetched from
-    Comlink.
+    - **The default download.** `StatCalc()` and `await StatCalcAsync.create()` build them from
+      files published beside `gameData.json` (see [the download](#the-default-download)).
+    - **`GameDataBuilder`**, from Comlink 4.6.0 or later.
+
+    `gameData.json` alone does not have them, so neither does a calculator given only that file
+    through `game_data`, `game_data_url` or `expected_sha256`. Without the tables,
+    `calc_player_stats` leaves the bucket out and logs one warning, and `calc_era_stats` raises
+    `SwgohComlinkValueError`.
 
 If you have only the roster, pass the statuses along:
 
@@ -340,7 +352,7 @@ collection and count in full, mods included. So:
 - `calc_roster_stats` and `calc_char_stats` have no player to read `eraUnitStatus` from, so
   every unit they calculate carries `gp`.
 
-Leaving `gp` out needs no Era tables, so it works with the default `gameData.json` too.
+Leaving `gp` out needs no Era tables, so it works with `gameData.json` alone.
 
 ## Result shape
 
@@ -521,7 +533,7 @@ not calculate the same unit or player at the same time. See
 
 ## GameDataBuilder / GameDataBuilderAsync
 
-Instead of fetching game data from a static GitHub file, you can build it
+Instead of downloading the published game data from GitHub, you can build it
 dynamically from a running Comlink service.
 
 ### Sync

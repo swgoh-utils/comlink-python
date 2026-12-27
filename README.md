@@ -125,7 +125,7 @@ Both clients accept the same constructor parameters and support connection pooli
 
 ### Building game data from Comlink
 
-Instead of fetching a static `gameData.json` from GitHub, you can build game data
+Instead of downloading the published game data from GitHub, you can build game data
 dynamically from a running Comlink service using `GameDataBuilder` / `GameDataBuilderAsync`:
 
 ```python
@@ -177,13 +177,13 @@ print(unit["gp"])     # galactic power
 
 ### Era units, loaned units and Overcharge
 
-Overcharge needs game data built from Comlink 4.6.0 or later:
+The game data `StatCalc()` downloads by default covers Overcharge, as does game data built by `GameDataBuilder` from Comlink 4.6.0 or later:
 
 ```python
-from swgoh_comlink import GameDataBuilder, StatCalc, SwgohComlink
+from swgoh_comlink import StatCalc, SwgohComlink
 
 comlink = SwgohComlink()
-calc = StatCalc(game_data=GameDataBuilder(comlink).build())
+calc = StatCalc()
 player = comlink.get_player(allycode=314927874)
 
 # The roster: the player's own Era units also get stats["overcharge"]
