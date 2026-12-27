@@ -24,8 +24,10 @@ Unlike the basic streaming_guild_roster.py example, this version:
 import argparse
 import asyncio
 import time
+from collections.abc import Mapping
+from typing import Any
 
-from swgoh_comlink import SwgohComlinkAsync
+from swgoh_comlink import SwgohComlinkAsync, wire
 from swgoh_comlink.exceptions import SwgohComlinkException
 
 # ---------------------------------------------------------------------------
@@ -90,7 +92,7 @@ def is_allycode(identifier: str) -> bool:
     return identifier.isdigit()
 
 
-def extract_gp(player: dict) -> int:
+def extract_gp(player: wire.PlayerProfile) -> int:
     """Extract galactic power from a player profile dict."""
     for stat in player.get("profileStat", []):
         if stat.get("nameKey") == "STAT_GALACTIC_POWER_ACQUIRED_NAME":
@@ -98,7 +100,7 @@ def extract_gp(player: dict) -> int:
     return 0
 
 
-def validate_player_response(data: dict, debug: bool = False) -> bool:
+def validate_player_response(data: Mapping[str, Any], debug: bool = False) -> bool:
     """Validate that the response contains expected player data keys."""
     if not isinstance(data, dict):
         if debug:
@@ -120,7 +122,7 @@ async def fetch_member(
     max_retries: int,
     verbose: bool = False,
     debug: bool = False,
-) -> dict | None:
+) -> wire.PlayerProfile | None:
     """
     Fetch a single guild member's profile with retry logic.
 
@@ -210,7 +212,8 @@ async def main():
         if debug:
             print(f"{DIM}[debug] Guild lookup took {time.perf_counter() - guild_start:.2f}s{RESET}")
 
-        guild_name = guild.get("profile", {}).get("name", guild.get("name", "Unknown"))
+        profile = guild.get("profile")  # an object the service may send as null
+        guild_name = profile["name"] if profile else "Unknown"
         members = guild.get("member", [])
         member_ids = [m.get("playerId") for m in members if m.get("playerId")]
         total = len(member_ids)
@@ -219,7 +222,7 @@ async def main():
         print(f"Fetching {total} member profiles (max {args.retries} retries each)...\n")
 
         # Step 3: Fetch all members concurrently using TaskGroup
-        results: list[dict | None] = []
+        results: list[wire.PlayerProfile | None] = []
         overall_start = time.perf_counter()
 
         async with asyncio.TaskGroup() as tg:

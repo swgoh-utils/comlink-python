@@ -7,6 +7,7 @@ These examples use the `SwgohComlinkAsync` async client. All methods must be `aw
 | File | Description |
 |------|-------------|
 | `calc_datacron_stats.py` | Apply a datacron to a roster and combine it with `final` stats |
+| `calc_era_stats.py` | Calculate a player's own Era units and loaned units with Overcharge, as in Era Arena and the Coliseum, and compare loaned units with the roster copies |
 | `calc_stats_local.py` | Calculate character stats locally using `StatCalcAsync` |
 | `get_events.py` | Retrieve current game events with timestamps and status |
 | `get_gac_brackets.py` | Scan GAC brackets for a league and search for a player (parallel batches) |
@@ -21,6 +22,7 @@ These examples use the `SwgohComlinkAsync` async client. All methods must be `aw
 | `get_player.py` | Get a player's full profile including roster |
 | `get_player_arena_profile.py` | Get a player's arena/PvP profile |
 | `search_for_guilds.py` | Search for guilds by name or criteria |
+| `typed_responses.py` | Read responses as typed dictionaries, generated models or your own types |
 | `concurrent_requests.py` | Fetch multiple players in parallel with `asyncio.gather()` |
 | `streaming_guild_roster.py` | Fetch all guild members concurrently with `asyncio.TaskGroup` |
 | `streaming_guild_roster_advanced.py` | Production-quality guild roster fetch with CLI args, retry logic, and debug output |

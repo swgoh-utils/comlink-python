@@ -638,3 +638,66 @@ warning, and runs on `httpx2` only.
 | `DataItems.SEGMENT2` value | `68717379584` | `1125968624222208` (server-aligned) |
 | `DataItems.SEGMENT4` value | `281200098803712` | `7881024469991424` (server-aligned) |
 | `get_game_data(items=)` values | Any bitmask | Any bitmask from 1 to 2<sup>53</sup> − 1, or `-1` |
+
+## 12. Typed responses
+
+The release after v2.10 adds [typed responses](typed-responses.md). Nothing changes at runtime:
+every method returns the same dictionary as before. What changes is how eleven methods are
+annotated, from `dict[str, Any]` to the `TypedDict` of their response in `swgoh_comlink.wire`,
+so a type checker can report code that passed before. They are `get_player()`,
+`get_player_arena()`, `get_guild()`, `get_guilds_by_name()`, `get_guilds_by_criteria()`,
+`get_leaderboard()`, `get_guild_leaderboard()`, `get_events()`, `get_game_metadata()`,
+`get_game_data()` and `get_segmented_content()`.
+
+| A type checker reports | Why | What to do |
+|------------------------|-----|------------|
+| A function of yours annotated `dict` or `dict[str, Any]` does not accept the value from one of those methods. | A `TypedDict` is not a `dict[str, Any]` to a type checker. | Annotate the parameter with the `wire` type, or with `collections.abc.Mapping[str, Any]` if the function only reads it. |
+| A function of yours annotated `list[dict[str, Any]]` does not accept a list out of a response, such as `game_data["units"]`. | The list now holds `TypedDict`s. | Annotate the parameter with the `wire` type, such as `list[wire.UnitDef]`, or with `collections.abc.Sequence[Mapping[str, Any]]` if the function only reads it. |
+| An assignment such as `player["myNote"] = ...` is an unknown key. | A `TypedDict` has only the keys Comlink sends. | Copy the response first: `plain: dict[str, Any] = dict(player)`. |
+| `unit["stats"]` or `unit["gp"]` is an unknown key, on a unit you passed to the calculator. | The calculator adds those keys; Comlink's response does not have them. | Read them from the value the calculator returns: `calculated = calc.calc_char_stats(unit)`. |
+| `guild["profile"]["name"]`: the object can be `None`. | Comlink sends `null` for a nested object that is not set. | Check it first: `profile = guild["profile"]`, then `profile["name"] if profile else ...`. |
+| An override of `calc_player_stats()`, `calc_char_stats()`, `calc_ship_stats()`, `calc_char_gp()`, `calc_ship_gp()` or their `acalc_` counterparts is incompatible. | Those methods now also accept the `wire` types, so an override that takes only `dict[str, Any]` accepts less than the method it replaces. | Give the override the same parameter annotations as the method. |
+
+Calls with `enums=True` are still annotated as plain dictionaries, and so is
+`get_game_data(strip_empty=True)`. The other `get_` methods are annotated as before; see
+[Which methods have typed responses](typed-responses.md#which-methods-have-typed-responses).
+
+The library's own functions take the typed values without a cast: see
+[If your type checker now reports errors](typed-responses.md#if-your-type-checker-now-reports-errors).
+To find these reports in your own code, and the code a type checker does not reach until you
+annotate it, see
+[Checking your code with a type checker](typed-responses.md#checking-your-code-with-a-type-checker).
+
+### Helper function parameters
+
+The helper functions that read a response are annotated to accept the typed values. A
+parameter that was `list[dict[str, Any]]` is now `Sequence[Mapping[str, Any]]`, and one that was
+`dict[str, Any]` is now `Mapping[str, Any]`. Every call that type-checked before still does,
+and at runtime the functions still require lists of dictionaries.
+
+`get_playable_units()` and `get_current_datacron_sets()` return some of the records they are
+given. They are now annotated as returning a list of the type they were given, so plain
+dictionaries in give `list[dict[str, Any]]` out, as before.
+
+### `_request()`, `_send()` and `_post()`
+
+These only matter if you subclass a client and override them. Each gained a keyword-only
+`decode` argument, the function that turns the response body into the value `decode_as` asked
+for, and each is now annotated as returning `Any`:
+
+```diff
+  def _request(
+      self,
+      method: str = "POST",
+      endpoint: str | None = None,
+      payload: dict | list | None = None,
+      stats: bool = False,
+      timeout: float | None = None,
++     *,
++     decode: Callable[[bytes], Any] | None = None,
+- ) -> dict | list:
++ ) -> Any:
+```
+
+An override must accept `decode` and pass it on. One that does not raises `TypeError`, because
+the clients pass the argument even on a call that does not use `decode_as`.

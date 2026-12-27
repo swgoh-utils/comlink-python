@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -18,9 +18,7 @@ import pytest
 from swgoh_comlink import CachedEnums, SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink._http import httpx
 from tests.http_mock import HTTPMock
-
-Client = SwgohComlink | SwgohComlinkAsync
-Call = Callable[..., Awaitable[Any]]
+from tests.unit.support import Call, Client
 
 BASE_URL = "http://localhost:3000"
 ENUMS_URL = f"{BASE_URL}/enums"
@@ -37,18 +35,6 @@ def _requests(http_mock: HTTPMock, url: str) -> int:
 
 
 # ── Cache rules (both clients) ───────────────────────────────────────────
-
-
-async def test_first_call_populates_the_cache(comlink: Client, call: Call, http_mock: HTTPMock):
-    http_mock.add_response(url=METADATA_URL, json=_metadata("game-v1"))
-    http_mock.add_response(url=ENUMS_URL, json=ENUMS)
-    assert comlink.enums is None and comlink.enums_version is None
-
-    result = await call(comlink, "get_enums")
-
-    assert result == ENUMS
-    assert comlink.enums is result
-    assert comlink.enums_version == "game-v1"
 
 
 async def test_repeat_calls_are_served_from_the_cache(comlink: Client, call: Call, http_mock: HTTPMock):
@@ -148,15 +134,18 @@ async def test_unknown_version_fetches_without_caching(
 # ── One record for the response and its version (both clients) ───────────
 
 
-async def test_enums_cache_holds_the_response_with_its_version(comlink: Client, call: Call, http_mock: HTTPMock):
+async def test_first_call_caches_the_response_with_its_version(comlink: Client, call: Call, http_mock: HTTPMock):
     http_mock.add_response(url=METADATA_URL, json=_metadata("game-v1"))
     http_mock.add_response(url=ENUMS_URL, json=ENUMS)
     assert comlink.enums_cache == CachedEnums()
+    assert comlink.enums is None and comlink.enums_version is None
 
     result = await call(comlink, "get_enums")
 
+    assert result == ENUMS
     assert comlink.enums_cache == CachedEnums(enums=result, version="game-v1")
     assert comlink.enums_cache.enums is result is comlink.enums
+    assert comlink.enums_version == "game-v1"
 
 
 async def test_a_refetch_never_shows_the_new_response_with_the_old_version(

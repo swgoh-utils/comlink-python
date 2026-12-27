@@ -13,6 +13,10 @@ Helpers that read game data take collections, not a client. The
 [table in Fetching Game Data](../game-data.md#which-collections-each-helper-needs) lists the
 `DataItems` members to request for each one.
 
+Helpers that read a response take the dictionaries a client returns, typed or plain. Given a
+`decode_as` model or a list of them, they raise `SwgohComlinkTypeError` naming the argument. See
+[Models, `StatCalc` and the helpers](../typed-responses.md#models-statcalc-and-the-helpers).
+
 ### Sync and async clients
 
 Helpers that make requests take a client as their first argument. Each one has an `async_` twin,

@@ -9,22 +9,15 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from swgoh_comlink import StatCalc
 from swgoh_comlink.StatCalc.calculator import _int_keyed_mod_gp
+from tests.unit.support import unit_def_id
 
-_PLAYER_FILE = Path(__file__).resolve().parent.parent / "resources" / "example-player.json"
 _RESULT_KEYS = ("stats", "gp")
-
-
-@pytest.fixture(scope="module")
-def player() -> dict[str, Any]:
-    return json.loads(_PLAYER_FILE.read_text())
 
 
 @pytest.fixture(scope="module")
@@ -41,14 +34,10 @@ def _int_keyed(value: Any) -> Any:
     return value
 
 
-def _def_id(unit: dict[str, Any]) -> str:
-    return unit["definitionId"].split(":")[0]
-
-
 def _normalized(raw: dict[str, Any]) -> dict[str, Any]:
     """The normalized (``defId``) form of a raw Comlink roster unit."""
     return {
-        "defId": _def_id(raw),
+        "defId": unit_def_id(raw),
         "rarity": raw["currentRarity"],
         "level": raw["currentLevel"],
         "gear": raw.get("currentTier"),
@@ -65,7 +54,7 @@ def _without_results(unit: dict[str, Any]) -> dict[str, Any]:
 
 
 def _crewed_ship(game_data: dict[str, Any], player: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    roster = {_def_id(u): u for u in player["rosterUnit"]}
+    roster = {unit_def_id(u): u for u in player["rosterUnit"]}
     for def_id, unit in roster.items():
         meta = game_data["unitData"].get(def_id, {})
         if meta.get("combatType") == 2 and meta.get("crew") and all(c in roster for c in meta["crew"]):

@@ -6,22 +6,14 @@ Uses tests/resources/example-player.json with the shared ``game_data`` fixture, 
 from __future__ import annotations
 
 import copy
-import json
 import logging
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from swgoh_comlink import StatCalc, StatCalcAsync
 from swgoh_comlink.exceptions import SwgohComlinkValueError
-
-_PLAYER_FILE = Path(__file__).resolve().parent.parent / "resources" / "example-player.json"
-
-
-@pytest.fixture(scope="module")
-def player() -> dict[str, Any]:
-    return json.loads(_PLAYER_FILE.read_text())
+from tests.unit.support import unit_def_id
 
 
 @pytest.fixture(scope="module")
@@ -29,19 +21,15 @@ def calc(game_data: dict[str, Any]) -> StatCalc:
     return StatCalc(game_data=game_data)
 
 
-def _def_id(unit: dict[str, Any]) -> str:
-    return unit["definitionId"].split(":")[0]
-
-
 def _crewed_ship(
     roster: list[dict[str, Any]], unit_data: dict[str, Any]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Return a deep-copied ship and its raw crew, straight from the roster."""
     for unit in roster:
-        crew_ids = unit_data.get(_def_id(unit), {}).get("crew", [])
-        if unit_data.get(_def_id(unit), {}).get("combatType") != 2 or not crew_ids:
+        crew_ids = unit_data.get(unit_def_id(unit), {}).get("crew", [])
+        if unit_data.get(unit_def_id(unit), {}).get("combatType") != 2 or not crew_ids:
             continue
-        crew = [copy.deepcopy(c) for c in roster if _def_id(c) in crew_ids]
+        crew = [copy.deepcopy(c) for c in roster if unit_def_id(c) in crew_ids]
         if len(crew) == len(crew_ids):
             return copy.deepcopy(unit), crew
     raise ValueError("No crewed ship in the roster")
@@ -68,7 +56,7 @@ class TestShipStatsWithRawCrew:
 
         normalized = [
             {
-                "defId": _def_id(c),
+                "defId": unit_def_id(c),
                 "rarity": c["currentRarity"],
                 "level": c["currentLevel"],
                 "gear": c["currentTier"],
@@ -81,7 +69,7 @@ class TestShipStatsWithRawCrew:
             for c in crew
         ]
         norm_ship = {
-            "defId": _def_id(ship),
+            "defId": unit_def_id(ship),
             "rarity": ship["currentRarity"],
             "level": ship["currentLevel"],
             "skills": [{"id": s["id"], "tier": s["tier"] + 2} for s in ship.get("skill", [])],
@@ -144,10 +132,13 @@ class TestRosterUnknownUnits:
 
         assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
-    def test_units_without_an_id_are_not_reported(self, calc, caplog):
-        with caplog.at_level(logging.WARNING, logger=StatCalc._LOGGER.name):
-            calc.calc_roster_stats([{"rarity": 7, "level": 85}])
+    def test_units_without_an_id_are_left_untouched_and_not_reported(self, calc, caplog):
+        roster = [{"rarity": 7, "level": 85}]
 
+        with caplog.at_level(logging.WARNING, logger=StatCalc._LOGGER.name):
+            result = calc.calc_roster_stats(copy.deepcopy(roster))
+
+        assert result == roster
         assert not caplog.records
 
 
@@ -164,6 +155,3 @@ class TestStatCalcAsyncRequiresGameData:
 
         with pytest.raises(SwgohComlinkValueError, match=r"StatCalcAsync\.create"):
             make()
-
-    def test_with_game_data_still_constructs(self, game_data):
-        assert StatCalcAsync(game_data=game_data)._unit_data is game_data["unitData"]

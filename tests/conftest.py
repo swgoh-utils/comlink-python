@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -14,11 +15,24 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+RESOURCES = ROOT / "tests" / "resources"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+
+@pytest.fixture(scope="session")
+def game_data() -> dict[str, Any]:
+    """StatCalc game data from tests/resources/gameData.json, parsed once per session. Do not mutate."""
+    return json.loads((RESOURCES / "gameData.json").read_text())["data"]
+
+
+@pytest.fixture(scope="session")
+def player() -> dict[str, Any]:
+    """The 386-unit example player from tests/resources, parsed once per session. Do not mutate; deep-copy it first."""
+    return json.loads((RESOURCES / "example-player.json").read_text())
 
 
 def pytest_collection_modifyitems(config, items):
@@ -38,6 +52,17 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_parity)
         if "exhaustive" in item.keywords and not run_exhaustive:
             item.add_marker(skip_exhaustive)
+
+
+@pytest.fixture(autouse=True)
+def no_ambient_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with none of the HMAC key variables set, whatever the outer shell exports.
+
+    A client built without keys reads them from the environment, so a key exported by the shell would switch
+    signing on, or raise the deprecation warning for the old names, in tests that expect neither.
+    """
+    for name in ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

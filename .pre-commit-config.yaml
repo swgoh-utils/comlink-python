@@ -48,6 +48,21 @@ repos:
         pass_filenames: false
         require_serial: true
 
+  # ── Generated response types (mirrors CI's `gen_types.py --check`) ────
+  # Regenerates swgoh_comlink/wire.py, swgoh_comlink/models.py and docs/api/models.md whenever
+  # one of them, the generator or the OpenAPI document they come from is staged. A changed
+  # file fails the hook, so stage it and commit again; a hand edit to a generated file is
+  # overwritten the same way.
+  - repo: local
+    hooks:
+      - id: gen-types
+        name: generate response types
+        entry: uv run python .github/scripts/gen_types.py
+        language: system
+        files: ^(src/swgoh_comlink/(wire|models)\.py|docs/api/models\.md|docs/ref/openapi\.json|\.github/scripts/gen_types\.py)$
+        pass_filenames: false
+        require_serial: true
+
   # ── ty type checking (Astral, run via local uv) ───────────────────────
   - repo: local
     hooks:

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import math
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
@@ -18,9 +18,7 @@ import pytest
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync
 from swgoh_comlink.exceptions import SwgohComlinkException, SwgohComlinkValueError
 from tests.http_mock import HTTPMock
-
-Client = SwgohComlink | SwgohComlinkAsync
-Call = Callable[..., Awaitable[Any]]
+from tests.unit.support import Call, Client
 
 # Not every test exercises all three mocked endpoints.
 pytestmark = [pytest.mark.http_mock(assert_all_responses_were_requested=False)]

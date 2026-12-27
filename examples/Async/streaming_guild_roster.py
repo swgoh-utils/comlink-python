@@ -16,7 +16,7 @@ and the exception is raised cleanly.
 import asyncio
 import time
 
-from swgoh_comlink import SwgohComlinkAsync
+from swgoh_comlink import SwgohComlinkAsync, wire
 
 # CONFIGURATION
 # Change these to any valid values to look up that player's guild
@@ -25,7 +25,7 @@ COMLINK_HOST = "localhost"
 COMLINK_PORT = 3000
 
 
-async def fetch_member(comlink: SwgohComlinkAsync, player_id: str, index: int, total: int) -> dict:
+async def fetch_member(comlink: SwgohComlinkAsync, player_id: str, index: int, total: int) -> wire.PlayerProfile:
     """Fetch a single guild member's profile and print progress."""
     player = await comlink.get_player(player_id=player_id)
     gp = 0

@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import parse_swgoh_string
 from ._utils import get_function_name
@@ -58,8 +60,9 @@ def _event_name(text: str) -> tuple[str, str | None]:
     return lines[0], " - ".join(lines[1:]) or None
 
 
+@rejects_models
 def get_event_schedule(
-    events: dict[str, Any] | list[dict[str, Any]],
+    events: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     localization: dict[str, str] | None = None,
     *,
     now: datetime | None = None,

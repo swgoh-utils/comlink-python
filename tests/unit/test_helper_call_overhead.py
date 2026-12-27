@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -41,33 +42,29 @@ def _outer() -> str:
     return inner()
 
 
+async def _coroutine() -> str:
+    return get_function_name()
+
+
 MODULE_LEVEL_NAME = get_function_name()
 
 
-def test_get_function_name_plain_function() -> None:
-    assert _plain_function() == "_plain_function()"
-
-
-def test_get_function_name_methods() -> None:
-    assert _Holder().method() == "method()"
-    assert _Holder.class_method() == "class_method()"
-    assert _Holder.static_method() == "static_method()"
-
-
-def test_get_function_name_nested_function() -> None:
-    assert _outer() == "inner()"
-
-
-def test_get_function_name_lambda() -> None:
-    assert (lambda: get_function_name())() == "<lambda>()"
-
-
-def test_get_function_name_module_level() -> None:
-    assert MODULE_LEVEL_NAME == "<module>()"
-
-
-async def test_get_function_name_coroutine() -> None:
-    assert get_function_name() == "test_get_function_name_coroutine()"
+@pytest.mark.parametrize(
+    ("caller", "expected"),
+    [
+        pytest.param(_plain_function, "_plain_function()", id="plain-function"),
+        pytest.param(_Holder().method, "method()", id="method"),
+        pytest.param(_Holder.class_method, "class_method()", id="classmethod"),
+        pytest.param(_Holder.static_method, "static_method()", id="staticmethod"),
+        pytest.param(_outer, "inner()", id="nested-function"),
+        pytest.param(lambda: get_function_name(), "<lambda>()", id="lambda"),
+        pytest.param(lambda: MODULE_LEVEL_NAME, "<module>()", id="module-level"),
+        pytest.param(_coroutine, "_coroutine()", id="coroutine"),
+    ],
+)
+async def test_get_function_name_names_its_caller(caller: Callable[[], Any], expected: str) -> None:
+    name = caller()
+    assert (await name if inspect.isawaitable(name) else name) == expected
 
 
 def test_get_function_name_does_not_call_inspect_stack(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -102,13 +99,26 @@ def test_func_debug_logger_skips_formatting_when_debug_disabled(caplog: pytest.L
     assert caplog.text == ""
 
 
-def test_func_timer_skips_formatting_when_debug_disabled(caplog: pytest.LogCaptureFixture) -> None:
+def test_func_timer_never_formats_the_result(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unlike func_debug_logger it logs the duration only, so the result is untouched even with DEBUG on."""
+    monkeypatch.setattr(_decorators.time, "perf_counter", lambda: 10.0)
+
     @func_timer
     def echo() -> object:
         return _ExplodingRepr()
 
-    with caplog.at_level(logging.INFO, logger=DECORATORS_LOGGER):
+    with caplog.at_level(logging.DEBUG, logger=DECORATORS_LOGGER):
         assert isinstance(echo(), _ExplodingRepr)
+    assert caplog.messages == ["echo executed in 0.0000s"]
+
+
+def test_func_timer_logs_nothing_when_debug_disabled(caplog: pytest.LogCaptureFixture) -> None:
+    @func_timer
+    def echo() -> int:
+        return 1
+
+    with caplog.at_level(logging.INFO, logger=DECORATORS_LOGGER):
+        assert echo() == 1
     assert caplog.text == ""
 
 

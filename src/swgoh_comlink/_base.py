@@ -19,11 +19,11 @@ import sys
 import time
 import types
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from json import JSONDecodeError, dumps, loads
 from typing import Any, ClassVar, Generic, ParamSpec, Self, TypedDict, TypeVar
-from urllib.parse import urlencode, urlparse, urlsplit, urlunparse, urlunsplit
+from urllib.parse import ParseResult, urlencode, urlparse, urlsplit, urlunparse, urlunsplit
 
 from ._http import BACKEND, LEGACY_REASON, httpx
 from .exceptions import (
@@ -254,14 +254,19 @@ def _url_host(host: str | None) -> str:
     return str(host)
 
 
+def _netloc_with_port(parsed: ParseResult, port: int) -> str:
+    """The network location of *parsed* with its port set to *port*, keeping any ``user:password@``."""
+    userinfo, at, _ = parsed.netloc.rpartition("@")
+    return f"{userinfo}{at}{_url_host(parsed.hostname)}:{port}"
+
+
 def sanitize_url(url: str) -> str:
     """Make sure provided URL is in the expected format and return sanitized."""
     url = url.strip("/")
     if url.startswith("https"):
         parsed = urlparse(url)
         if parsed.port is None:
-            netloc = f"{_url_host(parsed.hostname)}:443"
-            url = urlunparse(parsed._replace(netloc=netloc))
+            url = urlunparse(parsed._replace(netloc=_netloc_with_port(parsed, 443)))
     return url
 
 
@@ -542,9 +547,9 @@ def _lookup_name(kind: str, table: dict[str, int], name: str) -> int:
 
 
 def _replace_port(url: str, port: int) -> str:
-    """Return *url* with its port set to *port*, keeping its scheme and host."""
+    """Return *url* with its port set to *port*, keeping its scheme, credentials and host."""
     parsed = urlparse(url)
-    return urlunparse(parsed._replace(netloc=f"{_url_host(parsed.hostname)}:{port}"))
+    return urlunparse(parsed._replace(netloc=_netloc_with_port(parsed, port)))
 
 
 def _with_port(name: str, url: str, port: int) -> str:
@@ -586,7 +591,7 @@ class SwgohComlinkBase:
         cls_name = type(self).__name__
         return (
             f"{cls_name} version {self.__version__!r} ("
-            f"url={self.url_base!r}, "
+            f"url={_without_userinfo(self.url_base)!r}, "
             f"hmac={self.hmac}, "
             f"access_key={self._mask(self.access_key)!r}, "
             f"secret_key={self._mask(self.secret_key)!r})"
@@ -851,17 +856,25 @@ class SwgohComlinkBase:
         return _PreparedRequest(method, f"/{endpoint}", kwargs, stats, limit_name, limit)
 
     @staticmethod
-    def _interpret_response(response: httpx.Response, content: bytes) -> dict[str, Any] | list[Any]:
+    def _interpret_response(
+        response: httpx.Response, content: bytes, decode: Callable[[bytes], Any] | None = None
+    ) -> Any:
         """Turn a received *response* and its body *content* into the decoded JSON object or array.
+
+        With *decode*, the body is handed to it instead and its result is returned: the typed path behind
+        the clients' ``decode_as=`` argument (see ``_typed.body_decoder``).
 
         Raises:
             SwgohComlinkHTTPError: The response has an HTTP error status (subclass by kind of error).
-            SwgohComlinkDecodeError: The body is not UTF-8 JSON, or not a JSON object or array.
+            SwgohComlinkDecodeError: The body is not UTF-8 JSON, or not a JSON object or array; with *decode*,
+                the body does not match the type being decoded into.
         """
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
             raise SwgohComlinkHTTPError.from_response(e.response) from e
+        if decode is not None:
+            return decode(content)
         try:
             decoded = loads(content.decode("utf-8"))
         except (JSONDecodeError, UnicodeDecodeError) as e:
@@ -929,7 +942,7 @@ class SwgohComlinkBase:
         return entry
 
     @staticmethod
-    def _versions_from_metadata(metadata: dict[str, Any]) -> tuple[str | None, str | None]:
+    def _versions_from_metadata(metadata: Mapping[str, Any]) -> tuple[str | None, str | None]:
         """Extract the (game, language) version strings from a /metadata response, if present."""
         game = metadata.get("latestGamedataVersion")
         language = metadata.get("latestLocalizationBundleVersion")

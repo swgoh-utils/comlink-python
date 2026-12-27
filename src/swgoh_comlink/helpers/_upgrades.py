@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Literal, TypedDict
 
+from .._modelguard import rejects_models
 from ..exceptions import SwgohComlinkValueError
 from ._localization import _localize
 from ._stat_data import ITEM_TYPES
@@ -137,7 +138,7 @@ def _add_cost(total: UpgradeCost, cost: Mapping[str, Any], times: int = 1) -> No
             bucket[item_id] = bucket.get(item_id, 0) + _quantity(quantity, f"cost {field} {item_id!r}") * times
 
 
-def _recipe_cost(recipe: dict[str, Any], func_name: str) -> UpgradeCost:
+def _recipe_cost(recipe: Mapping[str, Any], func_name: str) -> UpgradeCost:
     """Read a recipe's ingredients into an :class:`UpgradeCost`, rejecting anything that is not exact."""
     cost = _empty_cost()
     for ingredient in recipe.get("ingredients") or []:
@@ -180,7 +181,9 @@ def _tier_number(value: Any, owner: str, func_name: str) -> int:
     raise SwgohComlinkValueError(f"{func_name}: {owner} has unrecognized tier {value!r}")
 
 
-def _get_recipe(recipe_map: dict[str, dict[str, Any]], recipe_id: str, owner: str, func_name: str) -> dict[str, Any]:
+def _get_recipe(
+    recipe_map: dict[str, Mapping[str, Any]], recipe_id: str, owner: str, func_name: str
+) -> Mapping[str, Any]:
     if (recipe := recipe_map.get(recipe_id)) is None:
         raise SwgohComlinkValueError(f"{func_name}: recipe {recipe_id!r} of {owner} is not in 'recipes'")
     return recipe
@@ -192,7 +195,7 @@ def _check_lists(func_name: str, **collections: Any) -> None:
             raise SwgohComlinkValueError(f"{func_name}: '{arg_name}' must be a list, not {type(arg)}")
 
 
-def _find_unit(units: list[dict[str, Any]], base_id: Any, func_name: str) -> dict[str, Any]:
+def _find_unit(units: Sequence[Mapping[str, Any]], base_id: Any, func_name: str) -> Mapping[str, Any]:
     """The first ``units`` row for ``base_id`` (case-insensitive); every rarity row carries the same tiers."""
     if not isinstance(base_id, str):
         raise SwgohComlinkValueError(f"{func_name}: 'base_id' must be a string, not {type(base_id)}")
@@ -203,8 +206,8 @@ def _find_unit(units: list[dict[str, Any]], base_id: Any, func_name: str) -> dic
 
 
 def _build_craft_tree(
-    piece_map: dict[str, dict[str, Any]],
-    recipe_map: dict[str, dict[str, Any]],
+    piece_map: dict[str, Mapping[str, Any]],
+    recipe_map: dict[str, Mapping[str, Any]],
     piece_id: str,
     quantity: int,
     localization: dict[str, str] | None,
@@ -250,7 +253,8 @@ def _build_craft_tree(
     return node
 
 
-def get_unit_gear_tiers(units: list[dict[str, Any]], base_id: str) -> list[GearTier]:
+@rejects_models
+def get_unit_gear_tiers(units: Sequence[Mapping[str, Any]], base_id: str) -> list[GearTier]:
     """List the gear a character slots at each gear tier.
 
     Read from ``units.unitTier[].equipmentSet``. A unit at tier ``n`` slots that tier's six pieces to
@@ -295,9 +299,10 @@ def get_unit_gear_tiers(units: list[dict[str, Any]], base_id: str) -> list[GearT
     return result
 
 
+@rejects_models
 def get_gear_craft_tree(
-    equipment: list[dict[str, Any]],
-    recipes: list[dict[str, Any]],
+    equipment: Sequence[Mapping[str, Any]],
+    recipes: Sequence[Mapping[str, Any]],
     equipment_id: str,
     localization: dict[str, str] | None = None,
 ) -> GearCraftNode:
@@ -341,7 +346,10 @@ def get_gear_craft_tree(
     return _build_craft_tree(piece_map, recipe_map, equipment_id, 1, localization, func_name, ())
 
 
-def get_relic_promotion_costs(tables: list[dict[str, Any]], recipes: list[dict[str, Any]]) -> list[RelicPromotionCost]:
+@rejects_models
+def get_relic_promotion_costs(
+    tables: Sequence[Mapping[str, Any]], recipes: Sequence[Mapping[str, Any]]
+) -> list[RelicPromotionCost]:
     """List the cost of each relic promotion.
 
     The promotion recipes are named by the ``table`` collection's ``relic_promotion_table`` rows,
@@ -394,10 +402,11 @@ def get_relic_promotion_costs(tables: list[dict[str, Any]], recipes: list[dict[s
     ]
 
 
+@rejects_models
 def get_ability_upgrade_costs(
-    units: list[dict[str, Any]],
-    skills: list[dict[str, Any]],
-    recipes: list[dict[str, Any]],
+    units: Sequence[Mapping[str, Any]],
+    skills: Sequence[Mapping[str, Any]],
+    recipes: Sequence[Mapping[str, Any]],
     base_id: str,
 ) -> list[AbilityUpgradeCosts]:
     """List the upgrade cost of every level of a unit's abilities, with zeta and omicron levels flagged.
@@ -463,10 +472,11 @@ def get_ability_upgrade_costs(
     return result
 
 
+@rejects_models
 def sum_upgrade_costs(
     costs: Iterable[Mapping[str, Any]],
-    equipment: list[dict[str, Any]] | None = None,
-    recipes: list[dict[str, Any]] | None = None,
+    equipment: Sequence[Mapping[str, Any]] | None = None,
+    recipes: Sequence[Mapping[str, Any]] | None = None,
 ) -> UpgradeCost:
     """Add up upgrade costs, optionally breaking gear down into the salvage it is crafted from.
 

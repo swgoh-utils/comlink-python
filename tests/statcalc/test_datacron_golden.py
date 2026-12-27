@@ -28,7 +28,6 @@ import pytest
 from swgoh_comlink import StatCalc
 
 _RESOURCES = Path(__file__).resolve().parent.parent / "resources"
-_GAME_DATA_FILE = _RESOURCES / "gameData.json"
 _GOLDEN_FILE = _RESOURCES / "datacron-golden.json"
 
 # Loaded at import so every asserted reading becomes its own test case, named
@@ -43,8 +42,8 @@ def golden() -> dict[str, Any]:
 
 
 @pytest.fixture(scope="module")
-def calc() -> StatCalc:
-    return StatCalc(game_data=json.loads(_GAME_DATA_FILE.read_text())["data"])
+def calc(game_data: dict[str, Any]) -> StatCalc:
+    return StatCalc(game_data=game_data)
 
 
 def _asserted(golden: dict[str, Any]) -> list[dict[str, Any]]:

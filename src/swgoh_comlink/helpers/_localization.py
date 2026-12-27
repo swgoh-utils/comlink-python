@@ -338,58 +338,54 @@ class _FormattingState:
         self.italic_depth = 0
         self.underline_depth = 0
         self.strike_depth = 0
-        # Open <sub>, <sup> and sized-span tags (web output only), so a closer with nothing open emits nothing.
-        self.sub_depth = 0
-        self.sup_depth = 0
-        self.scale_depth = 0
-        # Style depths when the active web color span opened; deeper styles were opened inside it.
-        self.span_styles: tuple[int, int, int, int] = (0, 0, 0, 0)
+        # Web output only: the elements that are open, outermost first, each as (kind, opening tag). The
+        # depths above say how many of a style are open but not in what order, which closing them needs.
+        self.web_open: list[tuple[str, str]] = []
 
     def any_style_active(self) -> bool:
         return bool(self.bold_depth or self.italic_depth or self.underline_depth or self.strike_depth)
 
-    def style_depths(self) -> tuple[int, int, int, int]:
-        return (self.bold_depth, self.italic_depth, self.underline_depth, self.strike_depth)
+
+# The closing tag of each kind of element the web output opens.
+_WEB_CLOSERS = {
+    "b": "</b>",
+    "em": "</em>",
+    "u": "</u>",
+    "s": "</s>",
+    "sub": "</sub>",
+    "sup": "</sup>",
+    "scale": "</span>",
+    "color": "</span>",
+}
 
 
-# Web style tags, outermost first, in the order ``style_depths`` reports them.
-_WEB_STYLE_TAGS = ("b", "em", "u", "s")
+def _web_open(state: _FormattingState, result: list[str], kind: str, tag: str) -> None:
+    """Open a *kind* element with the opening tag *tag*."""
+    state.web_open.append((kind, tag))
+    result.append(tag)
 
 
-def _web_open_tags(depths: tuple[int, ...]) -> list[str]:
-    """Opening tags for the given style depths, outermost first."""
-    return [f"<{tag}>" for tag, depth in zip(_WEB_STYLE_TAGS, depths, strict=True) for _ in range(depth)]
+def _web_close(state: _FormattingState, result: list[str], kind: str, replacement: str | None = None) -> None:
+    """Close the innermost open *kind* element and, when *replacement* is given, open that in its place.
 
-
-def _web_close_tags(depths: tuple[int, ...]) -> list[str]:
-    """Closing tags for the given style depths, innermost first."""
-    return [
-        f"</{tag}>" for tag, depth in reversed(list(zip(_WEB_STYLE_TAGS, depths, strict=True))) for _ in range(depth)
-    ]
-
-
-def _web_span_inner_styles(state: _FormattingState) -> tuple[int, ...]:
-    """Style depths opened inside the active color span."""
-    return tuple(max(0, now - then) for now, then in zip(state.style_depths(), state.span_styles, strict=True))
+    Elements opened inside it are closed first and reopened afterwards, inside the replacement when there
+    is one, so the HTML stays well nested however the source orders its tags. With no *kind* element open
+    there is nothing to close: only the replacement, if any, is opened.
+    """
+    stack = state.web_open
+    index = next((i for i in range(len(stack) - 1, -1, -1) if stack[i][0] == kind), len(stack))
+    reopened = stack[index + 1 :]
+    result.extend(_WEB_CLOSERS[open_kind] for open_kind, _ in reversed(stack[index:]))
+    del stack[index:]
+    if replacement is not None:
+        _web_open(state, result, kind, replacement)
+    for open_kind, tag in reopened:
+        _web_open(state, result, open_kind, tag)
 
 
 def _set_web_color(color: tuple[int, int, int, int] | None, state: _FormattingState, result: list[str]) -> None:
-    """Close the active color span, if any, and open one for ``color``, if given.
-
-    Styles opened inside the old span are closed before its ``</span>`` and reopened afterwards, inside
-    the new span when there is one, so the HTML stays well nested.
-    """
-    if state.active_color is None:
-        if color is not None:
-            state.span_styles = state.style_depths()
-            result.append(f'<span style="{_web_color_style(color)}">')
-        return
-    inner = _web_span_inner_styles(state)
-    result.extend(_web_close_tags(inner))
-    result.append("</span>")
-    if color is not None:
-        result.append(f'<span style="{_web_color_style(color)}">')
-    result.extend(_web_open_tags(inner))
+    """Close the active color span, if any, and open one for ``color``, if given."""
+    _web_close(state, result, "color", None if color is None else f'<span style="{_web_color_style(color)}">')
 
 
 def _web_color_style(color: tuple[int, int, int, int]) -> str:
@@ -459,7 +455,7 @@ def _handle_bold_open(output: OutputFormat, state: _FormattingState, result: lis
     elif output == "discord":
         result.append("**")
     elif output == "web":
-        result.append("<b>")
+        _web_open(state, result, "b", "<b>")
 
 
 def _handle_bold_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -469,8 +465,8 @@ def _handle_bold_close(output: OutputFormat, state: _FormattingState, result: li
         result.append(ANSI_BOLD_OFF)
     elif output == "discord" and was_open:
         result.append("**")
-    elif output == "web" and was_open:
-        result.append("</b>")
+    elif output == "web":
+        _web_close(state, result, "b")
 
 
 def _handle_italic_open(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -480,7 +476,7 @@ def _handle_italic_open(output: OutputFormat, state: _FormattingState, result: l
     elif output == "discord":
         result.append("*")
     elif output == "web":
-        result.append("<em>")
+        _web_open(state, result, "em", "<em>")
 
 
 def _handle_italic_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -490,8 +486,8 @@ def _handle_italic_close(output: OutputFormat, state: _FormattingState, result: 
         result.append(ANSI_ITALIC_OFF)
     elif output == "discord" and was_open:
         result.append("*")
-    elif output == "web" and was_open:
-        result.append("</em>")
+    elif output == "web":
+        _web_close(state, result, "em")
 
 
 def _handle_underline_open(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -501,7 +497,7 @@ def _handle_underline_open(output: OutputFormat, state: _FormattingState, result
     elif output == "discord":
         result.append("__")
     elif output == "web":
-        result.append("<u>")
+        _web_open(state, result, "u", "<u>")
 
 
 def _handle_underline_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -511,8 +507,8 @@ def _handle_underline_close(output: OutputFormat, state: _FormattingState, resul
         result.append(ANSI_UNDERLINE_OFF)
     elif output == "discord" and was_open:
         result.append("__")
-    elif output == "web" and was_open:
-        result.append("</u>")
+    elif output == "web":
+        _web_close(state, result, "u")
 
 
 def _handle_strike_open(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -522,7 +518,7 @@ def _handle_strike_open(output: OutputFormat, state: _FormattingState, result: l
     elif output == "discord":
         result.append("~~")
     elif output == "web":
-        result.append("<s>")
+        _web_open(state, result, "s", "<s>")
 
 
 def _handle_strike_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
@@ -532,59 +528,47 @@ def _handle_strike_close(output: OutputFormat, state: _FormattingState, result: 
         result.append(ANSI_STRIKE_OFF)
     elif output == "discord" and was_open:
         result.append("~~")
-    elif output == "web" and was_open:
-        result.append("</s>")
+    elif output == "web":
+        _web_close(state, result, "s")
 
 
 def _handle_sub_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
-    state.sub_depth += 1
     scale = token.get("scale")
-    if scale is None:
-        result.append("<sub>")
-    else:
-        result.append(f'<sub style="font-size:{_fmt_scale(float(scale))}em">')
+    style = "" if scale is None else f' style="font-size:{_fmt_scale(float(scale))}em"'
+    _web_open(state, result, "sub", f"<sub{style}>")
 
 
 def _handle_sub_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
-    if output == "web" and state.sub_depth > 0:
-        state.sub_depth -= 1
-        result.append("</sub>")
+    if output == "web":
+        _web_close(state, result, "sub")
 
 
 def _handle_sup_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
-    state.sup_depth += 1
     scale = token.get("scale")
-    if scale is None:
-        result.append("<sup>")
-    else:
-        result.append(f'<sup style="font-size:{_fmt_scale(float(scale))}em">')
+    style = "" if scale is None else f' style="font-size:{_fmt_scale(float(scale))}em"'
+    _web_open(state, result, "sup", f"<sup{style}>")
 
 
 def _handle_sup_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
-    if output == "web" and state.sup_depth > 0:
-        state.sup_depth -= 1
-        result.append("</sup>")
+    if output == "web":
+        _web_close(state, result, "sup")
 
 
 def _handle_scale_open(token: dict[str, Any], output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
     if output != "web":
         return
-    state.scale_depth += 1
     scale = token.get("scale")
-    if scale is None:
-        result.append("<span>")
-    else:
-        result.append(f'<span style="font-size:{_fmt_scale(float(scale))}em">')
+    style = "" if scale is None else f' style="font-size:{_fmt_scale(float(scale))}em"'
+    _web_open(state, result, "scale", f"<span{style}>")
 
 
 def _handle_scale_close(output: OutputFormat, state: _FormattingState, result: list[str]) -> None:
-    if output == "web" and state.scale_depth > 0:
-        state.scale_depth -= 1
-        result.append("</span>")
+    if output == "web":
+        _web_close(state, result, "scale")
 
 
 def _fmt_scale(value: float) -> str:
@@ -607,15 +591,8 @@ def _finalize_output(output: OutputFormat, state: _FormattingState, result: list
             + "**" * state.bold_depth
         )
     elif output == "web":
-        # Close any tags the source string left dangling so the HTML stays well-formed, inner-most
-        # first: styles opened inside the color span, the span, then the styles around it.
-        outer = state.style_depths()
-        if state.active_color is not None:
-            inner = _web_span_inner_styles(state)
-            result.extend(_web_close_tags(inner))
-            result.append("</span>")
-            outer = tuple(now - extra for now, extra in zip(outer, inner, strict=True))
-        result.extend(_web_close_tags(outer))
+        # Close whatever the source string left open, innermost first, so the HTML stays well formed.
+        result.extend(_WEB_CLOSERS[kind] for kind, _ in reversed(state.web_open))
 
     formatted = "".join(result)
 

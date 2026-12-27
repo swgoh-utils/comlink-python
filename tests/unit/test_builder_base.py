@@ -15,8 +15,10 @@ from swgoh_comlink.StatCalc.data_builder._builder_base import (
     GameDataBuilderBase,
     _ability_special_gp,
     _build_cr_gp_tables,
+    _build_era_data,
     _build_gear_data,
     _build_mod_set_data,
+    _build_overcharge_data,
     _build_relic_data,
     _build_skills_map,
     _build_stat_tables,
@@ -191,31 +193,22 @@ def _rows(*pairs: tuple[str, Any]) -> list[dict[str, Any]]:
             {"1": 100, "2": 200, "3": 400},
             id="xp",
         ),
+        # No rows give an empty table, except gear level GP, which always has gear 1.
+        pytest.param(_rarity_rows, [], {}, id="rarity-empty"),
+        pytest.param(_tier_rows, [], {}, id="tier-empty"),
+        pytest.param(_int_rows, [], {}, id="int-empty"),
+        pytest.param(_relic_rows, [], {}, id="relic-empty"),
+        pytest.param(_stat_enum_rows, [], {}, id="stat-enum-empty"),
+        pytest.param(_mod_cr_rows, [], {}, id="mod-cr-empty"),
+        pytest.param(_mod_gp_rows, [], {}, id="mod-gp-empty"),
+        pytest.param(_gear_level_rows, [], {"1": 0}, id="gear-level-empty"),
+        pytest.param(_gear_piece_gp_rows, [], {}, id="gear-piece-empty"),
+        pytest.param(_ability_special_gp, [], {}, id="special-empty"),
+        pytest.param(_xp_rows, [], {}, id="xp-empty"),
     ],
 )
 def test_row_parser(parser: Callable[[list[dict[str, Any]]], dict[str, Any]], rows, expected):
     assert parser(rows) == expected
-
-
-@pytest.mark.parametrize(
-    ("parser", "expected"),
-    [
-        (_rarity_rows, {}),
-        (_tier_rows, {}),
-        (_int_rows, {}),
-        (_relic_rows, {}),
-        (_stat_enum_rows, {}),
-        (_mod_cr_rows, {}),
-        (_mod_gp_rows, {}),
-        (_gear_level_rows, {"1": 0}),
-        (_gear_piece_gp_rows, {}),
-        (_ability_special_gp, {}),
-        (_xp_rows, {}),
-    ],
-    ids=lambda p: getattr(p, "__name__", None),
-)
-def test_row_parser_empty_rows(parser: Callable[[list[dict[str, Any]]], dict[str, Any]], expected):
-    assert parser([]) == expected
 
 
 # ===================================================================
@@ -541,3 +534,92 @@ def test_build_game_data_from_empty_raw_has_six_empty_sections():
         "gpTables": {},
         "relicData": {},
     }
+
+
+# ── Overcharge and Eras ──────────────────────────────────────────────────
+
+
+def _overcharge_group(group_id: str, *tiers: list[tuple[int, str]]) -> dict[str, Any]:
+    return {
+        "id": group_id,
+        "tier": [
+            {
+                "levelCost": 10,
+                "statProgression": {
+                    "stat": {"stat": [{"unitStatId": sid, "unscaledDecimalValue": v} for sid, v in tier]}
+                },
+            }
+            for tier in tiers
+        ],
+    }
+
+
+_OVERCHARGE_RAW: dict[str, Any] = {
+    "overchargeDefinition": [
+        {"id": "ERA_Overcharge", "statGroupId": ["health", "unknown"], "levelsPerTierTableId": "levels_per_tier"}
+    ],
+    "overchargeStatGroup": [
+        _overcharge_group("health", [(55, "12000000"), (5, "500000000")], [(55, "8000000"), (5, "400000000")]),
+        # Listed by no definition, so it has no levels per tier and is left out.
+        _overcharge_group("orphan", [(5, "100000000")]),
+    ],
+    # Rows out of order: tiers are taken in key order.
+    "table": [{"id": "levels_per_tier", "row": [{"key": "2", "value": "8"}, {"key": "1", "value": "4"}]}],
+}
+
+
+def test_build_overcharge_data():
+    built = _build_overcharge_data(
+        _OVERCHARGE_RAW["overchargeDefinition"], _OVERCHARGE_RAW["overchargeStatGroup"], _OVERCHARGE_RAW["table"]
+    )
+
+    assert built == {
+        "health": {
+            "tierLevels": [4, 8],
+            "tiers": [{"55": 12000000, "5": 500000000}, {"55": 8000000, "5": 400000000}],
+        }
+    }
+
+
+def test_build_overcharge_data_skips_a_definition_without_its_table(caplog: pytest.LogCaptureFixture):
+    assert (
+        _build_overcharge_data(_OVERCHARGE_RAW["overchargeDefinition"], _OVERCHARGE_RAW["overchargeStatGroup"], [])
+        == {}
+    )
+    assert "levels-per-tier table" in caplog.text
+
+
+def test_build_era_data():
+    era = {
+        "id": "ERA",
+        "eraUnitId": ["OWN"],
+        "loanedUnit": [{"id": "LENT", "expireTime": "0"}],
+        "eraLevel": [
+            {
+                "level": 48,
+                "requiredRarity": 3,
+                "currentUnitLevel": 41,
+                "currentGearTier": 6,
+                "currentGearPieces": 4,
+                "currentRelicTier": 1,
+                "currentAbilityLevel": 45,
+            }
+        ],
+    }
+
+    assert _build_era_data([era]) == {
+        "ERA": {
+            "units": ["OWN"],
+            "loanedUnits": ["LENT"],
+            "levels": {
+                "48": {"unitLevel": 41, "gear": 6, "gearPieces": 4, "relic": 1, "abilityLevel": 45, "rarity": 3}
+            },
+        }
+    }
+
+
+def test_build_game_data_adds_overcharge_and_eras_when_the_raw_data_has_them():
+    built = GameDataBuilderBase._build_game_data({**_OVERCHARGE_RAW, "eraDefinition": [{"id": "ERA"}]})
+
+    assert list(built["overchargeData"]) == ["health"]
+    assert built["eraData"] == {"ERA": {"units": [], "loanedUnits": [], "levels": {}}}

@@ -10,7 +10,6 @@ import asyncio
 import contextvars
 import copy
 import gc
-import json
 import os
 import pickle
 import subprocess
@@ -26,7 +25,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from swgoh_comlink import _base
+from swgoh_comlink import _base, wire
 from swgoh_comlink.exceptions import SwgohComlinkDeprecationWarning, SwgohComlinkTypeError, SwgohComlinkValueError
 from swgoh_comlink.StatCalc import calculator, calculator_async
 from swgoh_comlink.StatCalc.calculator_async import StatCalcAsync
@@ -34,16 +33,9 @@ from swgoh_comlink.StatCalc.data_builder import builder_async
 from tests.http_mock import HTTPMock
 
 _RESOURCES = Path(__file__).resolve().parent.parent / "resources"
-_PLAYER_FILE = _RESOURCES / "example-player.json"
 _TIMEOUT = 30
 _PREFIX = calculator_async._THREAD_NAME_PREFIX
 _GIL_ENABLED = getattr(sys, "_is_gil_enabled", lambda: True)()
-
-
-@pytest.fixture(scope="module")
-def player() -> dict[str, Any]:
-    """The 386-unit fixture player. Do not mutate; deep-copy it first."""
-    return json.loads(_PLAYER_FILE.read_text())
 
 
 @pytest.fixture(scope="module")
@@ -426,6 +418,7 @@ async def test_a_cancelled_queued_call_never_runs(
 # ── setup off the loop ───────────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_create_parses_and_builds_off_the_loop(
     monkeypatch: pytest.MonkeyPatch, http_mock: HTTPMock, game_data: dict[str, Any]
 ) -> None:
@@ -452,6 +445,7 @@ async def test_create_parses_and_builds_off_the_loop(
     assert threading.current_thread() not in threads.values()
 
 
+@pytest.mark.usefixtures("no_era_files")
 async def test_create_warns_about_the_legacy_backend_at_the_callers_line(
     monkeypatch: pytest.MonkeyPatch, http_mock: HTTPMock, game_data: dict[str, Any]
 ) -> None:
@@ -688,8 +682,10 @@ class _OverridesPlayerStats(StatCalcAsync):
     seen: list[Any]
 
     def calc_player_stats(
-        self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
-    ) -> dict[str, Any] | list[dict[str, Any]]:
+        self,
+        players: wire.PlayerProfile | dict[str, Any] | list[wire.PlayerProfile] | list[dict[str, Any]],
+        datacron_id: str | None = None,
+    ) -> Any:
         self.seen.append(players)
         return super().calc_player_stats(players, datacron_id)
 

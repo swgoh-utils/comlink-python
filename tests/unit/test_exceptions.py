@@ -46,11 +46,6 @@ def test_constructing_exceptions_does_not_log(caplog: pytest.LogCaptureFixture):
     assert caplog.records == []
 
 
-def test_exception_message_preserved():
-    exc = SwgohComlinkException("HTTP 500: oops")
-    assert str(exc) == "HTTP 500: oops"
-
-
 # ── HTTP error classification ────────────────────────────────────────────
 
 

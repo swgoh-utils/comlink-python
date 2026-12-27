@@ -115,7 +115,7 @@ two collections most programs read.
 ### What `GameDataBuilder` requests
 
 [`GameDataBuilder`](api/statcalc.md#gamedatabuilder-gamedatabuilderasync) makes one
-`get_game_data()` call with `include_pve_units=False` and eight collections:
+`get_game_data()` call with `include_pve_units=False` and ten collections:
 
 ```python
 from swgoh_comlink.helpers import DataItems
@@ -129,10 +129,14 @@ items = (
     | DataItems.STAT_MOD_SET
     | DataItems.RELIC_TIER_DEFINITION
     | DataItems.UNITS
+    | DataItems.ERA_DEFINITION
+    | DataItems.OVERCHARGE
 )
 ```
 
-That is all `StatCalc` needs. On the async builder, turning the response into StatCalc
+That is all `StatCalc` needs. The last two serve Overcharge and `calc_era_stats`. A Comlink
+release before 4.6.0 answers a request for `DataItems.OVERCHARGE` with HTTP 400; the
+builder then repeats the call without the last two and logs a warning. On the async builder, turning the response into StatCalc
 tables runs in a worker thread; the JSON decode of the response itself does not (see
 [below](#json-decoding-and-the-event-loop)).
 
@@ -254,9 +258,12 @@ loop's thread, so for a full game data fetch the decode alone stops the loop for
 seconds (the same release as above). Every other task waits, including timers and
 network I/O, so a bot can miss a heartbeat.
 
-You can avoid it in three ways:
+You can avoid or shorten it in four ways:
 
 - Request less, as above. Decoding takes longer the larger the response is.
+- Pass `decode_as` with a type that declares only the fields you read. The decode still runs on
+  the loop's thread, but it builds far less and finishes sooner. See
+  [Typed Responses](typed-responses.md#decode_as-with-your-own-type).
 - Run the fetch in a worker thread. One `SwgohComlink` can be shared between threads:
 
     ```python

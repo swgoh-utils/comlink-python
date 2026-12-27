@@ -1,24 +1,23 @@
-"""The sans-I/O request core shared by both clients: preparation, interpretation, admission and retry steps."""
+"""The sans-I/O request core shared by both clients: preparation, admission and retry steps."""
 
 from __future__ import annotations
 
-import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import pytest
 
-from swgoh_comlink import RetryPolicy, SwgohComlink, SwgohComlinkAsync
+from swgoh_comlink import RetryPolicy, SwgohComlink
 from swgoh_comlink import retry as retry_module
 from swgoh_comlink._http import httpx
 from swgoh_comlink.exceptions import (
-    SwgohComlinkClientError,
-    SwgohComlinkDecodeError,
     SwgohComlinkHTTPError,
     SwgohComlinkRateLimitError,
     SwgohComlinkUnavailableError,
 )
 from swgoh_comlink.retry import _Admission, _retry_step, _RetryStep
+from tests.unit.support import Client
 
 LOG = logging.getLogger("tests.retry_core")
 REQUEST = httpx.Request("POST", "http://localhost:3000/player")
@@ -46,11 +45,6 @@ def test_retry_step_waits_without_a_hold_after_unavailable() -> None:
     error = _error(503)
     assert isinstance(error, SwgohComlinkUnavailableError)
     assert _retry_step(RetryPolicy(), error, attempt=2) == _RetryStep(delay=10.0, hold=False)
-
-
-@pytest.mark.parametrize(("status", "attempt"), [(400, 1), (500, 1), (429, 3)])
-def test_retry_step_gives_up(status: int, attempt: int) -> None:
-    assert _retry_step(RetryPolicy(attempts=3), _error(status), attempt=attempt) is None
 
 
 # ── Admission ────────────────────────────────────────────────────────────
@@ -154,35 +148,7 @@ def test_prepare_game_data_uses_its_own_limit() -> None:
     assert (request.limit_name, request.limit) == ("max_game_data_bytes", 20)
 
 
-# ── Response interpretation ──────────────────────────────────────────────
-
-
-def test_interpret_decodes_a_json_object() -> None:
-    response = httpx.Response(200, json={"a": 1}, request=REQUEST)
-    assert SwgohComlink._interpret_response(response, response.content) == {"a": 1}
-
-
-def test_interpret_raises_the_typed_http_error() -> None:
-    response = httpx.Response(400, json={"code": "BAD", "message": "no"}, request=REQUEST)
-    with pytest.raises(SwgohComlinkClientError) as caught:
-        SwgohComlink._interpret_response(response, response.content)
-    assert isinstance(caught.value.__cause__, httpx.HTTPStatusError)
-
-
-@pytest.mark.parametrize(("body", "cause"), [(b"nope", json.JSONDecodeError), (b"\xff", UnicodeDecodeError)])
-def test_interpret_raises_a_decode_error(body: bytes, cause: type[Exception]) -> None:
-    response = httpx.Response(200, content=body, request=REQUEST)
-    with pytest.raises(SwgohComlinkDecodeError) as caught:
-        SwgohComlink._interpret_response(response, response.content)
-    assert isinstance(caught.value.__cause__, cause)
-
-
 # ── Retry wait ───────────────────────────────────────────────────────────
-
-
-def test_retry_wait_without_a_policy_gives_up() -> None:
-    with SwgohComlink() as client:
-        assert client._retry_wait(_error(429), 1, "player", False) is None
 
 
 def test_retry_wait_holds_a_paced_endpoint_instead_of_waiting(now: list[float], monkeypatch) -> None:
@@ -217,29 +183,24 @@ def test_retry_wait_logs_under_the_client_module(caplog: pytest.LogCaptureFixtur
 # ── Runtime cancellation ─────────────────────────────────────────────────
 
 
-def test_sync_interrupt_while_pacing_gives_the_slot_back(now: list[float], monkeypatch) -> None:
-    """The sync client releases its slot on any exception while sleeping, KeyboardInterrupt included."""
+async def test_interrupt_while_pacing_gives_the_slot_back(
+    make_comlink: Callable[..., Client], call: Callable[..., Awaitable[Any]], now: list[float], monkeypatch
+) -> None:
+    """Either client releases its slot on any exception while sleeping, KeyboardInterrupt included.
+
+    For the async client that means more than cancellation: the slot goes back on every exception.
+    """
 
     def interrupted(seconds: float) -> None:
         raise KeyboardInterrupt
 
-    with SwgohComlink(retry=RetryPolicy(min_interval=1)) as client:
-        client._pace_delay("metadata", False)
-        monkeypatch.setattr(retry_module, "_sleep", interrupted)
-        with pytest.raises(KeyboardInterrupt):
-            client.get_game_metadata()
-        assert client._pace_delay("metadata", False) == 1
-
-
-async def test_async_interrupt_while_pacing_gives_the_slot_back(now: list[float], monkeypatch) -> None:
-    """The async client releases its slot on any exception while sleeping too, not only on cancellation."""
-
-    async def interrupted(seconds: float) -> None:
+    async def async_interrupted(seconds: float) -> None:
         raise KeyboardInterrupt
 
-    async with SwgohComlinkAsync(retry=RetryPolicy(min_interval=1)) as client:
-        client._pace_delay("metadata", False)
-        monkeypatch.setattr(retry_module, "_async_sleep", interrupted)
-        with pytest.raises(KeyboardInterrupt):
-            await client.get_game_metadata()
-        assert client._pace_delay("metadata", False) == 1
+    client = make_comlink(retry=RetryPolicy(min_interval=1))
+    client._pace_delay("metadata", False)
+    monkeypatch.setattr(retry_module, "_sleep", interrupted)
+    monkeypatch.setattr(retry_module, "_async_sleep", async_interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        await call(client, "get_game_metadata")
+    assert client._pace_delay("metadata", False) == 1

@@ -139,7 +139,10 @@ async def main():
     # is a hypothetical you supplied, so folding it into `final` would make that
     # field mean different things depending on an argument. Add them yourself:
 
-    combined = {name: value + stats["datacron"].get(name, 0) for name, value in stats["final"].items()}
+    combined = {
+        name: stats["final"].get(name, 0) + stats["datacron"].get(name, 0)
+        for name in stats["final"] | stats["datacron"]
+    }
 
     print("\n=== Example 2: final + datacron ===")
     for name in ("Protection", "Physical Damage", "Critical Damage", "Health"):
@@ -224,10 +227,11 @@ async def main():
         return
 
     chosen = real_player["datacron"][0]
-    await calc.acalc_player_stats(real_player, datacron_id=chosen["id"])
+    # `stats` is added by the calculator, not sent by the service, so it is read from the returned value.
+    calculated = await calc.acalc_player_stats(real_player, datacron_id=chosen["id"])
 
-    affected = [unit for unit in real_player["rosterUnit"] if unit.get("stats", {}).get("datacron")]
-    print(f"  {chosen['templateId']} adds stats to {len(affected)} of {len(real_player['rosterUnit'])} units")
+    affected = [unit for unit in calculated["rosterUnit"] if unit.get("stats", {}).get("datacron")]
+    print(f"  {chosen['templateId']} adds stats to {len(affected)} of {len(calculated['rosterUnit'])} units")
     for unit in affected[:3]:
         name = unit["definitionId"].split(":")[0]
         added = ", ".join(f"{stat} +{show(amount)}" for stat, amount in sorted(unit["stats"]["datacron"].items()))

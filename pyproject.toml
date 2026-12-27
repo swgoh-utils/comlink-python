@@ -46,6 +46,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Typed decoding of responses: the decode_as= argument and swgoh_comlink.models.
+msgspec = [
+    "msgspec>=0.19",
+]
 # Deprecated: run on the legacy httpx package (set SWGOH_COMLINK_HTTP_BACKEND=httpx). Removed in v3.
 httpx = [
     "httpx>=0.28,<0.30",
@@ -133,6 +137,8 @@ test = [
     # The legacy package too, so the fallback and limits conversion are tested in every run, and the legacy CI job
     # needs only SWGOH_COMLINK_HTTP_BACKEND=httpx. The clean-install check proves the wheel itself pulls in neither.
     "swgoh_comlink[httpx]",
+    # The optional typed decoding is tested in every run too.
+    "swgoh_comlink[msgspec]",
 ]
 typecheck = [
     "ty>=0.0.34",

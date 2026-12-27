@@ -3,26 +3,34 @@ from __future__ import annotations
 import contextvars
 import functools
 import hashlib
+import inspect
 import json
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Concatenate, ParamSpec, TypeVar
+from typing import Any, Concatenate, ParamSpec, TypeVar, cast, overload
 
 from .._base import _warn_legacy_backend
 from .._http import httpx
+from .._modelguard import rejects_models
+from .._wiretypes import WirePlayerProfile, WireUnit
 from ..exceptions import SwgohComlinkValueError
 from ..helpers._stat_data import STATS as _CANONICAL_STATS
 from ._datacron import STAT_PERCENT_OF_BASE as _MOD_STAT_PERCENT_OF_BASE
 from ._datacron import STAT_SPLITS as _MOD_STAT_SPLITS
 from ._datacron import resolve_datacron_stats
+from ._overcharge import resolve_overcharge_stats
+from .data_builder._builder_base import _build_era_tables
 
 # Largest game data body accepted, counted after any Content-Encoding is decoded
 # (gameData.json is about 1.6 MB).
 _MAX_GAMEDATA_BYTES = 64 * 1024 * 1024
 _GAMEDATA_TIMEOUT = 30.0
+# Collections published beside gameData.json, as raw game data, that the Era and Overcharge tables are
+# built from. gameData.json itself has neither table.
+_ERA_COLLECTIONS: tuple[str, ...] = ("eraDefinition", "overchargeDefinition", "overchargeStatGroup", "table")
 # How many unknown definition ids calc_roster_stats names in its warning.
 _UNKNOWN_UNITS_SHOWN = 5
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
@@ -37,6 +45,19 @@ _NO_STAT_INFO: dict[str, Any] = {}
 
 # Strength, Agility and Tactics: gear adds these to the base stats rather than the gear stats.
 _PRIMARY_ATTRIBUTE_IDS = frozenset({"2", "3", "4"})
+
+# Loaned Era units fight at 7 stars whatever the Era level, as in-game readings show; an Era
+# level's ``rarity`` is what the player's own Era units need to reach it.
+_LOANED_UNIT_RARITY = 7
+
+# Buckets kept beside ``final`` and never summed into it. Each holds what its source alone adds to
+# ``final``: a datacron and Overcharge belong to different game modes, so they are never added together.
+_SIDE_BUCKETS: tuple[str, ...] = ("datacron", "overcharge")
+
+_NO_OVERCHARGE_TABLES = (
+    "The game data has no Overcharge tables; use the game data StatCalc downloads by default, "
+    "or build it with GameDataBuilder from Comlink 4.6.0 or later"
+)
 
 # 10 ** digits for the precisions StatCalc._floor is called with.
 _POWERS_OF_TEN: tuple[int, ...] = tuple(10**digits for digits in range(9))
@@ -129,6 +150,10 @@ class _GameData:
     skill_index: dict[str, dict[Any, dict[str, Any]]]
     # ``modRarityLevelTierGP`` flattened to {(pips, level, tier): GP}.
     mod_gp_index: dict[tuple[int, int, int], Any]
+    # {stat group id: {"tierLevels": [...], "tiers": [{stat id: value}]}}; empty without Overcharge data.
+    overcharge_groups: dict[str, Any]
+    # {Era id: {"units", "loanedUnits", "levels"}}; empty without Era data.
+    eras: dict[str, Any]
     # {(unit id, skill id, int tier): GP}, filled in as skills are first calculated. Each entry is a
     # pure function of the tables above, so threads that fill the same entry store the same value.
     # Not an init field, so ``dataclasses.replace`` starts a new, empty memo.
@@ -154,6 +179,8 @@ class _GameData:
                 if isinstance(meta, dict) and isinstance(meta.get("skills"), list)
             },
             mod_gp_index=_int_keyed_mod_gp(gp_tables.get("modRarityLevelTierGP")),
+            overcharge_groups=_str_keyed(game_data.get("overchargeData") or {}),
+            eras=_str_keyed(game_data.get("eraData") or {}),
         )
 
     def skill_def(self, unit_id: str, skill_id: Any) -> dict[str, Any] | None:
@@ -245,19 +272,27 @@ class _GameDataDownload:
         return json.loads(self._body.decode("utf-8"))
 
 
+def _era_tables(downloads: Mapping[str, _GameDataDownload]) -> dict[str, Any]:
+    """Build the Era and Overcharge tables from *downloads*, keyed by collection name."""
+    return _build_era_tables({name: download.parse()["data"] for name, download in downloads.items()})
+
+
 class StatCalc:
     """SWGOH stat calculator
 
     Args:
         game_data: Optional preloaded game data payload. If omitted, the
             calculator fetches the latest payload from the swgoh-utils
-            GitHub game data repository.
+            GitHub game data repository, with the Era and Overcharge data
+            published beside it.
         game_data_url: Keyword-only. URL to fetch the game data from instead
             of the latest ``main`` of swgoh-utils/gamedata, such as a mirror
-            or a fork. Only used when *game_data* is omitted.
+            or a fork. Only used when *game_data* is omitted. Only this one
+            file is fetched, so Overcharge needs it to hold those tables.
         expected_sha256: Keyword-only. Hex SHA-256 digest the fetched body
             must match; checked before parsing. Only used when *game_data*
-            is omitted.
+            is omitted. As the digest covers one file, no other is fetched:
+            the Era and Overcharge data is left out.
     """
 
     _FIXED_GAME_STYLE = True
@@ -306,6 +341,8 @@ class StatCalc:
         """
         expected_sha256 = _check_fetch_options(game_data, game_data_url, expected_sha256)
         self._data: _GameData | None = None
+        # Whether players' Overcharge was already reported as left out with the loaded game data.
+        self._overcharge_warned = False
 
         if game_data is None:
             self._LOGGER.info("No game data provided, loading from GitHub")
@@ -323,7 +360,10 @@ class StatCalc:
 
         Args:
             game_data: Game data payload containing unit, gear, CR, GP, relic,
-                and mod set tables.
+                and mod set tables, and optionally the ``overchargeData`` and
+                ``eraData`` tables, which Overcharge and :meth:`calc_era_stats`
+                need. The default download and :class:`GameDataBuilder` provide
+                them; ``gameData.json`` alone does not.
 
         Raises:
             SwgohComlinkValueError: A required table is missing or ``None``. The
@@ -336,6 +376,7 @@ class StatCalc:
         # Every table is replaced by this one assignment, so a calculation in another thread never reads
         # some tables from the previous game data and some from this one.
         self._data = data
+        self._overcharge_warned = False
         self._LOGGER.info(
             "Game data loaded: units=%d gear=%d mod_sets=%d",
             len(data.unit_data),
@@ -343,24 +384,51 @@ class StatCalc:
             len(data.mod_set_data),
         )
 
+    @rejects_models
     @_one_game_data
-    def calc_char_stats(self, unit: dict[str, Any], datacron: dict[str, Any] | None = None) -> dict[str, Any]:
+    def calc_char_stats(
+        self,
+        unit: WireUnit | dict[str, Any],
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Calculate stats and GP for a character unit.
 
         Args:
             unit: Character object in either normalized (`defId`) or raw game
-                format (`definitionId`).
+                format (`definitionId`), such as an entry of a player's `rosterUnit`.
             datacron: Optional datacron object, as found in a player's
                 `datacron` collection. When given, `stats` gains a `datacron`
                 bucket holding what that datacron adds to this unit. The bucket
                 is not summed into `final`; `final + datacron` is the unit's
                 value with the datacron applied, for every stat.
+            overcharge: Keyword-only. Optional Overcharge status of the unit: its
+                entry in a player's `eraUnitStatus`. An entry of
+                `loanedEraUnitStatus` belongs to a loaned unit, not to the
+                roster's unit of the same name. When given, `stats` gains an `overcharge` bucket holding what
+                Overcharge adds to this unit, kept beside `final` as the
+                `datacron` bucket is. Overcharge applies in Era Arena and the
+                Coliseum, where datacrons do not: when both are given, each
+                bucket holds what it adds to `final` on its own, and the two
+                are not meant to be added together. :meth:`calc_era_stats`
+                builds a player's Era units for those modes.
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
+            Those keys are not part of the service's response, so read them from the returned value.
+
+        Raises:
+            SwgohComlinkValueError: *overcharge* is given and the game data has no
+                Overcharge tables.
         """
-        self._require_game_data()
+        data = self._tables()
+        if overcharge is not None:
+            self._require_overcharge_tables()
         self._LOGGER.debug("Calculating character stats")
+        # A wire.Unit is a plain dict at runtime. The keys added below are not part of its type, which is
+        # why the unit is returned as a dictionary.
+        unit = cast(dict[str, Any], unit)
         char = self._normalize_char(unit)
 
         stats: dict[str, Any] = self._get_char_raw_stats(char)
@@ -368,6 +436,8 @@ class StatCalc:
         stats["mods"] = self._calculate_mod_stats(stats["base"], char)
         if datacron is not None:
             stats["datacron"] = resolve_datacron_stats(datacron, char, self._unmodded_total(stats))
+        if overcharge is not None:
+            stats["overcharge"] = resolve_overcharge_stats(overcharge, data.overcharge_groups, stats["base"])
         stats = self._format_stats(stats, char["level"])
 
         stats = self._rename_stats(stats)
@@ -380,8 +450,11 @@ class StatCalc:
 
         return unit
 
+    @rejects_models
     @_one_game_data
-    def calc_ship_stats(self, unit: dict[str, Any], crew_member: list[dict[str, Any]]) -> dict[str, Any]:
+    def calc_ship_stats(
+        self, unit: WireUnit | dict[str, Any], crew_member: list[WireUnit] | list[dict[str, Any]]
+    ) -> dict[str, Any]:
         """Calculate stats and GP for a ship unit.
 
         Args:
@@ -393,10 +466,14 @@ class StatCalc:
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
+            Those keys are not part of the service's response, so read them from the returned value.
         """
         self._require_game_data()
         self._LOGGER.debug("Calculating ship stats with %d crew", len(crew_member))
-        ship, crew = self._normalize_ship_and_crew(unit, crew_member)
+        # A wire.Unit is a plain dict at runtime. The keys added below are not part of its type, which is
+        # why the unit is returned as a dictionary.
+        unit = cast(dict[str, Any], unit)
+        ship, crew = self._normalize_ship_and_crew(unit, cast(list[dict[str, Any]], crew_member))
 
         stats: dict[str, Any] = self._get_ship_raw_stats(ship, crew)
         stats = self._calculate_base_stats(stats, ship["level"], ship["defId"])
@@ -413,8 +490,15 @@ class StatCalc:
 
         return unit
 
+    @rejects_models
     @_one_game_data
-    def calc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
+    def calc_roster_stats(
+        self,
+        units: Any,
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Iterable[Mapping[str, Any]] | None = None,
+    ) -> Any:
         """Calculate stats for all units in a roster-like payload.
 
         Args:
@@ -423,6 +507,11 @@ class StatCalc:
                 in :meth:`calc_char_stats`. Ships get no `datacron` bucket and
                 their stats are unchanged: no game mode applies a datacron to
                 a fleet.
+            overcharge: Keyword-only. Optional Overcharge statuses of the
+                roster's units: the player's `eraUnitStatus`. Each unit with an
+                entry gets an `overcharge` bucket, as in :meth:`calc_char_stats`.
+                Do not pass `loanedEraUnitStatus`: loaned units are not the
+                roster's units of the same name (see :meth:`calc_era_stats`).
 
         Returns:
             Input object with `stats` and `gp` fields added for each unit. Ships
@@ -430,9 +519,21 @@ class StatCalc:
             (no `stats` or `gp` added) and a warning is logged. So are units
             that are not in the game data, for which one warning per call lists
             how many were skipped; refresh the game data when that happens.
+
+            A bare roster does not say which of its units are the player's Era
+            units, which add nothing to the player's Galactic Power, so every
+            unit keeps its `gp`. Use :meth:`calc_player_stats` on the player
+            object for GP that adds up to the player's Galactic Power.
+
+        Raises:
+            SwgohComlinkValueError: *overcharge* is given and the game data has no
+                Overcharge tables.
         """
         data = self._tables()
         self._LOGGER.debug("Calculating roster stats")
+        if overcharge is not None:
+            self._require_overcharge_tables()
+        statuses = {status.get("unitBaseId"): status for status in overcharge or ()}
 
         if isinstance(units, list):
             ships: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
@@ -451,7 +552,7 @@ class StatCalc:
                     ships.append((unit, def_id, meta))
                 else:
                     crew[def_id] = unit
-                    unit = self.calc_char_stats(unit, datacron)
+                    self._calc_roster_char(unit, datacron, statuses.get(def_id))
 
             if unknown:
                 # Typically a stale game data snapshot on the day a new unit launches.
@@ -487,10 +588,12 @@ class StatCalc:
                         "level": unit.get("currentLevel"),
                         "gear": unit.get("currentTier"),
                         "equipped": [{"equipmentId": gid} for gid in unit.get("gear", [])],
-                        "mods": unit.get("equippedStatMod"),
-                        "skills": unit.get("skill", []),
+                        # Both are in the service's own shape, as a raw unit's are: the mods are read as
+                        # equippedStatMod, and an ability tier is two below the one the tables are keyed by.
+                        "equippedStatMod": unit.get("equippedStatMod"),
+                        "skills": [{"id": skill["id"], "tier": skill["tier"] + 2} for skill in unit.get("skill", [])],
                     }
-                    temp_unit = self.calc_char_stats(temp_unit, datacron)
+                    temp_unit = self._calc_roster_char(temp_unit, datacron, statuses.get(unit_id))
                     if "stats" in temp_unit:
                         unit["stats"] = temp_unit["stats"]
                     if "gp" in temp_unit:
@@ -498,14 +601,45 @@ class StatCalc:
 
         return units
 
+    def _calc_roster_char(
+        self, unit: dict[str, Any], datacron: dict[str, Any] | None, overcharge: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        # Passed only when the unit has one: an override of calc_char_stats may not accept it.
+        if overcharge is None:
+            return self.calc_char_stats(unit, datacron)
+        return self.calc_char_stats(unit, datacron, overcharge=overcharge)
+
+    @overload
+    def calc_player_stats(
+        self, /, players: WirePlayerProfile | dict[str, Any], datacron_id: str | None = None
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def calc_player_stats(
+        self, /, players: list[WirePlayerProfile] | list[dict[str, Any]], datacron_id: str | None = None
+    ) -> list[dict[str, Any]]: ...
+
+    @rejects_models
     @_one_game_data
     def calc_player_stats(
-        self, players: dict[str, Any] | list[dict[str, Any]], datacron_id: str | None = None
-    ) -> dict[str, Any] | list[dict[str, Any]]:
+        self,
+        players: WirePlayerProfile | dict[str, Any] | list[WirePlayerProfile] | list[dict[str, Any]],
+        datacron_id: str | None = None,
+    ) -> Any:
         """Calculate stats for one or more player payloads.
+
+        Each of the player's own Era units (`eraUnitStatus`) also gets an
+        `overcharge` stat bucket holding what its Overcharge adds, as in
+        :meth:`calc_char_stats`, if the game data has the Overcharge tables, as
+        the default download and :class:`GameDataBuilder` provide. Without them, or in a subclass whose
+        `calc_roster_stats` or `calc_char_stats` does not accept `overcharge`, the
+        bucket is left out, and a warning is logged once if a player has
+        Overcharge. Loaned units are not part of the roster: :meth:`calc_era_stats`
+        returns those as well.
 
         Args:
             players: One player object, or a list of player objects, each with a `rosterUnit` element.
+                What ``get_player()`` returns can be passed as it is.
             datacron_id: Optional id of a datacron in each player's own
                 `datacron` collection. When given, every character gains a
                 `datacron` stat bucket, as in :meth:`calc_char_stats`. This
@@ -514,7 +648,13 @@ class StatCalc:
                 :meth:`calc_char_stats` take the datacron object itself.
 
         Returns:
-            The input object with `stats` and `gp` fields added for each player's roster.
+            The input object with `stats` and `gp` fields added for each player's roster. It is typed as a
+            plain dictionary because those fields are not part of the service's response: read them from
+            the returned value.
+
+            The player's Era units, those listed in `eraUnitStatus`, get `stats` but no `gp`: they add
+            nothing to the player's Galactic Power until their Era ends. The other units' `gp` then sums
+            to the player's Galactic Power. A ship crewed by an Era unit keeps its `gp`.
 
         Raises:
             RuntimeError: If a dict player is missing a 'rosterUnit' key.
@@ -530,15 +670,68 @@ class StatCalc:
 
         if isinstance(players, list):
             for player in players:
-                self.calc_roster_stats(player.get("rosterUnit"), self._select_datacron(player, datacron_id))
+                self._calc_player(player, datacron_id)
             return players
         if "rosterUnit" not in players:
             raise RuntimeError("Expected a dict with a 'rosterUnit' key")
-        self.calc_roster_stats(players["rosterUnit"], self._select_datacron(players, datacron_id))
+        self._calc_player(players, datacron_id)
         return players
 
+    def _calc_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
+        """Calculate one player's roster in place: the player's own Era units get Overcharge and no `gp`."""
+        roster = player.get("rosterUnit")
+        datacron = self._select_datacron(player, datacron_id)
+        overcharge = self._own_overcharge(player)
+        # Passed only when there is some: an override of calc_roster_stats may not accept it.
+        if overcharge:
+            self.calc_roster_stats(roster, datacron, overcharge=overcharge)
+        else:
+            self.calc_roster_stats(roster, datacron)
+        era_units = {status.get("unitBaseId") for status in player.get("eraUnitStatus") or ()}
+        if not era_units or not isinstance(roster, list):
+            return
+        # After the whole roster, so a ship crewed by an Era unit has its GP from the crew's as before.
+        for unit in roster:
+            if self._get_def_id(unit) in era_units:
+                self._drop_gp(unit)
+
+    def _own_overcharge(self, player: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+        """Return the Overcharge statuses of *player*'s own Era units, or none if they cannot be applied."""
+        statuses = player.get("eraUnitStatus") or []
+        if not statuses or (reason := self._overcharge_obstacle()) is None:
+            return statuses
+        if not self._overcharge_warned and any(
+            group.get("level") for status in statuses for group in status.get("statGroupStatus") or ()
+        ):
+            self._overcharge_warned = True
+            self._LOGGER.warning("Overcharge left out of the player's stats. %s", reason)
+        return []
+
+    def _overcharge_obstacle(self) -> str | None:
+        """Return why a player's Overcharge cannot be calculated, or None if it can."""
+        if not self._tables().overcharge_groups:
+            return _NO_OVERCHARGE_TABLES
+        # A subclass may override these with the signature they had before Overcharge.
+        for method in (self.calc_roster_stats, self.calc_char_stats):
+            parameters = inspect.signature(method).parameters
+            if "overcharge" not in parameters and all(p.kind is not p.VAR_KEYWORD for p in parameters.values()):
+                return f"{type(self).__name__}.{method.__name__} does not accept 'overcharge'"
+        return None
+
+    def _require_overcharge_tables(self) -> None:
+        if not self._tables().overcharge_groups:
+            raise SwgohComlinkValueError(_NO_OVERCHARGE_TABLES)
+
     @staticmethod
-    def _select_datacron(player: dict[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
+    def _drop_gp(unit: dict[str, Any]) -> dict[str, Any]:
+        """Remove *unit*'s `gp`, for a unit that adds nothing to the player's Galactic Power."""
+        unit.pop("gp", None)
+        if isinstance(stats := unit.get("stats"), dict):
+            stats.pop("gp", None)
+        return unit
+
+    @staticmethod
+    def _select_datacron(player: Mapping[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
         """Return the datacron *datacron_id* from *player*'s collection, or None if no id is given."""
         if datacron_id is None:
             return None
@@ -550,6 +743,111 @@ class StatCalc:
             if datacron.get("id") == datacron_id:
                 return datacron
         raise KeyError(f"Datacron {datacron_id!r} is not among the player's {len(collection)} datacrons")
+
+    @rejects_models
+    @_one_game_data
+    def calc_era_stats(
+        self, player: WirePlayerProfile | dict[str, Any], era_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Calculate a player's Era units as they fight in Era Arena and the Coliseum.
+
+        Those modes apply each unit's Overcharge and no mods or datacrons. Two kinds of
+        unit take part:
+
+        - **The player's own Era units**, read from `rosterUnit`, whose level, gear and
+          relic the game keeps at the unit's Era level.
+        - **Loaned units**, which are not in the roster. Each is built from the Era level
+          the player's loaned units share (`loanedUnitEraLevel`): that level's unit level,
+          gear tier, the first gear slots of that tier and relic tier, at 7 stars. A copy
+          of the same character in the roster is a separate unit with its own gear and
+          mods, and plays no part here.
+
+        Args:
+            player: A player object, as ``get_player()`` returns it. It is not modified.
+            era_id: The Era to calculate, for a player payload that does not name
+                one. Defaults to the player's current Era (`eraStatusId`), the only
+                one the payload holds Era levels and Overcharge for.
+
+        Returns:
+            One normalized unit (`defId`, `rarity`, `level`, `gear`, `equipped`, `relic`)
+            per Era unit, the player's own first, each with `loaned`, `eraLevel` and
+            `stats` keys. `stats["final"]` holds the unit without mods and
+            `stats["overcharge"]` what Overcharge adds, so `final + overcharge` is the
+            unit in those modes. No unit carries `gp`: neither Era units nor loaned units
+            add to the player's Galactic Power. Abilities are left out, as they do not
+            change stats.
+
+        Raises:
+            SwgohComlinkValueError: No Era is given and the player has none, *era_id* is
+                not the player's current Era, or the game data has no Era or Overcharge
+                tables or does not know the Era.
+        """
+        data = self._tables()
+        if not data.eras or not data.overcharge_groups:
+            raise SwgohComlinkValueError(
+                "The game data has no Era or Overcharge tables; use the game data StatCalc downloads by default, "
+                "or build it with GameDataBuilder from Comlink 4.6.0 or later"
+            )
+        player = cast(dict[str, Any], player)
+        current_era = player.get("eraStatusId")
+        if era_id and current_era and era_id != current_era:
+            raise SwgohComlinkValueError(f"{era_id!r} is not the player's current Era, {current_era!r}")
+        era_id = era_id or current_era
+        if not era_id:
+            raise SwgohComlinkValueError("The player has no current Era; pass era_id")
+        era = data.eras.get(era_id)
+        if era is None:
+            raise SwgohComlinkValueError(f"Era {era_id!r} is not in the game data; refresh the game data")
+
+        roster = {self._get_def_id(unit): unit for unit in player.get("rosterUnit") or ()}
+        results: list[dict[str, Any]] = []
+
+        own_status = {s.get("unitBaseId"): s for s in player.get("eraUnitStatus") or ()}
+        for base_id in era["units"]:
+            if (unit := roster.get(base_id)) is None:
+                continue
+            char = self._normalize_char(unit)
+            # Era modes apply no mods.
+            char["mods"] = None
+            char["equippedStatMod"] = None
+            status = own_status.get(base_id) or {}
+            char["loaned"] = False
+            char["eraLevel"] = status.get("eraLevel")
+            results.append(self._drop_gp(self.calc_char_stats(char, overcharge=status)))
+
+        loaned_level = player.get("loanedUnitEraLevel")
+        build = era["levels"].get(str(loaned_level))
+        if build is None:
+            self._LOGGER.warning("No Era level %r in Era %s; loaned units skipped", loaned_level, era_id)
+            return results
+        loaned_status = {s.get("unitBaseId"): s for s in player.get("loanedEraUnitStatus") or ()}
+        for base_id in era["loanedUnits"]:
+            if base_id not in data.unit_data:
+                self._LOGGER.warning("Loaned unit %s is not in the game data; skipped", base_id)
+                continue
+            char = self._loaned_unit(base_id, build)
+            char["eraLevel"] = loaned_level
+            results.append(self._drop_gp(self.calc_char_stats(char, overcharge=loaned_status.get(base_id) or {})))
+        return results
+
+    def _loaned_unit(self, base_id: str, build: Mapping[str, Any]) -> dict[str, Any]:
+        """Return a normalized unit as an Era level *build* fixes it, at the loaned units' rarity."""
+        gear = int(build["gear"])
+        gear_set = self._table_get(self._tables().unit_data[base_id]["gearLvl"], gear, {}).get("gear", [])
+        return {
+            "defId": base_id,
+            "rarity": _LOANED_UNIT_RARITY,
+            "level": int(build["unitLevel"]),
+            "gear": gear,
+            # Slots fill in order: in-game readings match the first slots of the tier, and no other set.
+            "equipped": [
+                {"equipmentId": gear_id, "slot": slot}
+                for slot, gear_id in enumerate(gear_set[: int(build["gearPieces"])])
+            ],
+            "relic": {"currentTier": int(build["relic"])},
+            "skills": [],
+            "loaned": True,
+        }
 
     @staticmethod
     def _unmodded_total(stats: dict[str, Any]) -> dict[str, float]:
@@ -563,8 +861,9 @@ class StatCalc:
             total[stat_id] = total.get(stat_id, 0) + value
         return total
 
+    @rejects_models
     @_one_game_data
-    def calc_char_gp(self, char: dict[str, Any]) -> int:
+    def calc_char_gp(self, char: WireUnit | dict[str, Any]) -> int:
         """Calculate GP for a character.
 
         Args:
@@ -574,10 +873,11 @@ class StatCalc:
             Character GP value.
         """
         self._require_game_data()
-        return self._calc_char_gp(self._normalize_char(char))
+        return self._calc_char_gp(self._normalize_char(cast(dict[str, Any], char)))
 
+    @rejects_models
     @_one_game_data
-    def calc_ship_gp(self, ship: dict[str, Any], crew: list[dict[str, Any]]) -> int:
+    def calc_ship_gp(self, ship: WireUnit | dict[str, Any], crew: list[WireUnit] | list[dict[str, Any]]) -> int:
         """Calculate GP for a ship.
 
         Args:
@@ -588,7 +888,9 @@ class StatCalc:
             Ship GP value.
         """
         self._require_game_data()
-        normalized_ship, normalized_crew = self._normalize_ship_and_crew(ship, crew)
+        normalized_ship, normalized_crew = self._normalize_ship_and_crew(
+            cast(dict[str, Any], ship), cast(list[dict[str, Any]], crew)
+        )
         for c in normalized_crew:
             c["gp"] = self._calc_char_gp(c)
         return self._calc_ship_gp(normalized_ship, normalized_crew)
@@ -614,25 +916,62 @@ class StatCalc:
     @classmethod
     def _fetch_game_data_from_github(cls, url: str | None = None, expected_sha256: str | None = None) -> dict[str, Any]:
         url = cls._DEFAULT_GAMEDATA_URL if url is None else url
+        with_era_tables = cls._fetches_era_tables(url, expected_sha256)
         _warn_legacy_backend()
-        download = _GameDataDownload(url, expected_sha256)
         try:
             cls._LOGGER.info("Fetching game data from %s", url)
-            with (
-                httpx.Client(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client,
-                client.stream("GET", url) as response,
-            ):
-                response.raise_for_status()
-                for chunk in response.iter_bytes():
-                    download.feed(chunk)
-            payload = download.parse()
+            with httpx.Client(follow_redirects=True, timeout=_GAMEDATA_TIMEOUT) as client:
+                payload = cls._download(client, url, expected_sha256).parse()
+                era_tables = cls._fetch_era_tables(client) if with_era_tables else {}
         except SwgohComlinkValueError:
             raise
         except Exception as exc:
             cls._LOGGER.exception("Failed to fetch game data from %s", url)
             raise RuntimeError(f"Unable to retrieve game data from {url}") from exc
 
-        return cls._normalize_game_data_payload(payload)
+        return {**era_tables, **cls._normalize_game_data_payload(payload)}
+
+    @staticmethod
+    def _download(client: httpx.Client, url: str, expected_sha256: str | None = None) -> _GameDataDownload:
+        """Download *url* within the size cap, without parsing it."""
+        download = _GameDataDownload(url, expected_sha256)
+        with client.stream("GET", url) as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                download.feed(chunk)
+        return download
+
+    @classmethod
+    def _fetch_era_tables(cls, client: httpx.Client) -> dict[str, Any]:
+        """Download and build the Era and Overcharge tables, or return none of them if that fails."""
+        try:
+            return _era_tables({name: cls._download(client, url) for name, url in cls._era_collection_urls().items()})
+        except Exception as exc:
+            cls._warn_no_era_tables(exc)
+            return {}
+
+    @classmethod
+    def _fetches_era_tables(cls, url: str, expected_sha256: str | None) -> bool:
+        """Whether to fetch the Era and Overcharge collections as well as the game data.
+
+        Only with the default download: another host may not serve them, and a caller who gives a digest
+        asks for nothing but the bytes it covers.
+        """
+        return url == cls._DEFAULT_GAMEDATA_URL and expected_sha256 is None
+
+    @classmethod
+    def _era_collection_urls(cls) -> dict[str, str]:
+        base = cls._DEFAULT_GAMEDATA_URL.rpartition("/")[0]
+        return {name: f"{base}/{name}.json" for name in _ERA_COLLECTIONS}
+
+    @classmethod
+    def _warn_no_era_tables(cls, exc: Exception) -> None:
+        # Not an error: every other calculation works without these tables.
+        cls._LOGGER.warning(
+            "Could not load the Era and Overcharge data (%s: %s); Overcharge and Era units cannot be calculated",
+            type(exc).__name__,
+            exc,
+        )
 
     @staticmethod
     def _normalize_game_data_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1025,9 +1364,10 @@ class StatCalc:
             if mods:
                 for stat_id, value in mods.items():
                     mods[stat_id] = value * scale
-            if datacron := stats.get("datacron"):
-                for stat_id, value in datacron.items():
-                    datacron[stat_id] = value * scale
+            for bucket in _SIDE_BUCKETS:
+                if side := stats.get(bucket):
+                    for stat_id, value in side.items():
+                        side[stat_id] = value * scale
 
         if self._FIXED_PERCENT_VALS or self._FIXED_GAME_STYLE:
             percent_scale = scale * 1e8
@@ -1077,14 +1417,16 @@ class StatCalc:
                     mod_values = stats["mods"] or {}
                     stat_ids |= dict.fromkeys(stats["mods"])
                     gs_stats["mods"] = stats["mods"]
-                if "datacron" in stats:
+                for bucket in _SIDE_BUCKETS:
+                    if bucket not in stats:
+                        continue
                     # Kept beside final, never summed into it, and keyed the way final is so the
                     # two can be added stat by stat.
-                    datacron_values: dict[str, Any] = {}
-                    for stat_id, value in stats["datacron"].items():
+                    side_values: dict[str, Any] = {}
+                    for stat_id, value in stats[bucket].items():
                         key = _FLAT_STAT_IDS.get(stat_id, stat_id)
-                        datacron_values[key] = datacron_values.get(key, 0) + value
-                    gs_stats["datacron"] = datacron_values
+                        side_values[key] = side_values.get(key, 0) + value
+                    gs_stats[bucket] = side_values
 
                 for stat_id in stat_ids:
                     key = _FLAT_STAT_IDS.get(stat_id, stat_id)
@@ -1122,9 +1464,10 @@ class StatCalc:
         """Convert each flat stat to a percent with its converter, in order.
 
         The base value becomes the percent of the base flat value. A ship's crew value, or a
-        character's gear, mods and then datacron value, becomes the percent it adds on top
-        of the values before it. The datacron comes last, so ``final + datacron`` is the
-        converted value of the whole flat total.
+        character's gear and then mods value, becomes the percent it adds on top of the values
+        before it. The datacron and Overcharge values each become the percent they add on top
+        of all of those, so ``final + datacron`` and ``final + overcharge`` are each the
+        converted value of their whole flat total.
         """
         # The stat dicts are only updated in place, so they are looked up once for all conversions.
         base = stats["base"]
@@ -1132,7 +1475,7 @@ class StatCalc:
         crew = stats.get("crew")
         gear = stats.get("gear")
         mods = stats.get("mods")
-        datacron = stats.get("datacron")
+        sides = [side for bucket in _SIDE_BUCKETS if (side := stats.get(bucket))]
         for sid, convert_func in conversions:
             flat = base.get(sid, 0)
             percent = convert_func(flat)
@@ -1154,9 +1497,9 @@ class StatCalc:
                 percent = convert_func(flat)
                 mods[sid] = percent - last
                 last = percent
-            if datacron and (datacron_value := datacron.get(sid, 0)):
-                flat = flat + datacron_value
-                datacron[sid] = convert_func(flat) - last
+            for side in sides:
+                if side_value := side.get(sid, 0):
+                    side[sid] = convert_func(flat + side_value) - last
 
     def _calc_char_gp(self, char: dict[str, Any]) -> int:
         data = self._tables()

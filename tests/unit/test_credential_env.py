@@ -11,19 +11,10 @@ import pytest
 
 import swgoh_comlink
 from swgoh_comlink import SwgohComlink, SwgohComlinkAsync, SwgohComlinkDeprecationWarning
+from tests.unit.support import BASE_LOGGER, Client
 
-Client = SwgohComlink | SwgohComlinkAsync
-
-BASE_LOGGER = "swgoh_comlink._base"
 ENV_NAMES = ("COMLINK_ACCESS_KEY", "COMLINK_SECRET_KEY", "ACCESS_KEY", "SECRET_KEY")
 HMAC = "Reading HMAC keys"
-
-
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test with none of the credential variables set, whatever the outer shell exports."""
-    for name in ENV_NAMES:
-        monkeypatch.delenv(name, raising=False)
 
 
 def _build(make_comlink: Callable[..., Client], **kwargs: str) -> tuple[Client, list[warnings.WarningMessage]]:
@@ -78,22 +69,24 @@ def test_each_client_warns_once(make_comlink: Callable[..., Client], monkeypatch
     assert len(_build(make_comlink)[1]) == 1
 
 
-def test_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+# Written per class, not with make_comlink: the client has to be built on a line of this file for the warning
+# to name it.
+@pytest.mark.parametrize("cls", [SwgohComlink, SwgohComlinkAsync], ids=["sync", "async"])
+async def test_deprecation_points_at_the_caller(cls: type[Client], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ACCESS_KEY", "old_pub")
     monkeypatch.setenv("SECRET_KEY", "old_priv")
     with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
-        client = SwgohComlink()
-    client.close()
+        client = cls()
+    if isinstance(client, SwgohComlinkAsync):
+        await client.aclose()
+    else:
+        client.close()
     assert record[0].filename == __file__
-
-
-async def test_async_deprecation_points_at_the_caller(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ACCESS_KEY", "old_pub")
-    monkeypatch.setenv("SECRET_KEY", "old_priv")
-    with pytest.warns(SwgohComlinkDeprecationWarning, match=HMAC) as record:
-        client = SwgohComlinkAsync()
-    await client.aclose()
-    assert record[0].filename == __file__
+    # The package's own class: a FutureWarning is shown by default wherever it is raised, a DeprecationWarning
+    # only for code run as __main__.
+    assert record[0].category is SwgohComlinkDeprecationWarning
+    assert issubclass(record[0].category, FutureWarning)
+    assert not issubclass(record[0].category, DeprecationWarning)
 
 
 @pytest.mark.parametrize("parent", [SwgohComlink, SwgohComlinkAsync])
@@ -150,16 +143,16 @@ def test_old_names_ignored_once_a_new_name_is_set(
         client, deprecations = _build(make_comlink)
     assert (client.hmac, client.access_key, client.secret_key) == (False, "new_pub", None)
     assert deprecations == []
-    assert "COMLINK_SECRET_KEY" in caplog.text
+    assert "access_key is set but secret_key is not" in caplog.text
 
 
 @pytest.mark.parametrize(
-    ("env", "missing"),
+    ("env", "half"),
     [
-        ({"COMLINK_ACCESS_KEY": "new_pub"}, "secret_key"),
-        ({"COMLINK_SECRET_KEY": "new_priv"}, "access_key"),
-        ({"ACCESS_KEY": "old_pub"}, "secret_key"),
-        ({"SECRET_KEY": "old_priv"}, "access_key"),
+        ({"COMLINK_ACCESS_KEY": "new_pub"}, "access_key is set but secret_key is not"),
+        ({"COMLINK_SECRET_KEY": "new_priv"}, "secret_key is set but access_key is not"),
+        ({"ACCESS_KEY": "old_pub"}, "access_key is set but secret_key is not"),
+        ({"SECRET_KEY": "old_priv"}, "secret_key is set but access_key is not"),
     ],
 )
 def test_half_a_pair_logs_a_warning(
@@ -167,7 +160,7 @@ def test_half_a_pair_logs_a_warning(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     env: dict[str, str],
-    missing: str,
+    half: str,
 ) -> None:
     for name, value in env.items():
         monkeypatch.setenv(name, value)
@@ -177,8 +170,7 @@ def test_half_a_pair_logs_a_warning(
     warnings_logged = [r for r in caplog.records if r.levelno == logging.WARNING and r.name == BASE_LOGGER]
     assert len(warnings_logged) == 1
     text = warnings_logged[0].getMessage()
-    assert "HMAC" in text
-    assert missing in text
+    assert text.startswith(f"HMAC signing is off: {half}.")
     assert all(value not in text for value in env.values())
 
 
@@ -188,7 +180,7 @@ def test_half_a_pair_from_arguments_logs_a_warning(
     with caplog.at_level(logging.WARNING, logger=BASE_LOGGER):
         client, _ = _build(make_comlink, access_key="arg_pub")
     assert client.hmac is False
-    assert "secret_key" in caplog.text
+    assert "access_key is set but secret_key is not" in caplog.text
 
 
 def test_no_credentials_is_silent(make_comlink: Callable[..., Client], caplog: pytest.LogCaptureFixture) -> None:

@@ -32,6 +32,11 @@ response body is not included in the message. `SwgohComlinkDecodeError` is
 also a `ValueError`, so handlers written against the earlier
 `json.JSONDecodeError` keep working.
 
+A call that passes `decode_as` raises the same exception when the response does
+not match the type. The message names the type and the place in the response;
+`__cause__` is then msgspec's `ValidationError` or `DecodeError`. See
+[Typed Responses](../typed-responses.md#errors).
+
 ## HTTP errors
 
 When comlink answers with an HTTP error status, the clients raise a

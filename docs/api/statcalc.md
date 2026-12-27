@@ -35,8 +35,11 @@ calc = StatCalc(game_data_url="https://mirror.example/gameData.json", expected_s
 calc = await StatCalcAsync.create(expected_sha256="<64 hex digits>")
 ```
 
-The `game_data` parameter accepts the JSON payload from the
-[swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata) repository.
+The `game_data` parameter accepts what `GameDataBuilder.build()` returns, or the `data` object
+of `gameData.json` from the [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata)
+repository. Pass `payload["data"]`, not the whole file, which also has a `version` key.
+
+### The default download
 
 When `game_data` is omitted, the calculator downloads the latest `gameData.json`
 from the `main` branch of that repository over `httpx2` (sync and async alike). HTTPS certificates are checked
@@ -51,6 +54,17 @@ raises `SwgohComlinkValueError`. The keyword-only options apply only to that dow
   `SwgohComlinkValueError` if they do not match.
 
 Passing either option together with `game_data` raises `SwgohComlinkValueError`.
+
+`gameData.json` has no Era or Overcharge tables. The default download therefore also fetches
+four small files from the same repository, `eraDefinition.json`, `overchargeDefinition.json`,
+`overchargeStatGroup.json` and `table.json`, and builds the tables as `GameDataBuilder` does.
+
+- If one of them cannot be fetched or read, the calculator logs a `WARNING` and works without
+  Overcharge. Only a failure to fetch `gameData.json` raises.
+- With `game_data_url` set to another URL, or with `expected_sha256`, only the one file is
+  fetched: another host may not serve the others, and the digest does not cover them. To use
+  Overcharge then, host a file that includes the `eraData` and `overchargeData` tables, such as
+  the saved result of `GameDataBuilder(comlink).build()`.
 
 ## Usage Examples
 
@@ -83,9 +97,13 @@ roster = {base_id(unit["definitionId"]): unit for unit in player["rosterUnit"]}
 
 ship = roster["CAPITALFINALIZER"]
 crew = [roster["GENERALHUX"]]
-calc.calc_ship_stats(ship, crew)
-print(ship["gp"], ship["stats"]["final"])
+calculated = calc.calc_ship_stats(ship, crew)
+print(calculated["gp"], calculated["stats"]["final"])
 ```
+
+`calculated` is the same object as `ship`, with `stats` and `gp` added. Read them from the
+returned value: a type checker knows the unit from `get_player()` by the keys Comlink sends,
+and those two are not among them.
 
 The ship must be given exactly the crew members the game data lists for it, or
 `calc_ship_stats` raises `ValueError`. Since v2.10 the crew does not need to go through
@@ -104,6 +122,10 @@ Characters are processed first, then ships (which depend on their crew stats). A
 is not fully present in the roster is skipped (no `stats` or `gp` key) with a logged warning,
 and processing continues with the remaining ships.
 
+A bare roster does not say which units are the player's Era units, so every unit keeps its
+`gp`, Era units included. To add up a player's Galactic Power, pass the player to
+`calc_player_stats` instead (see [Era units and Galactic Power](#era-units-and-galactic-power)).
+
 ### Calculate stats for one or more players
 
 ```python
@@ -117,6 +139,13 @@ players = [
     comlink.get_player(allycode=123456789),
 ]
 calc.calc_player_stats(players)
+```
+
+The player's Era units get `stats` but no `gp`, so the roster's `gp` adds up to the
+player's Galactic Power (see [Era units and Galactic Power](#era-units-and-galactic-power)):
+
+```python
+galactic_power = sum(unit.get("gp", 0) for unit in player["rosterUnit"])
 ```
 
 ### Calculate GP only
@@ -135,9 +164,9 @@ with *this* datacron". Name the one you mean:
 ```python
 player = comlink.get_player(allycode=245866537)
 datacron_id = player["datacron"][0]["id"]
-calc.calc_player_stats(player, datacron_id=datacron_id)
+calculated = calc.calc_player_stats(player, datacron_id=datacron_id)
 
-unit = player["rosterUnit"][0]
+unit = calculated["rosterUnit"][0]
 print(unit["stats"]["final"])     # unchanged by the datacron
 print(unit["stats"]["datacron"])  # what the datacron adds to this unit
 ```
@@ -162,7 +191,10 @@ to get a unit's stats as it would fight with that datacron:
 
 ```python
 stats = unit["stats"]
-combined = {name: value + stats["datacron"].get(name, 0) for name, value in stats["final"].items()}
+combined = {
+    name: stats["final"].get(name, 0) + stats["datacron"].get(name, 0)
+    for name in stats["final"] | stats["datacron"]
+}
 ```
 
 That addition is correct for **every** stat, including ones reported as
@@ -182,6 +214,146 @@ Worth knowing:
   percentages are summed, rounded to two decimals, and then applied to the
   unit's base plus gear stats. Mods do not count toward that total.
 
+### Era units and Overcharge
+
+Overcharge raises an Era unit's stats in Era Arena and the Coliseum. `calc_player_stats`
+reads it from the player and adds an `overcharge` bucket to each of the player's own Era
+units:
+
+```python
+from swgoh_comlink import StatCalc, SwgohComlink
+
+comlink = SwgohComlink()
+calc = StatCalc()
+player = comlink.get_player(allycode=314927874)
+
+for unit in calc.calc_player_stats(player)["rosterUnit"]:
+    if "overcharge" in unit.get("stats", {}):
+        print(unit["definitionId"], unit["stats"]["final"], unit["stats"]["overcharge"])
+```
+
+!!! important "Game data for Overcharge"
+    Overcharge and `calc_era_stats` need the Era and Overcharge tables. Two sources have them:
+
+    - **The default download.** `StatCalc()` and `await StatCalcAsync.create()` build them from
+      files published beside `gameData.json` (see [the download](#the-default-download)).
+    - **`GameDataBuilder`**, from Comlink 4.6.0 or later.
+
+    `gameData.json` alone does not have them, so neither does a calculator given only that file
+    through `game_data`, `game_data_url` or `expected_sha256`. Without the tables,
+    `calc_player_stats` leaves the bucket out and logs one warning, and `calc_era_stats` raises
+    `SwgohComlinkValueError`.
+
+If you have only the roster, pass the statuses along:
+
+```python
+calc.calc_roster_stats(player["rosterUnit"], overcharge=player["eraUnitStatus"])
+```
+
+Do not pass `loanedEraUnitStatus` there: it belongs to the loaned units, which are not in the
+roster.
+
+#### Loaned units are not roster copies
+
+During an Era the game lends every player some existing characters for the Era's modes. A
+loaned unit shares only its name with the copy a player may have in the roster. The game
+builds it at the player's loaned-unit Era level, whatever the state of the player's own copy
+and whether or not the player owns one.
+
+| | Own Era unit | Loaned unit | Roster copy of a loaned character |
+|-|--------------|-------------|-----------------------------------|
+| In the player data | `rosterUnit` and `eraUnitStatus` | `loanedEraUnitStatus` only | `rosterUnit`, if the player owns the character |
+| Level, gear and relic | The unit's own Era level, already in its roster entry | The one Era level all loaned units share (`loanedUnitEraLevel`), at 7 stars | What the player has built |
+| Mods | None | None | The player's |
+| Overcharge | From `eraUnitStatus` | From `loanedEraUnitStatus` | None |
+| Galactic Power | None until the Era ends | None | Counts |
+| Calculated by | `calc_player_stats` and `calc_era_stats` | `calc_era_stats` | `calc_player_stats` |
+
+The two can be far apart. For one player, both units being called `VADER`:
+
+| | Speed | Health |
+|-|-------|--------|
+| Roster copy, mods included | 255 | 61,010 |
+| Loaned unit | 121 | 22,974 |
+| Loaned unit with Overcharge | 223 | 43,191 |
+
+!!! warning "Do not combine the two"
+    Never add a loaned unit's `overcharge` to the roster copy's `final`, or pass a
+    `loanedEraUnitStatus` entry to `calc_char_stats` with a roster unit. Either gives stats
+    that no unit in the game has. `calc_era_stats` pairs each loaned unit with its own
+    Overcharge.
+
+#### Every unit in Era Arena and the Coliseum
+
+Those modes field the player's own Era units and the loaned units, and apply no mods or
+datacrons. `calc_era_stats` calculates all of them, and `loaned` tells them apart:
+
+```python
+for unit in calc.calc_era_stats(player):
+    stats = unit["stats"]
+    in_battle = {
+        name: stats["final"].get(name, 0) + stats["overcharge"].get(name, 0)
+        for name in stats["final"] | stats["overcharge"]
+    }
+    print(unit["defId"], unit["loaned"], unit["eraLevel"], in_battle["Speed"])
+```
+
+To get only the loaned units, filter on `loaned`:
+
+```python
+loaned = {unit["defId"]: unit["stats"] for unit in calc.calc_era_stats(player) if unit["loaned"]}
+```
+
+Each result is a new, normalized unit; the player is not modified, and no loaned unit is added
+to `rosterUnit`. The units are identified by `defId` (`"VADER"`), where roster units have a
+`definitionId` (`"VADER:SEVEN_STAR"`).
+
+- **The player's own Era units** come from `rosterUnit`, whose level, gear and relic the
+  game keeps at the unit's Era level. Their mods are left out.
+- **Loaned units** are built from the Era level the player's loaned units share,
+  `loanedUnitEraLevel`: that level's unit level, gear tier, the first gear slots of that
+  tier and relic tier, at 7 stars.
+- **No unit carries `gp`**: neither kind adds to the player's Galactic Power.
+- **`stats["overcharge"]`** holds what Overcharge adds, kept beside `final` as the
+  `datacron` bucket is, so `final + overcharge` is the unit as it fights. A stat group's
+  levels fill its tiers in order (in Era 11, 4 levels, then 8, then 12), each level adding
+  its tier's stats. Percentages such as Health and Offense apply to the unit's base stats, as
+  mod percentages do: gear counts only through the Strength, Agility and Tactics it adds.
+  Each is rounded down to whole points.
+- Abilities are left out: they do not change stats.
+
+To add the Overcharge of one of the player's own Era units yourself, pass its entry from
+`eraUnitStatus` to `calc_char_stats`:
+
+```python
+unit = next(u for u in player["rosterUnit"] if u["definitionId"].startswith("MOROFF:"))
+status = next(s for s in player["eraUnitStatus"] if s["unitBaseId"] == "MOROFF")
+calc.calc_char_stats(unit, overcharge=status)
+```
+
+When a unit gets both a `datacron` and an `overcharge` bucket, each holds what it adds to
+`final` on its own. No game mode applies both, so add one or the other, never the two
+together.
+
+Overcharge stops applying in the game when the Era ends. The calculator does not check the
+date: it calculates whatever Overcharge the player data holds.
+
+#### Era units and Galactic Power
+
+A player's Era units, those listed in the player's `eraUnitStatus`, add nothing to the
+player's Galactic Power until their Era ends. Then they move to the player's legacy
+collection and count in full, mods included. So:
+
+- `calc_player_stats` calculates the stats of every unit but leaves `gp` out (both
+  `unit["gp"]` and `unit["stats"]["gp"]`) for the units in `eraUnitStatus`. The other
+  units' `gp` adds up to the player's Galactic Power. A ship crewed by an Era unit keeps
+  its `gp`.
+- `calc_era_stats` returns no `gp` for any unit.
+- `calc_roster_stats` and `calc_char_stats` have no player to read `eraUnitStatus` from, so
+  every unit they calculate carries `gp`.
+
+Leaving `gp` out needs no Era tables, so it works with `gameData.json` alone.
+
 ## Result shape
 
 The calculation methods write their results into the unit you pass in and return it.
@@ -194,11 +366,22 @@ For a character, after `calc_char_stats(unit)`:
 | `unit["stats"]["final"]` | The unit's stats: base, gear and mods together. |
 | `unit["stats"]["mods"]` | What the equipped mods add. It is already part of `final`. |
 | `unit["stats"]["datacron"]` | Only when you passed a datacron: what it adds. It is not part of `final`. |
+| `unit["stats"]["overcharge"]` | Only for a unit with an Overcharge status: what it adds, or empty when no levels are set. It is not part of `final`. |
 | `unit["stats"]["gp"]` | The same value as `unit["gp"]`. |
 
-Each of `final`, `mods` and `datacron` maps a stat name to a number, such as `"Health"`,
+Each of `final`, `mods`, `datacron` and `overcharge` maps a stat name to a number, such as `"Health"`,
 `"Speed"` or `"Physical Damage"`. The names come from `StatCalc.STATS_NAME_MAP`. Stats the
 game shows as percentages are fractions: an `"Armor"` of `0.5875` is 58.75%.
+
+`calc_era_stats(player)` returns a new list instead. Each unit in it has a `stats` of the same
+shape, always with an `overcharge` bucket and never with `gp`, and these keys:
+
+| Key | Holds |
+|-----|-------|
+| `unit["defId"]` | The unit id, without the rarity: `"VADER"`. |
+| `unit["loaned"]` | `True` for a loaned unit, `False` for the player's own Era unit. |
+| `unit["eraLevel"]` | The unit's Era level. Loaned units all have the same one. |
+| `unit["level"]`, `unit["gear"]`, `unit["rarity"]`, `unit["relic"]`, `unit["equipped"]` | The build the stats were calculated for. |
 
 For a ship, after `calc_ship_stats(ship, crew)`:
 
@@ -213,7 +396,8 @@ A ship's stats are keyed by stat id as a string, not by name: `"1"` is Health, `
 and `"6"` is Physical Damage. Look the names up in `StatCalc.STATS_NAME_MAP`.
 
 `calc_roster_stats` and `calc_player_stats` fill in every unit of the roster this way, in
-the list you passed.
+the list you passed, except that `calc_player_stats` leaves `gp` out for the player's Era
+units (see [Era units and Galactic Power](#era-units-and-galactic-power)).
 
 ## Input formats
 
@@ -231,8 +415,9 @@ unit with a `defId` is read as the normalized form; one without is read as the r
 
 Ships and crew follow the same rule. `calc_roster_stats` also accepts a legacy form: a
 `dict` keyed by unit id, whose values are lists of units in the older field names
-(`currentRarity`, `currentLevel`, `currentTier`, `gear`, `equippedStatMod`, `skill`). It
-calculates characters only.
+(`currentRarity`, `currentLevel`, `currentTier`, `gear`, `equippedStatMod`, `skill`).
+`equippedStatMod` and `skill` are read as `get_player()` returns them. It calculates
+characters only, and reads no `relic`.
 
 ## Errors
 
@@ -247,7 +432,10 @@ noted.
 | `calc_char_stats`, `calc_ship_stats` | `KeyError` when the unit is not in the game data, or a raw unit lacks a field it needs. |
 | `calc_ship_stats`, `calc_ship_gp` | `ValueError` when the crew has the wrong number of members, or a member is not in the ship's crew. |
 | `calc_roster_stats` | Skips, rather than raising, a unit that is not in the game data (one `WARNING` per call lists how many) and a ship whose crew is not all in the roster (a `WARNING` per ship). |
-| `calc_player_stats` | `TypeError` for anything but a `dict` or `list`. `RuntimeError` for a `dict` without `rosterUnit`. `KeyError` when `datacron_id` is given and the player has no such datacron. |
+| Every `calc_` and `acalc_` method | `SwgohComlinkTypeError` when a unit, a crew, a roster or a player is a `decode_as` model or a list of them. The message names the argument. See [Models, `StatCalc` and the helpers](../typed-responses.md#models-statcalc-and-the-helpers). |
+| `calc_char_stats`, `calc_roster_stats` | `SwgohComlinkValueError` when `overcharge` is given and the game data has no Overcharge tables. `calc_player_stats` logs one warning instead, as it does in a subclass whose `calc_roster_stats` or `calc_char_stats` does not accept `overcharge`. |
+| `calc_era_stats` | `SwgohComlinkValueError` when the game data has no Era or Overcharge tables, the player has no current Era and none is given, `era_id` is not the player's current Era, or the game data does not know the Era. Skips loaned units, with a `WARNING`, when the game data has no row for the player's loaned-unit Era level. |
+| `calc_player_stats` | `TypeError` for anything else that is not a `dict` or `list`. `RuntimeError` for a `dict` without `rosterUnit`. `KeyError` when `datacron_id` is given and the player has no such datacron. |
 | Any calculation | `RuntimeError` when no game data has been loaded. |
 
 The `acalc_*` methods raise what the `calc_*` method they run raises.
@@ -261,10 +449,11 @@ guild does not stall the loop (for example a Discord bot's gateway heartbeat).
 
 | Async method | Runs |
 |--------------|------|
-| `await calc.acalc_char_stats(unit, datacron=None)` | `calc_char_stats` |
+| `await calc.acalc_char_stats(unit, datacron=None, *, overcharge=None)` | `calc_char_stats` |
 | `await calc.acalc_ship_stats(ship, crew)` | `calc_ship_stats` |
-| `await calc.acalc_roster_stats(units, datacron=None)` | `calc_roster_stats` |
+| `await calc.acalc_roster_stats(units, datacron=None, *, overcharge=None)` | `calc_roster_stats` |
 | `await calc.acalc_player_stats(players, datacron_id=None)` | `calc_player_stats` |
+| `await calc.acalc_era_stats(player, era_id=None)` | `calc_era_stats` |
 | `await calc.aset_game_data(game_data)` | `set_game_data`, building the tables off the loop |
 
 ```python
@@ -344,7 +533,7 @@ not calculate the same unit or player at the same time. See
 
 ## GameDataBuilder / GameDataBuilderAsync
 
-Instead of fetching game data from a static GitHub file, you can build it
+Instead of downloading the published game data from GitHub, you can build it
 dynamically from a running Comlink service.
 
 ### Sync
@@ -369,8 +558,10 @@ async with SwgohComlinkAsync() as comlink:
 
 The builder fetches only the collections required for stat calculation
 (`units`, `skills`, `equipment`, `tables`, `statProgression`, `statModSets`,
-`relicTierDefinitions`, `categories`) in a single `get_game_data()` call and
-transforms them into the dict format expected by `StatCalc.set_game_data()`. The
+`relicTierDefinitions`, `categories`), plus Eras and Overcharge, in a single
+`get_game_data()` call and transforms them into the dict format expected by `StatCalc.set_game_data()`. A Comlink
+release before 4.6.0 rejects the request for Overcharge; the builder then fetches the
+rest again without Eras and Overcharge and logs a warning. The
 async builder transforms the response in a worker thread. See
 [Fetching Game Data](../game-data.md#what-gamedatabuilder-requests) for the `DataItems`
 it asks for.
@@ -392,6 +583,7 @@ it asks for.
         - calc_ship_stats
         - calc_roster_stats
         - calc_player_stats
+        - calc_era_stats
         - calc_char_gp
         - calc_ship_gp
 
@@ -410,6 +602,7 @@ it asks for.
         - acalc_ship_stats
         - acalc_roster_stats
         - acalc_player_stats
+        - acalc_era_stats
 
 ### GameDataBuilder
 
