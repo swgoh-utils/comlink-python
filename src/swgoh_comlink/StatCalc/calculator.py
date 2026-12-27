@@ -45,9 +45,13 @@ _PRIMARY_ATTRIBUTE_IDS = frozenset({"2", "3", "4"})
 # level's ``rarity`` is what the player's own Era units need to reach it.
 _LOANED_UNIT_RARITY = 7
 
-# Buckets kept beside ``final`` and never summed into it. A unit gets at most one: a datacron and
-# Overcharge belong to different game modes.
+# Buckets kept beside ``final`` and never summed into it. Each holds what its source alone adds to
+# ``final``: a datacron and Overcharge belong to different game modes, so they are never added together.
 _SIDE_BUCKETS: tuple[str, ...] = ("datacron", "overcharge")
+
+_NO_OVERCHARGE_TABLES = (
+    "The game data has no Overcharge tables; build it with GameDataBuilder from Comlink 4.6.0 or later"
+)
 
 # 10 ** digits for the precisions StatCalc._floor is called with.
 _POWERS_OF_TEN: tuple[int, ...] = tuple(10**digits for digits in range(9))
@@ -323,6 +327,8 @@ class StatCalc:
         """
         expected_sha256 = _check_fetch_options(game_data, game_data_url, expected_sha256)
         self._data: _GameData | None = None
+        # Whether the loaded game data was already reported to lack the Overcharge tables.
+        self._overcharge_warned = False
 
         if game_data is None:
             self._LOGGER.info("No game data provided, loading from GitHub")
@@ -342,8 +348,7 @@ class StatCalc:
             game_data: Game data payload containing unit, gear, CR, GP, relic,
                 and mod set tables, and optionally the ``overchargeData`` and
                 ``eraData`` tables :class:`GameDataBuilder` adds, which
-                :meth:`calc_era_stats` and the *overcharge* argument of
-                :meth:`calc_char_stats` need.
+                Overcharge and :meth:`calc_era_stats` need.
 
         Raises:
             SwgohComlinkValueError: A required table is missing or ``None``. The
@@ -356,6 +361,7 @@ class StatCalc:
         # Every table is replaced by this one assignment, so a calculation in another thread never reads
         # some tables from the previous game data and some from this one.
         self._data = data
+        self._overcharge_warned = False
         self._LOGGER.info(
             "Game data loaded: units=%d gear=%d mod_sets=%d",
             len(data.unit_data),
@@ -387,29 +393,22 @@ class StatCalc:
                 When given, `stats` gains an `overcharge` bucket holding what
                 Overcharge adds to this unit, kept beside `final` as the
                 `datacron` bucket is. Overcharge applies in Era Arena and the
-                Coliseum, where mods and datacrons do not, so it cannot be
-                combined with *datacron*. :meth:`calc_era_stats` builds a
-                player's Era units for those modes.
+                Coliseum, where datacrons do not: when both are given, each
+                bucket holds what it adds to `final` on its own, and the two
+                are not meant to be added together. :meth:`calc_era_stats`
+                builds a player's Era units for those modes.
 
         Returns:
             The input unit with `stats` and `gp` keys added, containing the calculated stats and GP.
             Those keys are not part of the service's response, so read them from the returned value.
 
         Raises:
-            SwgohComlinkValueError: Both *datacron* and *overcharge* are given, or
-                *overcharge* is given and the game data has no Overcharge tables.
+            SwgohComlinkValueError: *overcharge* is given and the game data has no
+                Overcharge tables.
         """
         data = self._tables()
         if overcharge is not None:
-            if datacron is not None:
-                raise SwgohComlinkValueError(
-                    "datacron and overcharge cannot be combined: Overcharge applies only in game modes "
-                    "that apply no datacron"
-                )
-            if not data.overcharge_groups:
-                raise SwgohComlinkValueError(
-                    "The game data has no Overcharge tables; build it with GameDataBuilder from Comlink 4.6.0 or later"
-                )
+            self._require_overcharge_tables()
         self._LOGGER.debug("Calculating character stats")
         # A wire.Unit is a plain dict at runtime. The keys added below are not part of its type, which is
         # why the unit is returned as a dictionary.
@@ -477,7 +476,13 @@ class StatCalc:
 
     @rejects_models
     @_one_game_data
-    def calc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
+    def calc_roster_stats(
+        self,
+        units: Any,
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Iterable[Mapping[str, Any]] | None = None,
+    ) -> Any:
         """Calculate stats for all units in a roster-like payload.
 
         Args:
@@ -486,6 +491,11 @@ class StatCalc:
                 in :meth:`calc_char_stats`. Ships get no `datacron` bucket and
                 their stats are unchanged: no game mode applies a datacron to
                 a fleet.
+            overcharge: Keyword-only. Optional Overcharge statuses of the
+                roster's units: the player's `eraUnitStatus`. Each unit with an
+                entry gets an `overcharge` bucket, as in :meth:`calc_char_stats`.
+                Do not pass `loanedEraUnitStatus`: loaned units are not the
+                roster's units of the same name (see :meth:`calc_era_stats`).
 
         Returns:
             Input object with `stats` and `gp` fields added for each unit. Ships
@@ -493,9 +503,16 @@ class StatCalc:
             (no `stats` or `gp` added) and a warning is logged. So are units
             that are not in the game data, for which one warning per call lists
             how many were skipped; refresh the game data when that happens.
+
+        Raises:
+            SwgohComlinkValueError: *overcharge* is given and the game data has no
+                Overcharge tables.
         """
         data = self._tables()
         self._LOGGER.debug("Calculating roster stats")
+        if overcharge is not None:
+            self._require_overcharge_tables()
+        statuses = {status.get("unitBaseId"): status for status in overcharge or ()}
 
         if isinstance(units, list):
             ships: list[tuple[dict[str, Any], str, dict[str, Any]]] = []
@@ -514,7 +531,7 @@ class StatCalc:
                     ships.append((unit, def_id, meta))
                 else:
                     crew[def_id] = unit
-                    unit = self.calc_char_stats(unit, datacron)
+                    self._calc_roster_char(unit, datacron, statuses.get(def_id))
 
             if unknown:
                 # Typically a stale game data snapshot on the day a new unit launches.
@@ -555,13 +572,21 @@ class StatCalc:
                         "equippedStatMod": unit.get("equippedStatMod"),
                         "skills": [{"id": skill["id"], "tier": skill["tier"] + 2} for skill in unit.get("skill", [])],
                     }
-                    temp_unit = self.calc_char_stats(temp_unit, datacron)
+                    temp_unit = self._calc_roster_char(temp_unit, datacron, statuses.get(unit_id))
                     if "stats" in temp_unit:
                         unit["stats"] = temp_unit["stats"]
                     if "gp" in temp_unit:
                         unit["gp"] = temp_unit["gp"]
 
         return units
+
+    def _calc_roster_char(
+        self, unit: dict[str, Any], datacron: dict[str, Any] | None, overcharge: Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        # Passed only when the unit has one, so a subclass overriding calc_char_stats without it keeps working.
+        if overcharge is None:
+            return self.calc_char_stats(unit, datacron)
+        return self.calc_char_stats(unit, datacron, overcharge=overcharge)
 
     @overload
     def calc_player_stats(
@@ -581,6 +606,13 @@ class StatCalc:
         datacron_id: str | None = None,
     ) -> Any:
         """Calculate stats for one or more player payloads.
+
+        Each of the player's own Era units (`eraUnitStatus`) also gets an
+        `overcharge` stat bucket holding what its Overcharge adds, as in
+        :meth:`calc_char_stats`, if the game data has the Overcharge tables
+        :class:`GameDataBuilder` adds. Without them the bucket is left out, and a
+        warning is logged once if a player has Overcharge. Loaned units are not
+        part of the roster: :meth:`calc_era_stats` returns those as well.
 
         Args:
             players: One player object, or a list of player objects, each with a `rosterUnit` element.
@@ -611,12 +643,39 @@ class StatCalc:
 
         if isinstance(players, list):
             for player in players:
-                self.calc_roster_stats(player.get("rosterUnit"), self._select_datacron(player, datacron_id))
+                self._calc_player(player, datacron_id)
             return players
         if "rosterUnit" not in players:
             raise RuntimeError("Expected a dict with a 'rosterUnit' key")
-        self.calc_roster_stats(players["rosterUnit"], self._select_datacron(players, datacron_id))
+        self._calc_player(players, datacron_id)
         return players
+
+    def _calc_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
+        """Calculate one player's roster in place, with the Overcharge of the player's own Era units."""
+        roster = player.get("rosterUnit")
+        datacron = self._select_datacron(player, datacron_id)
+        overcharge = self._own_overcharge(player)
+        # Passed only when there is some, so a subclass overriding calc_roster_stats without it keeps working.
+        if overcharge:
+            self.calc_roster_stats(roster, datacron, overcharge=overcharge)
+        else:
+            self.calc_roster_stats(roster, datacron)
+
+    def _own_overcharge(self, player: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+        """Return the Overcharge statuses of *player*'s own Era units, or none if the game data has no tables."""
+        statuses = player.get("eraUnitStatus") or []
+        if self._tables().overcharge_groups:
+            return statuses
+        if not self._overcharge_warned and any(
+            group.get("level") for status in statuses for group in status.get("statGroupStatus") or ()
+        ):
+            self._overcharge_warned = True
+            self._LOGGER.warning("Overcharge left out of the player's stats. %s", _NO_OVERCHARGE_TABLES)
+        return []
+
+    def _require_overcharge_tables(self) -> None:
+        if not self._tables().overcharge_groups:
+            raise SwgohComlinkValueError(_NO_OVERCHARGE_TABLES)
 
     @staticmethod
     def _select_datacron(player: Mapping[str, Any], datacron_id: str | None) -> dict[str, Any] | None:
@@ -1309,10 +1368,10 @@ class StatCalc:
         """Convert each flat stat to a percent with its converter, in order.
 
         The base value becomes the percent of the base flat value. A ship's crew value, or a
-        character's gear, mods and then datacron or Overcharge value, becomes the percent it
-        adds on top of the values before it. The datacron or Overcharge comes last, so
-        ``final + datacron`` and ``final + overcharge`` are the converted value of the whole
-        flat total.
+        character's gear and then mods value, becomes the percent it adds on top of the values
+        before it. The datacron and Overcharge values each become the percent they add on top
+        of all of those, so ``final + datacron`` and ``final + overcharge`` are each the
+        converted value of their whole flat total.
         """
         # The stat dicts are only updated in place, so they are looked up once for all conversions.
         base = stats["base"]
@@ -1320,8 +1379,7 @@ class StatCalc:
         crew = stats.get("crew")
         gear = stats.get("gear")
         mods = stats.get("mods")
-        # At most one side bucket is present (see _SIDE_BUCKETS).
-        side = stats.get("datacron") or stats.get("overcharge")
+        sides = [side for bucket in _SIDE_BUCKETS if (side := stats.get(bucket))]
         for sid, convert_func in conversions:
             flat = base.get(sid, 0)
             percent = convert_func(flat)
@@ -1343,9 +1401,9 @@ class StatCalc:
                 percent = convert_func(flat)
                 mods[sid] = percent - last
                 last = percent
-            if side and (side_value := side.get(sid, 0)):
-                flat = flat + side_value
-                side[sid] = convert_func(flat) - last
+            for side in sides:
+                if side_value := side.get(sid, 0):
+                    side[sid] = convert_func(flat + side_value) - last
 
     def _calc_char_gp(self, char: dict[str, Any]) -> int:
         data = self._tables()

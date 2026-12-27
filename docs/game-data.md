@@ -134,7 +134,7 @@ items = (
 )
 ```
 
-That is all `StatCalc` needs. The last two serve `calc_era_stats` and Overcharge. A Comlink
+That is all `StatCalc` needs. The last two serve Overcharge and `calc_era_stats`. A Comlink
 release before 4.6.0 answers a request for `DataItems.OVERCHARGE` with HTTP 400; the
 builder then repeats the call without the last two and logs a warning. On the async builder, turning the response into StatCalc
 tables runs in a worker thread; the JSON decode of the response itself does not (see

@@ -219,12 +219,161 @@ def test_without_the_argument_there_is_no_bucket(calc: StatCalc) -> None:
     assert charged["stats"]["final"] == plain["stats"]["final"]
 
 
+# ── Player and roster calculations ───────────────────────────────────────
+
+
+def _raw_unit(base_id: str = _UNIT, *, gear: int = 6, pieces: int = 4) -> dict[str, Any]:
+    return {
+        "definitionId": f"{base_id}:SEVEN_STAR",
+        "currentRarity": 7,
+        "currentLevel": 41,
+        "currentTier": gear,
+        "equipment": [{"equipmentId": g, "slot": i} for i, g in enumerate(_GEAR_6[:pieces])],
+        "skill": [],
+        "relic": {"currentTier": 1},
+        "equippedStatMod": [],
+    }
+
+
+def _own_player() -> dict[str, Any]:
+    """A player who owns the Era unit, without mods as the game keeps it, and one other character."""
+    return {**_player(own=True), "rosterUnit": [_raw_unit(), _raw_unit("BOSSK", pieces=0)]}
+
+
+def _buckets(units: list[dict[str, Any]]) -> dict[str, Any]:
+    return {u["definitionId"].split(":")[0]: u["stats"].get("overcharge") for u in units}
+
+
+def test_calc_player_stats_includes_own_overcharge(calc: StatCalc) -> None:
+    unit, other = calc.calc_player_stats(_own_player())["rosterUnit"]
+
+    _assert_stats(unit["stats"])
+    assert "overcharge" not in other["stats"]
+    # Overcharge does not change Galactic Power.
+    assert unit["gp"] == calc.calc_char_stats(_raw_unit())["gp"]
+
+
+def test_owned_unit_matches_in_game_readings(era_game_data: dict[str, Any]) -> None:
+    """A player's own Moroff at Era level 35, read from its stats sheet: each stat, and what Overcharge adds."""
+    moroff = {
+        "combatType": 1,
+        "primaryStat": 2,
+        "masteryModifierID": "strength_role_attacker_mastery",
+        "skills": [],
+        # The game's own values for gear tier 5 and 3 stars.
+        "gearLvl": {
+            "5": {
+                "gear": ["083", "043", "086", "057", "084", "079"],
+                "stats": {"1": 885e8, "2": 85e8, "3": 53e8, "4": 66e8, "5": 122e8, "6": 137e8},
+            }
+        },
+        "growthModifiers": {"3": {"2": 3.6e8, "3": 2.7e8, "4": 2.7e8}},
+    }
+    calc = StatCalc(game_data={**era_game_data, "unitData": {**era_game_data["unitData"], "MOROFF": moroff}})
+    unit = {
+        **_raw_unit("MOROFF"),
+        "definitionId": "MOROFF:THREE_STAR",
+        "currentRarity": 3,
+        "currentLevel": 25,
+        "currentTier": 5,
+        "equipment": [{"equipmentId": "083", "slot": 0}, {"equipmentId": "043", "slot": 1}],
+    }
+    levels = {"crit_damage": 4, "offense": 4, "health": 5}
+    status = {"unitBaseId": "MOROFF", "statGroupStatus": [{"id": g, "level": n} for g, n in levels.items()]}
+
+    stats = calc.calc_player_stats({"rosterUnit": [unit], "eraUnitStatus": [status]})["rosterUnit"][0]["stats"]
+
+    final = {"Speed": 122, "Health": 4360, "Physical Damage": 402, "Special Damage": 379, "Critical Damage": 1.5}
+    added = {"Speed": 56, "Health": 2259, "Physical Damage": 183, "Special Damage": 181, "Critical Damage": 0.4}
+    assert {name: stats["final"][name] for name in final} == pytest.approx(final)
+    assert stats["overcharge"] == pytest.approx(added)
+
+
+def test_calc_player_stats_includes_it_for_every_player_of_a_list(calc: StatCalc) -> None:
+    first, second = calc.calc_player_stats([_own_player(), {"rosterUnit": [_raw_unit()]}])
+
+    assert _buckets(first["rosterUnit"])[_UNIT] == pytest.approx(_OVERCHARGE)
+    assert _buckets(second["rosterUnit"]) == {_UNIT: None}
+
+
+def test_loaned_overcharge_is_not_given_to_the_players_own_copy(calc: StatCalc) -> None:
+    player = {**_player(), "rosterUnit": [_raw_unit()]}
+    assert player["loanedEraUnitStatus"]
+
+    assert _buckets(calc.calc_player_stats(player)["rosterUnit"]) == {_UNIT: None}
+
+
+def test_calc_roster_stats_takes_the_statuses(calc: StatCalc) -> None:
+    player = _own_player()
+
+    units = calc.calc_roster_stats(player["rosterUnit"], overcharge=player["eraUnitStatus"])
+
+    assert _buckets(units) == {_UNIT: pytest.approx(_OVERCHARGE), "BOSSK": None}
+
+
+def test_calc_roster_stats_takes_the_statuses_for_a_legacy_dict(calc: StatCalc) -> None:
+    unit = {"currentRarity": 7, "currentLevel": 41, "currentTier": 6, "gear": _GEAR_6[:4]}
+
+    result = calc.calc_roster_stats({_UNIT: [unit]}, overcharge=[_STATUS])
+
+    _assert_stats(result[_UNIT][0]["stats"])
+
+
+def test_a_datacron_and_overcharge_each_add_to_final_on_their_own(era_game_data: dict[str, Any]) -> None:
+    # Armor is converted to a percentage non-linearly, so a bucket converted on top of the other would differ.
+    calc = StatCalc(game_data={**era_game_data, "overchargeData": {"defense": _group({"49": 20000000})}})
+    status = {"unitBaseId": _UNIT, "statGroupStatus": [{"id": "defense", "level": 4}]}
+    datacron = {
+        "id": "dc",
+        "affix": [{"abilityId": "", "statType": 49, "statValue": "50000000", "requiredRelicTier": 1}],
+    }
+    player = {**_own_player(), "eraUnitStatus": [status], "datacron": [datacron]}
+
+    both = calc.calc_player_stats(player, datacron_id="dc")["rosterUnit"][0]["stats"]
+
+    assert both["overcharge"]["Armor"] > 0
+    assert both["overcharge"] == calc.calc_char_stats(_raw_unit(), overcharge=status)["stats"]["overcharge"]
+    assert both["datacron"] == calc.calc_char_stats(_raw_unit(), datacron)["stats"]["datacron"]
+
+
+def test_defense_penetration_raises_both_penetration_stats(era_game_data: dict[str, Any]) -> None:
+    calc = StatCalc(game_data={**era_game_data, "overchargeData": {"pen": _group({"50": 20000000, "5": 600000000})}})
+    unit = {"defId": "KUIIL", "rarity": 7, "level": 85, "gear": 12}
+    status = {"statGroupStatus": [{"id": "pen", "level": 4}]}
+
+    stats = calc.calc_char_stats(unit, overcharge=status)["stats"]
+
+    # No gear is equipped, so final is the base the 80% applies to.
+    expected = {name: stats["final"][name] * 8 // 10 for name in ("Armor Penetration", "Resistance Penetration")}
+    assert all(expected.values())
+    assert stats["overcharge"] == pytest.approx({**expected, "Speed": 24})
+
+
+def test_players_are_calculated_without_the_overcharge_tables(
+    game_data: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    calc = StatCalc(game_data=game_data)
+
+    with caplog.at_level(logging.WARNING):
+        players = calc.calc_player_stats([_own_player(), _own_player()])
+
+    assert _buckets(players[0]["rosterUnit"]) == {_UNIT: None, "BOSSK": None}
+    assert players[0]["rosterUnit"][0]["stats"]["final"]["Speed"] == _FINAL["Speed"]
+    assert caplog.text.count("no Overcharge tables") == 1
+
+
+def test_a_player_without_overcharge_levels_logs_nothing(
+    game_data: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    status = {"unitBaseId": _UNIT, "statGroupStatus": [{"id": "health", "level": 0}]}
+
+    with caplog.at_level(logging.WARNING):
+        StatCalc(game_data=game_data).calc_player_stats({**_own_player(), "eraUnitStatus": [status]})
+
+    assert "Overcharge" not in caplog.text
+
+
 # ── Errors ───────────────────────────────────────────────────────────────
-
-
-def test_datacron_and_overcharge_cannot_be_combined(calc: StatCalc) -> None:
-    with pytest.raises(SwgohComlinkValueError, match="cannot be combined"):
-        calc.calc_char_stats({"defId": _UNIT, "rarity": 7, "level": 41, "gear": 6}, {"affix": []}, overcharge=_STATUS)
 
 
 def test_game_data_without_overcharge_tables_is_refused(game_data: dict[str, Any]) -> None:
@@ -232,6 +381,8 @@ def test_game_data_without_overcharge_tables_is_refused(game_data: dict[str, Any
 
     with pytest.raises(SwgohComlinkValueError, match="no Overcharge tables"):
         calc.calc_char_stats({"defId": _UNIT, "rarity": 7, "level": 41, "gear": 6}, overcharge=_STATUS)
+    with pytest.raises(SwgohComlinkValueError, match="no Overcharge tables"):
+        calc.calc_roster_stats(_player(own=True)["rosterUnit"], overcharge=[_STATUS])
     with pytest.raises(SwgohComlinkValueError, match="no Era or Overcharge tables"):
         calc.calc_era_stats(_player())
 
@@ -267,4 +418,10 @@ async def test_async_calculations_match_sync(era_game_data: dict[str, Any], calc
         assert await acalc.acalc_era_stats(_player(own=True)) == calc.calc_era_stats(_player(own=True))
         assert await acalc.acalc_char_stats(dict(unit), overcharge=_STATUS) == calc.calc_char_stats(
             dict(unit), overcharge=_STATUS
+        )
+        for players in (_own_player, lambda: [_own_player(), _own_player()]):
+            assert await acalc.acalc_player_stats(players()) == calc.calc_player_stats(players())
+        roster = _own_player()["rosterUnit"]
+        assert await acalc.acalc_roster_stats(copy.deepcopy(roster), overcharge=[_STATUS]) == calc.calc_roster_stats(
+            copy.deepcopy(roster), overcharge=[_STATUS]
         )

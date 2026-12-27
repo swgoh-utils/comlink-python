@@ -10,7 +10,7 @@ of them and keeps what Overcharge adds in its own `overcharge` bucket, beside `f
 Demonstrates:
   1. Calculating every Era unit of a player's current Era
   2. Combining `final` and `overcharge` to get in-battle stats
-  3. Adding one unit's Overcharge with `calc_char_stats`
+  3. Reading Overcharge from `calc_player_stats`, beside the rest of the roster
 
 Each `acalc_*` method runs the matching `calc_*` method in a worker thread, so the
 event loop keeps running.
@@ -58,23 +58,23 @@ async def show(calc: StatCalcAsync, player: PlayerProfile) -> None:
         stats = unit["stats"]
         if not stats["overcharge"]:
             continue
-        in_battle = {name: value + stats["overcharge"].get(name, 0) for name, value in stats["final"].items()}
+        in_battle = {
+            name: stats["final"].get(name, 0) + stats["overcharge"].get(name, 0)
+            for name in stats["final"] | stats["overcharge"]
+        }
         added = ", ".join(f"{name} +{value:g}" for name, value in sorted(stats["overcharge"].items()))
         print(f"  {unit['defId']:<22} Speed {stats['final']['Speed']:.0f} -> {in_battle['Speed']:.0f}  ({added})")
 
-    # ── Example 3: one unit ───────────────────────────────────────────────────
+    # ── Example 3: Overcharge in the player's roster ───────────────────────────
     #
-    # Pass a unit's entry from `eraUnitStatus` or `loanedEraUnitStatus` as `overcharge`.
-    # It cannot be combined with a datacron, which those modes do not apply.
+    # `calc_player_stats` calculates the whole roster and adds an `overcharge` bucket
+    # to the player's own Era units. Loaned units are not in the roster.
 
-    print("\n=== Example 3: one unit ===")
-    own = {unit["definitionId"].split(":")[0]: unit for unit in player["rosterUnit"]}
-    for status in player.get("eraUnitStatus") or []:
-        if (unit := own.get(status["unitBaseId"])) is None:
-            continue
-        calculated = await calc.acalc_char_stats(unit, overcharge=status)
-        print(f"  {status['unitBaseId']}: {calculated['stats']['overcharge']}")
-        break
+    print("\n=== Example 3: Overcharge in the roster ===")
+    calculated = await calc.acalc_player_stats(player)
+    for unit in calculated["rosterUnit"]:
+        if overcharge := unit.get("stats", {}).get("overcharge"):
+            print(f"  {unit['definitionId'].split(':')[0]}: {overcharge}")
 
 
 asyncio.run(main())

@@ -133,7 +133,9 @@ print("\n  bucket present when no datacron requested:", "datacron" in untouched[
 # hypothetical you supplied, so folding it into `final` would make that field
 # mean different things depending on an argument. Add them yourself:
 
-combined = {name: value + stats["datacron"].get(name, 0) for name, value in stats["final"].items()}
+combined = {
+    name: stats["final"].get(name, 0) + stats["datacron"].get(name, 0) for name in stats["final"] | stats["datacron"]
+}
 
 
 print("\n=== Example 2: final + datacron ===")

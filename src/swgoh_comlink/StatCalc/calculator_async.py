@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
 from typing import Any, ParamSpec, Self, TypeVar, overload
@@ -386,7 +386,13 @@ class StatCalcAsync(StatCalc):
         return await self._run(None, self.calc_ship_stats, unit, crew_member)
 
     @rejects_models
-    async def acalc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:
+    async def acalc_roster_stats(
+        self,
+        units: Any,
+        datacron: dict[str, Any] | None = None,
+        *,
+        overcharge: Iterable[Mapping[str, Any]] | None = None,
+    ) -> Any:
         """Run :meth:`calc_roster_stats` on the calculator's worker threads.
 
         Concurrent ``acalc_*`` calls are queued (see the class docstring).
@@ -396,11 +402,16 @@ class StatCalcAsync(StatCalc):
             units: Either a list of units or a legacy dict keyed by unit id.
             datacron: Optional datacron object to apply to every character, as
                 in :meth:`calc_roster_stats`.
+            overcharge: Keyword-only. Optional Overcharge statuses of the roster's
+                units, as in :meth:`calc_roster_stats`.
 
         Returns:
             Input object with `stats` and `gp` fields added for each unit.
         """
-        return await self._run(None, self.calc_roster_stats, units, datacron)
+        if overcharge is None:
+            # Passed only when given, so a subclass overriding calc_roster_stats without it keeps working.
+            return await self._run(None, self.calc_roster_stats, units, datacron)
+        return await self._run(None, self.calc_roster_stats, units, datacron, overcharge=overcharge)
 
     @overload
     async def acalc_player_stats(
@@ -456,7 +467,7 @@ class StatCalcAsync(StatCalc):
         active = _ACTIVE_CALL.get()
         context.run(_ACTIVE_CALL.set, active if active is not None and active[0] is self else (self, self._data))
         for player in players:
-            await self._run(context, self._calc_listed_player, player, datacron_id)
+            await self._run(context, self._calc_player, player, datacron_id)
         return players
 
     @rejects_models
@@ -476,10 +487,6 @@ class StatCalcAsync(StatCalc):
             One normalized unit with `stats` per Era unit, as in :meth:`calc_era_stats`.
         """
         return await self._run(None, self.calc_era_stats, player, era_id)
-
-    def _calc_listed_player(self, player: Mapping[str, Any], datacron_id: str | None) -> None:
-        """What :meth:`calc_player_stats` does for each player of a list."""
-        self.calc_roster_stats(player.get("rosterUnit"), self._select_datacron(player, datacron_id))
 
     @classmethod
     async def _async_fetch_game_data_from_github(

@@ -38,6 +38,7 @@ STAT_SPLITS: dict[int, tuple[str, ...]] = {
 STAT_PERCENT_OF_BASE: dict[int, tuple[str, ...]] = {
     48: ("6", "7"),
     49: ("8", "9"),
+    50: ("10", "11"),
     55: ("1",),
     56: ("28",),
     57: ("5",),
