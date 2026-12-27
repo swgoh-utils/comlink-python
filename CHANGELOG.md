@@ -1,6 +1,43 @@
 # CHANGELOG
 
 <!-- insertion marker -->
+<a name="v2.11.0"></a>
+
+## [v2.11.0](https://github.com/swgoh-utils/comlink-python/compare/v2.10.0...v2.11.0) (2026-12-27)
+
+### Features
+
+- **statcalc:** support Overcharge with the default game data download ([dfc16ff](https://github.com/swgoh-utils/comlink-python/commit/dfc16ffdff1a9ae86e3afb98c52c8978395d0c93))
+- **statcalc:** return Overcharge from player and roster calculations ([25fbd57](https://github.com/swgoh-utils/comlink-python/commit/25fbd57de9548d19e76f806d57f1583f0f90dbf8))
+- **statcalc:** restore Era unit and Overcharge calculations ([d6e4e62](https://github.com/swgoh-utils/comlink-python/commit/d6e4e628ac1fa30208ebde0a30e153cd7d01d177))
+- **statcalc:** calculate Era units with Overcharge ([a8bb92a](https://github.com/swgoh-utils/comlink-python/commit/a8bb92a2fe98b6d0c80f02f1d329666bf7912a9f))
+- refuse a decode_as model in StatCalc and the helpers with a clear error ([a90c741](https://github.com/swgoh-utils/comlink-python/commit/a90c74157412705b3aa6a8757d6075936aa495ac))
+- return typed dictionaries from every method with a response class ([be9c653](https://github.com/swgoh-utils/comlink-python/commit/be9c653a69e8537751da6da8aff19a927229fa99))
+- add decode_as to the remaining get_ methods ([b19dee7](https://github.com/swgoh-utils/comlink-python/commit/b19dee7e1ae6d5cc69b5e58181a32082146491bb))
+- prototype typed responses for get_player and get_guild ([050d9a4](https://github.com/swgoh-utils/comlink-python/commit/050d9a49694f8ca011c75bc3b6724d6d6d1575d8))
+
+### Bug Fixes
+
+- **statcalc:** keep old calc_* overrides working and refuse a mismatched Era ([795e651](https://github.com/swgoh-utils/comlink-python/commit/795e6519fba25bd12304206f1e57c96ad6e350b9))
+- **statcalc:** leave Era units out of player GP ([388f388](https://github.com/swgoh-utils/comlink-python/commit/388f388c958151c549d050ccc26601d5612c9ace))
+- **core:** send the metadata enums flag and keep URL credentials when the port changes ([d20b61a](https://github.com/swgoh-utils/comlink-python/commit/d20b61a066d56340614e9ebe288a570c5940965b))
+- **statcalc:** read mods and ability tiers in a legacy dict roster as a raw unit's ([6627796](https://github.com/swgoh-utils/comlink-python/commit/662779609bbe01c9d1835dc4cf58ab0760f90129))
+- **helpers:** close open web markup and reject input five helpers mishandled ([ae79015](https://github.com/swgoh-utils/comlink-python/commit/ae7901551344a66a02955c77aa8278d7eacfc8be))
+- close the minor review findings on typed responses ([11cdcda](https://github.com/swgoh-utils/comlink-python/commit/11cdcdabc735d6ea382fae2f6b55b29aa49a56bb))
+- close the review findings on typed responses ([648b4fe](https://github.com/swgoh-utils/comlink-python/commit/648b4fe7fb1d96078b1b313465293675c6893266))
+- say to pass the class when decode_as is given a string ([23d2135](https://github.com/swgoh-utils/comlink-python/commit/23d21353ff9705e3ebf5966082e4c2f10d859771))
+
+### Docs
+
+- **statcalc:** correct what the GitHub game data holds, list the examples ([0777ccd](https://github.com/swgoh-utils/comlink-python/commit/0777ccd4e7856292732445bb2f019c99387745aa))
+- **statcalc:** explain how loaned Era units differ from roster copies ([4f7481b](https://github.com/swgoh-utils/comlink-python/commit/4f7481b516b2f7fb651bc731a0eb983417bd932a))
+- say that an older Comlink leaves out keys the types declare ([5829af5](https://github.com/swgoh-utils/comlink-python/commit/5829af533b3874f88475f9e0c0f9aed3ee6fd0d4))
+- show how to check existing code with a type checker ([868645e](https://github.com/swgoh-utils/comlink-python/commit/868645eee52beeabfd796b9c7404f297326416ad))
+- add a "Why Switch to Typed Responses?" page ([f0265e6](https://github.com/swgoh-utils/comlink-python/commit/f0265e6b95fe0f29f4d14856a5e247a0e6a22633))
+- add a generated Models API reference page ([bd507ec](https://github.com/swgoh-utils/comlink-python/commit/bd507ecca52974081f5c89264a9d958f5ccd589d))
+- add a Typed Responses guide and document decode_as ([7f39d31](https://github.com/swgoh-utils/comlink-python/commit/7f39d313944595b2c4b3101bee77551025ced7b3))
+- add typed response examples for the sync and async clients ([e02c9f6](https://github.com/swgoh-utils/comlink-python/commit/e02c9f6ea51ce239c1258fbb246d8f82d10e3709))
+
 <a name="v2.10.0"></a>
 
 ## [v2.10.0](https://github.com/swgoh-utils/comlink-python/compare/v2.9.0...v2.10.0) (2026-12-05)
