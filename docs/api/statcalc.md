@@ -35,8 +35,9 @@ calc = StatCalc(game_data_url="https://mirror.example/gameData.json", expected_s
 calc = await StatCalcAsync.create(expected_sha256="<64 hex digits>")
 ```
 
-The `game_data` parameter accepts the JSON payload from the
-[swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata) repository.
+The `game_data` parameter accepts what `GameDataBuilder.build()` returns, or the `data` object
+of `gameData.json` from the [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata)
+repository. Pass `payload["data"]`, not the whole file, which also has a `version` key.
 
 When `game_data` is omitted, the calculator downloads the latest `gameData.json`
 from the `main` branch of that repository over `httpx2` (sync and async alike). HTTPS certificates are checked
@@ -219,9 +220,17 @@ for unit in calc.calc_player_stats(player)["rosterUnit"]:
 ```
 
 !!! important "Overcharge needs game data built from Comlink"
-    Build the game data with `GameDataBuilder` from Comlink 4.6.0 or later. The GitHub game
-    data that `StatCalc()` downloads by default has no Era or Overcharge tables. With it,
-    `calc_player_stats` leaves the bucket out and logs one warning.
+    Build the game data with `GameDataBuilder` from Comlink 4.6.0 or later. The one file that
+    `StatCalc()` downloads by default, `gameData.json` in the
+    [swgoh-utils/gamedata](https://github.com/swgoh-utils/gamedata) repository, has no Era or
+    Overcharge tables (checked on 2026-12-26). With it, `calc_player_stats` leaves the bucket
+    out and logs one warning, and `calc_era_stats` raises `SwgohComlinkValueError`.
+
+    The repository does publish the game's raw Era and Overcharge collections, in separate
+    files such as `eraDefinition.json`, `overchargeDefinition.json` and
+    `overchargeStatGroup.json`. `StatCalc` does not download those, and does not accept them as
+    they are: `GameDataBuilder` builds its tables from the same collections, fetched from
+    Comlink.
 
 If you have only the roster, pass the statuses along:
 
@@ -331,7 +340,7 @@ collection and count in full, mods included. So:
 - `calc_roster_stats` and `calc_char_stats` have no player to read `eraUnitStatus` from, so
   every unit they calculate carries `gp`.
 
-This needs no Era tables: the static GitHub game data serves `calc_player_stats` as well.
+Leaving `gp` out needs no Era tables, so it works with the default `gameData.json` too.
 
 ## Result shape
 

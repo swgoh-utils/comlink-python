@@ -13,7 +13,8 @@ Demonstrates:
   4. Telling a loaned unit from the player's roster copy of the same character
 
 Needs a running Comlink service, 4.6.0 or later: the game data must be built from it
-with GameDataBuilder, as the static GitHub game data has no Era or Overcharge tables.
+with GameDataBuilder, as the gameData.json that StatCalc downloads from GitHub by
+default has no Era or Overcharge tables.
 """
 
 from swgoh_comlink import GameDataBuilder, StatCalc, SwgohComlink

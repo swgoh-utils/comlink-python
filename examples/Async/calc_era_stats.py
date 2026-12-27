@@ -17,7 +17,8 @@ Each `acalc_*` method runs the matching `calc_*` method in a worker thread, so t
 event loop keeps running.
 
 Needs a running Comlink service, 4.6.0 or later: the game data must be built from it
-with GameDataBuilder, as the static GitHub game data has no Era or Overcharge tables.
+with GameDataBuilder, as the gameData.json that StatCalc downloads from GitHub by
+default has no Era or Overcharge tables.
 """
 
 import asyncio
