@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextvars
 import functools
 import hashlib
+import inspect
 import json
 import logging
 import math
@@ -327,7 +328,7 @@ class StatCalc:
         """
         expected_sha256 = _check_fetch_options(game_data, game_data_url, expected_sha256)
         self._data: _GameData | None = None
-        # Whether the loaded game data was already reported to lack the Overcharge tables.
+        # Whether players' Overcharge was already reported as left out with the loaded game data.
         self._overcharge_warned = False
 
         if game_data is None:
@@ -583,7 +584,7 @@ class StatCalc:
     def _calc_roster_char(
         self, unit: dict[str, Any], datacron: dict[str, Any] | None, overcharge: Mapping[str, Any] | None
     ) -> dict[str, Any]:
-        # Passed only when the unit has one, so a subclass overriding calc_char_stats without it keeps working.
+        # Passed only when the unit has one: an override of calc_char_stats may not accept it.
         if overcharge is None:
             return self.calc_char_stats(unit, datacron)
         return self.calc_char_stats(unit, datacron, overcharge=overcharge)
@@ -610,9 +611,11 @@ class StatCalc:
         Each of the player's own Era units (`eraUnitStatus`) also gets an
         `overcharge` stat bucket holding what its Overcharge adds, as in
         :meth:`calc_char_stats`, if the game data has the Overcharge tables
-        :class:`GameDataBuilder` adds. Without them the bucket is left out, and a
-        warning is logged once if a player has Overcharge. Loaned units are not
-        part of the roster: :meth:`calc_era_stats` returns those as well.
+        :class:`GameDataBuilder` adds. Without them, or in a subclass whose
+        `calc_roster_stats` or `calc_char_stats` does not accept `overcharge`, the
+        bucket is left out, and a warning is logged once if a player has
+        Overcharge. Loaned units are not part of the roster: :meth:`calc_era_stats`
+        returns those as well.
 
         Args:
             players: One player object, or a list of player objects, each with a `rosterUnit` element.
@@ -655,23 +658,34 @@ class StatCalc:
         roster = player.get("rosterUnit")
         datacron = self._select_datacron(player, datacron_id)
         overcharge = self._own_overcharge(player)
-        # Passed only when there is some, so a subclass overriding calc_roster_stats without it keeps working.
+        # Passed only when there is some: an override of calc_roster_stats may not accept it.
         if overcharge:
             self.calc_roster_stats(roster, datacron, overcharge=overcharge)
         else:
             self.calc_roster_stats(roster, datacron)
 
     def _own_overcharge(self, player: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        """Return the Overcharge statuses of *player*'s own Era units, or none if the game data has no tables."""
+        """Return the Overcharge statuses of *player*'s own Era units, or none if they cannot be applied."""
         statuses = player.get("eraUnitStatus") or []
-        if self._tables().overcharge_groups:
+        if not statuses or (reason := self._overcharge_obstacle()) is None:
             return statuses
         if not self._overcharge_warned and any(
             group.get("level") for status in statuses for group in status.get("statGroupStatus") or ()
         ):
             self._overcharge_warned = True
-            self._LOGGER.warning("Overcharge left out of the player's stats. %s", _NO_OVERCHARGE_TABLES)
+            self._LOGGER.warning("Overcharge left out of the player's stats. %s", reason)
         return []
+
+    def _overcharge_obstacle(self) -> str | None:
+        """Return why a player's Overcharge cannot be calculated, or None if it can."""
+        if not self._tables().overcharge_groups:
+            return _NO_OVERCHARGE_TABLES
+        # A subclass may override these with the signature they had before Overcharge.
+        for method in (self.calc_roster_stats, self.calc_char_stats):
+            parameters = inspect.signature(method).parameters
+            if "overcharge" not in parameters and all(p.kind is not p.VAR_KEYWORD for p in parameters.values()):
+                return f"{type(self).__name__}.{method.__name__} does not accept 'overcharge'"
+        return None
 
     def _require_overcharge_tables(self) -> None:
         if not self._tables().overcharge_groups:
@@ -709,8 +723,9 @@ class StatCalc:
 
         Args:
             player: A player object, as ``get_player()`` returns it. It is not modified.
-            era_id: The Era to calculate. Defaults to the player's current Era
-                (`eraStatusId`).
+            era_id: The Era to calculate, for a player payload that does not name
+                one. Defaults to the player's current Era (`eraStatusId`), the only
+                one the payload holds Era levels and Overcharge for.
 
         Returns:
             One normalized unit (`defId`, `rarity`, `level`, `gear`, `equipped`, `relic`)
@@ -722,8 +737,9 @@ class StatCalc:
             as they do not change stats.
 
         Raises:
-            SwgohComlinkValueError: No Era is given and the player has none, or the game
-                data has no Era or Overcharge tables or does not know the Era.
+            SwgohComlinkValueError: No Era is given and the player has none, *era_id* is
+                not the player's current Era, or the game data has no Era or Overcharge
+                tables or does not know the Era.
         """
         data = self._tables()
         if not data.eras or not data.overcharge_groups:
@@ -731,7 +747,10 @@ class StatCalc:
                 "The game data has no Era or Overcharge tables; build it with GameDataBuilder from Comlink 4.6.0 or later"
             )
         player = cast(dict[str, Any], player)
-        era_id = era_id or player.get("eraStatusId")
+        current_era = player.get("eraStatusId")
+        if era_id and current_era and era_id != current_era:
+            raise SwgohComlinkValueError(f"{era_id!r} is not the player's current Era, {current_era!r}")
+        era_id = era_id or current_era
         if not era_id:
             raise SwgohComlinkValueError("The player has no current Era; pass era_id")
         era = data.eras.get(era_id)
@@ -767,7 +786,8 @@ class StatCalc:
             char = self._loaned_unit(base_id, build)
             char["eraLevel"] = loaned_level
             result = self.calc_char_stats(char, overcharge=loaned_status.get(base_id) or {})
-            del result["gp"], result["stats"]["gp"]
+            result.pop("gp", None)
+            result["stats"].pop("gp", None)
             results.append(result)
         return results
 

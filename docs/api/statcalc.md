@@ -335,8 +335,8 @@ noted.
 | `calc_ship_stats`, `calc_ship_gp` | `ValueError` when the crew has the wrong number of members, or a member is not in the ship's crew. |
 | `calc_roster_stats` | Skips, rather than raising, a unit that is not in the game data (one `WARNING` per call lists how many) and a ship whose crew is not all in the roster (a `WARNING` per ship). |
 | Every `calc_` and `acalc_` method | `SwgohComlinkTypeError` when a unit, a crew, a roster or a player is a `decode_as` model or a list of them. The message names the argument. See [Models, `StatCalc` and the helpers](../typed-responses.md#models-statcalc-and-the-helpers). |
-| `calc_char_stats`, `calc_roster_stats` | `SwgohComlinkValueError` when `overcharge` is given and the game data has no Overcharge tables. `calc_player_stats` logs one warning instead. |
-| `calc_era_stats` | `SwgohComlinkValueError` when the game data has no Era or Overcharge tables, the player has no current Era and none is given, or the game data does not know the Era. Skips loaned units, with a `WARNING`, when the game data has no row for the player's loaned-unit Era level. |
+| `calc_char_stats`, `calc_roster_stats` | `SwgohComlinkValueError` when `overcharge` is given and the game data has no Overcharge tables. `calc_player_stats` logs one warning instead, as it does in a subclass whose `calc_roster_stats` or `calc_char_stats` does not accept `overcharge`. |
+| `calc_era_stats` | `SwgohComlinkValueError` when the game data has no Era or Overcharge tables, the player has no current Era and none is given, `era_id` is not the player's current Era, or the game data does not know the Era. Skips loaned units, with a `WARNING`, when the game data has no row for the player's loaned-unit Era level. |
 | `calc_player_stats` | `TypeError` for anything else that is not a `dict` or `list`. `RuntimeError` for a `dict` without `rosterUnit`. `KeyError` when `datacron_id` is given and the player has no such datacron. |
 | Any calculation | `RuntimeError` when no game data has been loaded. |
 

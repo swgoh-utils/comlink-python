@@ -373,6 +373,49 @@ def test_a_player_without_overcharge_levels_logs_nothing(
     assert "Overcharge" not in caplog.text
 
 
+class _OldRosterSignature(StatCalc):
+    def calc_roster_stats(self, units: Any, datacron: dict[str, Any] | None = None) -> Any:  # ty: ignore[incompatible-method-override]
+        return super().calc_roster_stats(units, datacron)
+
+
+class _OldCharSignature(StatCalc):
+    def calc_char_stats(self, unit: Any, datacron: dict[str, Any] | None = None) -> dict[str, Any]:  # ty: ignore[incompatible-method-override]
+        return super().calc_char_stats(unit, datacron)
+
+
+class _ForwardingOverride(StatCalc):
+    def calc_char_stats(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return super().calc_char_stats(*args, **kwargs)
+
+
+@pytest.mark.parametrize("subclass", [_OldRosterSignature, _OldCharSignature])
+def test_an_override_without_overcharge_still_calculates_players(
+    era_game_data: dict[str, Any], caplog: pytest.LogCaptureFixture, subclass: type[StatCalc]
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        players = subclass(game_data=era_game_data).calc_player_stats([_own_player(), _own_player()])
+
+    assert _buckets(players[0]["rosterUnit"]) == {_UNIT: None, "BOSSK": None}
+    assert players[0]["rosterUnit"][0]["stats"]["final"]["Speed"] == _FINAL["Speed"]
+    assert caplog.text.count("does not accept 'overcharge'") == 1
+
+
+def test_an_override_that_forwards_keywords_gets_overcharge(era_game_data: dict[str, Any]) -> None:
+    unit, _ = _ForwardingOverride(game_data=era_game_data).calc_player_stats(_own_player())["rosterUnit"]
+
+    _assert_stats(unit["stats"])
+
+
+def test_era_units_are_calculated_with_gp_turned_off(era_game_data: dict[str, Any]) -> None:
+    class NoGp(StatCalc):
+        _FIXED_CALC_GP = False
+
+    own, loaned = NoGp(game_data=era_game_data).calc_era_stats(_player(own=True))
+
+    assert "gp" not in own
+    assert "gp" not in loaned
+
+
 # ── Errors ───────────────────────────────────────────────────────────────
 
 
@@ -401,7 +444,16 @@ def test_the_era_must_be_known(calc: StatCalc, player_era: str | None, era_id: s
         calc.calc_era_stats(player, era_id)
 
 
-def test_era_id_overrides_the_players_era(calc: StatCalc) -> None:
+def test_an_era_other_than_the_players_is_refused(era_game_data: dict[str, Any]) -> None:
+    # The player's Era level and Overcharge belong to the current Era, so another one cannot be built from them.
+    calc = StatCalc(game_data={**era_game_data, "eraData": {**_ERA_DATA, "ERA_OTHER": _ERA_DATA[_ERA]}})
+
+    with pytest.raises(SwgohComlinkValueError, match="'ERA_OTHER' is not the player's current Era"):
+        calc.calc_era_stats(_player(), "ERA_OTHER")
+    assert calc.calc_era_stats(_player(), _ERA) == calc.calc_era_stats(_player())
+
+
+def test_era_id_is_used_when_the_player_names_no_era(calc: StatCalc) -> None:
     player = {**_player(), "eraStatusId": None}
 
     (unit,) = calc.calc_era_stats(player, _ERA)
