@@ -1,0 +1,1487 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Python interfaces for swgoh-comlink and built-in StatCalc">
+      
+      
+      
+        <link rel="canonical" href="https://swgoh-utils.github.io/comlink-python/2.11.0/why-typed-responses/">
+      
+      
+        <link rel="prev" href="../game-data/">
+      
+      
+        <link rel="next" href="../typed-responses/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Why Typed Responses - swgoh_comlink</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#why-switch-to-typed-responses" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+    You are viewing the docs for an older release of swgoh_comlink.
+    <a href="../..">
+      <strong>Go to the docs for the latest release.</strong>
+    </a>
+  
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL(".."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="swgoh_comlink" class="md-header__button md-logo" aria-label="swgoh_comlink" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            swgoh_comlink
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Why Typed Responses
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/swgoh-utils/comlink-python" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    swgoh-utils/comlink-python
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="swgoh_comlink" class="md-nav__button md-logo" aria-label="swgoh_comlink" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    swgoh_comlink
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/swgoh-utils/comlink-python" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    swgoh-utils/comlink-python
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deprecations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deprecations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retries and Rate Limits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../game-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fetching Game Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Why Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Why Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-methods-and-what-you-would-switch-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which methods, and what you would switch to
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mistakes-are-found-before-the-code-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mistakes are found before the code runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#large-responses-take-less-time-and-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large responses take less time and memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-wrong-response-fails-at-the-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A wrong response fails at the call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-to-choose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which to choose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#switching-one-call-at-a-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching one call at a time
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../typed-responses/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../thread-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threads and Event Loops
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/comlink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SwgohComlink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/async/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SwgohComlinkAsync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/statcalc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatCalc
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/helpers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helpers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-methods-and-what-you-would-switch-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which methods, and what you would switch to
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mistakes-are-found-before-the-code-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mistakes are found before the code runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#large-responses-take-less-time-and-memory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large responses take less time and memory
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-wrong-response-fails-at-the-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A wrong response fails at the call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-to-choose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which to choose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#switching-one-call-at-a-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Switching one call at a time
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="why-switch-to-typed-responses">Why Switch to Typed Responses?<a class="headerlink" href="#why-switch-to-typed-responses" title="Permanent link">&para;</a></h1>
+<p>You do not have to. Every method still returns the dictionary it always has, and code written
+against it keeps working. Typed responses are worth switching to for three reasons:</p>
+<ul>
+<li>A type checker and your editor find wrong keys, missing <code>None</code> checks and string-for-number
+  mistakes before the code runs.</li>
+<li>A large response decodes in a fraction of the time and memory.</li>
+<li>A response that is not what you expected fails at the call, with the place named.</li>
+</ul>
+<p>This page gives the evidence for each, then what switching costs. It applies to every client
+method that has a typed response, not only to players and guilds. For how to use them, see
+<a href="../typed-responses/">Typed Responses</a>.</p>
+<h2 id="which-methods-and-what-you-would-switch-to">Which methods, and what you would switch to<a class="headerlink" href="#which-methods-and-what-you-would-switch-to" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Methods</th>
+<th>A typed dictionary</th>
+<th>A model or your own type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_player()</code>, <code>get_player_arena()</code>, <code>get_guild()</code>, <code>get_guilds_by_name()</code>, <code>get_guilds_by_criteria()</code>, <code>get_leaderboard()</code>, <code>get_guild_leaderboard()</code>, <code>get_events()</code>, <code>get_game_metadata()</code>, <code>get_game_data()</code>, <code>get_segmented_content()</code></td>
+<td>Returned already, with nothing to pass</td>
+<td><code>decode_as=</code></td>
+</tr>
+<tr>
+<td><code>get_localization()</code>, <code>get_enums()</code>, <code>get_unit_stats()</code></td>
+<td>No class; name the shape yourself, such as <code>decode_as=dict[str, str]</code></td>
+<td><code>decode_as=</code> with your own type</td>
+</tr>
+<tr>
+<td><code>get_name_spaces()</code>, <code>get_livez()</code>, <code>get_readyz()</code>, <code>get_latest_game_data_version()</code></td>
+<td>None</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<p>The eleven methods in the first row each have a response class. It exists twice under one
+name: as a <code>TypedDict</code> in <code>swgoh_comlink.wire</code> and as a model in <code>swgoh_comlink.models</code>.
+<a href="../typed-responses/#which-methods-have-typed-responses">Which methods have typed responses</a>
+gives the class for each.</p>
+<p>For any of those eleven there are three options, and they can be mixed call by call:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>You pass</th>
+<th>You read</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A typed dictionary</td>
+<td>Nothing</td>
+<td><code>events["gameEvent"]</code></td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>A generated model</td>
+<td>The <code>models</code> class: <code>decode_as=models.Events</code></td>
+<td><code>events.game_event</code></td>
+<td>The <code>msgspec</code> extra</td>
+</tr>
+<tr>
+<td>Your own type</td>
+<td><code>decode_as=YourType</code></td>
+<td>The fields you declared</td>
+<td>The <code>msgspec</code> extra</td>
+</tr>
+</tbody>
+</table>
+<p>The first option is not a switch at all. Upgrading the library gives it to you.</p>
+<h2 id="mistakes-are-found-before-the-code-runs">Mistakes are found before the code runs<a class="headerlink" href="#mistakes-are-found-before-the-code-runs" title="Permanent link">&para;</a></h2>
+<p>This code has three mistakes:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">guild</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_guild</span><span class="p">(</span><span class="n">player</span><span class="p">[</span><span class="s2">&quot;guildId&quot;</span><span class="p">],</span> <span class="n">include_recent_guild_activity_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">units</span> <span class="o">=</span> <span class="n">player</span><span class="p">[</span><span class="s2">&quot;rosterUnits&quot;</span><span class="p">]</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">first_relic</span> <span class="o">=</span> <span class="n">player</span><span class="p">[</span><span class="s2">&quot;rosterUnit&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;relic&quot;</span><span class="p">][</span><span class="s2">&quot;currentTier&quot;</span><span class="p">]</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">strong</span> <span class="o">=</span> <span class="p">[</span><span class="n">member</span> <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="n">guild</span><span class="p">[</span><span class="s2">&quot;member&quot;</span><span class="p">]</span> <span class="k">if</span> <span class="n">member</span><span class="p">[</span><span class="s2">&quot;galacticPower&quot;</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">5_000_000</span><span class="p">]</span>
+</code></pre></div>
+<p>With an untyped dictionary, each one shows up only when its line runs, after the requests have
+been made. The second is worse: it works when the first unit is a character and fails when it
+is a ship, because Comlink sends <code>null</code> for a ship's <code>relic</code>.</p>
+<p>With typed dictionaries a type checker reports all three without running anything. This is
+ty's output:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>report.py:7:16: error[invalid-typed-dict-key] Unknown key &quot;rosterUnits&quot; for TypedDict `PlayerProfile` - did you mean &quot;rosterUnit&quot;?
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>report.py:8:15: error[not-subscriptable] Cannot subscript object of type `None` with no `__getitem__` method
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>report.py:9:51: error[unsupported-operator] Operator `&gt;` is not supported between objects of type `str` and `Literal[5000000]`
+</code></pre></div>
+<p>The third is one that the response's own shape causes. Comlink sends 64-bit integers such as
+<code>galacticPower</code> and <code>allyCode</code> as JSON strings. The types say <code>str</code>, so the checker tells you
+where <code>int()</code> is missing.</p>
+<p>Every method with a response class is checked the same way, whether you read its result as
+a dictionary or as a model:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">events</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_events</span><span class="p">()</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">typed</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_events</span><span class="p">(</span><span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">Events</span><span class="p">)</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;ids&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">[</span><span class="s2">&quot;gameEvent&quot;</span><span class="p">]]</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">event</span><span class="o">.</span><span class="n">name_keys</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">typed</span><span class="o">.</span><span class="n">game_event</span><span class="p">]</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>report.py:7:14: error[invalid-typed-dict-key] Unknown key &quot;ids&quot; for TypedDict `GameEvent` - did you mean &quot;id&quot;?
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>report.py:8:10: error[missing-attribute] Object of type `GameEvent` has no attribute `name_keys`
+</code></pre></div>
+<p>An editor that reads the same types completes key and attribute names as you type and shows
+the type of each value. The <a href="../api/models/">Models API</a> lists all 334 classes, so finding a
+key in any response no longer means printing it and reading through it.</p>
+<h2 id="large-responses-take-less-time-and-memory">Large responses take less time and memory<a class="headerlink" href="#large-responses-take-less-time-and-memory" title="Permanent link">&para;</a></h2>
+<p><code>decode_as</code> builds its result straight from the response bytes. A generated model is quicker
+to build than a dictionary and holds less. A type of your own that declares only the fields
+you read skips everything else in the response without building it.</p>
+<p>This holds for every method, and matters more the larger the response is. Game data is the
+largest by far. Measured on one machine with Python 3.14 and msgspec 0.23, on recorded
+responses. The figures leave out the network:</p>
+<table>
+<thead>
+<tr>
+<th>Decoding into</th>
+<th>Player, 3.7 MB: time</th>
+<th>Memory held</th>
+<th>Game data, 394 MB: time</th>
+<th>Memory held</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A dictionary (the default)</td>
+<td>15 ms</td>
+<td>16 MB</td>
+<td>1.9 s</td>
+<td>1,110 MB</td>
+</tr>
+<tr>
+<td>The generated model</td>
+<td>5 ms</td>
+<td>12 MB</td>
+<td>0.65 s</td>
+<td>760 MB</td>
+</tr>
+<tr>
+<td>A type declaring two fields</td>
+<td>2 ms</td>
+<td>under 0.1 MB</td>
+<td>0.2 s</td>
+<td>2 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Building the game data dictionary also needs 1.5 GB at its peak, about 400 MB more than it
+holds afterwards. The other two rows have no such peak.</p>
+<p>The difference is larger on Python 3.11, where the dictionary takes 7.3 s and the generated
+model 3.0 s; see <a href="../typed-responses/#how-much-faster">How much faster</a>.</p>
+<p>For the async client the decode time is also time the event loop is stopped, because the
+response is decoded in the loop's thread. A type with a few fields cuts that from about 2
+seconds to 0.2 for a full game data response. See
+<a href="../game-data/#json-decoding-and-the-event-loop">JSON decoding and the event loop</a>.</p>
+<h2 id="a-wrong-response-fails-at-the-call">A wrong response fails at the call<a class="headerlink" href="#a-wrong-response-fails-at-the-call" title="Permanent link">&para;</a></h2>
+<p>A dictionary accepts whatever arrives. If a value is not what your code expects, the failure
+comes later, somewhere in your code, as a <code>KeyError</code> or a <code>TypeError</code> that does not mention
+the response.</p>
+<p>With <code>decode_as</code>, the call itself raises <code>SwgohComlinkDecodeError</code>, and the message names the
+type and the place:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>The service response could not be decoded as PlayerProfile: Expected `int`, got `str` - at `$.rosterUnit[0].currentRarity`
+</code></pre></div>
+<p>A generated model is also steadier than a dictionary when Comlink's responses change:</p>
+<ul>
+<li>A key the response leaves out becomes a default (<code>""</code>, <code>0</code>, <code>False</code>, <code>[]</code> or <code>None</code>)
+  instead of a <code>KeyError</code>.</li>
+<li>A key a later Comlink adds is ignored instead of being a surprise.</li>
+</ul>
+<h2 id="what-it-costs">What it costs<a class="headerlink" href="#what-it-costs" title="Permanent link">&para;</a></h2>
+<p><strong>Typed dictionaries can make a type checker report code that passed before.</strong> This applies
+to the eleven methods, whose return annotations changed. Nothing changes at runtime. A
+function of yours annotated <code>dict[str, Any]</code> does not accept the typed value, one annotated
+<code>list[dict[str, Any]]</code> does not accept a list out of it, and reading into a nested object
+needs a <code>None</code> check first. The library's own helpers and <code>StatCalc</code> accept the typed values.
+The <a href="../migration/#12-typed-responses">Migration Guide</a> lists each report and its fix.</p>
+<p><strong><code>decode_as</code> needs msgspec.</strong> It is an optional dependency, installed with
+<code>swgoh_comlink[msgspec]</code>. Calls without <code>decode_as</code> never import it.</p>
+<p><strong>A model is not a dictionary.</strong> <code>StatCalc</code> and the helper functions take the dictionaries,
+not the models. Given a model, they raise <code>SwgohComlinkTypeError</code> with a message that names
+the argument and says what to do. Convert first with <code>msgspec.to_builtins()</code>. For a recorded
+player with 386 units, that gave the same stats and galactic power as the dictionary Comlink
+sent:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">msgspec</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">StatCalc</span><span class="p">,</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">calc</span> <span class="o">=</span> <span class="n">StatCalc</span><span class="p">()</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="n">calculated</span> <span class="o">=</span> <span class="n">calc</span><span class="o">.</span><span class="n">calc_player_stats</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">to_builtins</span><span class="p">(</span><span class="n">player</span><span class="p">))</span>
+</code></pre></div>
+<p>If most of what you do with a response is pass it to <code>StatCalc</code>, keep the dictionary. It is
+already typed.</p>
+<p><strong>A model cannot tell you a key was missing.</strong> A key the response left out and a key sent
+with its default value look the same. The dictionary keeps that difference.</p>
+<p><strong>Decoding is strict.</strong> One value of the wrong type fails the whole call, where the dictionary
+would have given you the rest. The generated classes were checked against a running Comlink
+for all eleven methods, so this should only happen if Comlink's responses change. The one gap
+is <code>get_segmented_content()</code>, which returned nothing to check against.</p>
+<p><strong>Some calls work differently with <code>decode_as</code>:</strong></p>
+<ul>
+<li><code>enums=True</code> responses do not fit the generated classes, which describe enums as numbers.</li>
+<li><code>get_game_data()</code> does not accept <code>strip_empty=True</code> with it.</li>
+<li><code>get_game_metadata()</code> and <code>get_enums()</code> skip the client's caches.</li>
+</ul>
+<p><a href="../typed-responses/#what-decode_as-changes-about-a-call">What <code>decode_as</code> changes about a call</a>
+has the details.</p>
+<h2 id="which-to-choose">Which to choose<a class="headerlink" href="#which-to-choose" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Your situation</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A script that works, and no type checker</td>
+<td>The dictionary. There is nothing to do.</td>
+</tr>
+<tr>
+<td>You use a type checker or an editor with completion</td>
+<td>The typed dictionaries the eleven methods already return</td>
+</tr>
+<tr>
+<td>You would rather read attributes than keys, or want a wrong response to fail at the call</td>
+<td><code>decode_as</code> with the generated model</td>
+</tr>
+<tr>
+<td>You read a few fields out of a large response</td>
+<td><code>decode_as</code> with your own type</td>
+</tr>
+<tr>
+<td>You fetch game data in an async application</td>
+<td><code>decode_as</code> with your own type, to keep the event loop free</td>
+</tr>
+<tr>
+<td>You pass a player to <code>StatCalc</code>, or game data to a helper</td>
+<td>The dictionary</td>
+</tr>
+<tr>
+<td>You store or compare responses exactly as Comlink sent them</td>
+<td>The dictionary</td>
+</tr>
+<tr>
+<td>You call with <code>enums=True</code></td>
+<td>The dictionary, or your own type declaring those fields as <code>str</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="switching-one-call-at-a-time">Switching one call at a time<a class="headerlink" href="#switching-one-call-at-a-time" title="Permanent link">&para;</a></h2>
+<p>There is no need to convert a whole program. Each call chooses for itself, so start with the
+one that gains the most:</p>
+<ol>
+<li>Upgrade, run your type checker, and fix what it reports about the results of the eleven
+   methods. This step needs no new dependency.
+   <a href="../typed-responses/#checking-your-code-with-a-type-checker">Checking your code with a type checker</a>
+   shows the command, and which code stays unchecked until you annotate it.</li>
+<li>Install <code>swgoh_comlink[msgspec]</code>.</li>
+<li>
+<p>Pick one call to any method that has a response class. Pass <code>decode_as</code> and change the
+   code that reads its result from keys to attributes.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="gd">- from swgoh_comlink import SwgohComlink</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="gi">+ from swgoh_comlink import SwgohComlink, models</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w"> </span> with SwgohComlink() as comlink:
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="gd">-     events = comlink.get_events()</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="gi">+     events = comlink.get_events(decode_as=models.Events)</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="gd">-     player = comlink.get_player(allycode=245866537)</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="gi">+     player = comlink.get_player(allycode=245866537, decode_as=models.PlayerProfile)</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="gd">- event_ids = [event[&quot;id&quot;] for event in events[&quot;gameEvent&quot;]]</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="gi">+ event_ids = [event.id for event in events.game_event]</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="gd">- relics = [unit[&quot;relic&quot;][&quot;currentTier&quot;] for unit in player[&quot;rosterUnit&quot;] if unit[&quot;relic&quot;]]</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="gi">+ relics = [unit.relic.current_tier for unit in player.roster_unit if unit.relic]</span>
+</code></pre></div>
+</li>
+<li>
+<p>For game data and other large responses, declare a type with only the fields you read.
+   <a href="../typed-responses/#decode_as-with-your-own-type"><code>decode_as</code> with your own type</a> shows how.</p>
+</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": [], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

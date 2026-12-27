@@ -1,0 +1,2143 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Python interfaces for swgoh-comlink and built-in StatCalc">
+      
+      
+      
+        <link rel="canonical" href="https://swgoh-utils.github.io/comlink-python/2.11.0/typed-responses/">
+      
+      
+        <link rel="prev" href="../why-typed-responses/">
+      
+      
+        <link rel="next" href="../logging/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Typed Responses - swgoh_comlink</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#typed-responses" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+          <aside class="md-banner md-banner--warning">
+            <div class="md-banner__inner md-grid md-typeset">
+              
+    You are viewing the docs for an older release of swgoh_comlink.
+    <a href="../..">
+      <strong>Go to the docs for the latest release.</strong>
+    </a>
+  
+            </div>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL(".."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+          </aside>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="swgoh_comlink" class="md-header__button md-logo" aria-label="swgoh_comlink" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            swgoh_comlink
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Typed Responses
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/swgoh-utils/comlink-python" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    swgoh-utils/comlink-python
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="swgoh_comlink" class="md-nav__button md-logo" aria-label="swgoh_comlink" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    swgoh_comlink
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/swgoh-utils/comlink-python" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    swgoh-utils/comlink-python
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deprecations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deprecations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retries and Rate Limits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Errors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../game-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fetching Game Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../why-typed-responses/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Why Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Typed Responses
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#installing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-methods-have-typed-responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which methods have typed responses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typed-dictionaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Typed dictionaries
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Typed dictionaries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-a-dictionary-as-it-is-decoded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking a dictionary as it is decoded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-your-code-with-a-type-checker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking your code with a type checker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-your-type-checker-now-reports-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If your type checker now reports errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode_as-with-a-generated-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        decode_as with a generated model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode_as-with-your-own-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        decode_as with your own type
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="decode_as with your own type">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-much-faster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How much faster
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#methods-without-a-generated-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods without a generated model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-decode_as-changes-about-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What decode_as changes about a call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspecting-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspecting a model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Inspecting a model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-statcalc-and-the-helpers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models, StatCalc and the helpers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-types-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the types come from
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../logging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../thread-safety/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Threads and Event Loops
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/comlink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SwgohComlink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/async/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SwgohComlinkAsync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/statcalc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    StatCalc
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/helpers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helpers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/exceptions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#installing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installing
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-methods-have-typed-responses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which methods have typed responses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typed-dictionaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Typed dictionaries
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Typed dictionaries">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-a-dictionary-as-it-is-decoded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking a dictionary as it is decoded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#checking-your-code-with-a-type-checker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking your code with a type checker
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#if-your-type-checker-now-reports-errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        If your type checker now reports errors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode_as-with-a-generated-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        decode_as with a generated model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode_as-with-your-own-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        decode_as with your own type
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="decode_as with your own type">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-much-faster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How much faster
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#methods-without-a-generated-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Methods without a generated model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-decode_as-changes-about-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What decode_as changes about a call
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Errors
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#inspecting-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inspecting a model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Inspecting a model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#models-statcalc-and-the-helpers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models, StatCalc and the helpers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-types-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the types come from
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="typed-responses">Typed Responses<a class="headerlink" href="#typed-responses" title="Permanent link">&para;</a></h1>
+<p>Every client method returns the plain dictionary that Comlink's JSON decodes to. That has not
+changed. This page covers the ways to put types on a response:</p>
+<table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Use</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Key completion and type checking on the dictionary you already get</td>
+<td>The default return value of every method that has a response class, described by <code>swgoh_comlink.wire</code></td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>Objects with attributes instead of keys</td>
+<td><code>decode_as=</code> with a class from <code>swgoh_comlink.models</code></td>
+<td>The <code>msgspec</code> extra</td>
+</tr>
+<tr>
+<td>A few fields out of a large response, quickly</td>
+<td><code>decode_as=</code> with a type of your own</td>
+<td>The <code>msgspec</code> extra</td>
+</tr>
+</tbody>
+</table>
+<p>For the reasons to use each one and what it costs, see
+<a href="../why-typed-responses/">Why Switch to Typed Responses?</a></p>
+<p><code>SwgohComlink</code> and <code>SwgohComlinkAsync</code> behave the same way; the async client needs <code>await</code>.
+Runnable versions of the code on this page are in
+<a href="https://github.com/swgoh-utils/comlink-python/blob/main/examples/Sync/typed_responses.py"><code>examples/Sync/typed_responses.py</code></a>
+and
+<a href="https://github.com/swgoh-utils/comlink-python/blob/main/examples/Async/typed_responses.py"><code>examples/Async/typed_responses.py</code></a>.</p>
+<h2 id="installing">Installing<a class="headerlink" href="#installing" title="Permanent link">&para;</a></h2>
+<p>The typed dictionaries are part of the library and add no dependency. <code>decode_as</code> uses
+<a href="https://jcristharif.com/msgspec/">msgspec</a>, which is optional:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Add to a uv-managed project</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>uv<span class="w"> </span>add<span class="w"> </span><span class="s2">&quot;swgoh_comlink[msgspec]&quot;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Or install with pip</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;swgoh_comlink[msgspec]&quot;</span>
+</code></pre></div>
+<p>Without it, a call that passes <code>decode_as</code> raises <code>ImportError</code> before any request is sent.
+Calls that do not pass <code>decode_as</code> never import msgspec.</p>
+<h2 id="which-methods-have-typed-responses">Which methods have typed responses<a class="headerlink" href="#which-methods-have-typed-responses" title="Permanent link">&para;</a></h2>
+<p>Eleven methods have a response class. Each class exists twice under one name: as a
+<code>TypedDict</code> in <code>swgoh_comlink.wire</code> and as a model in <code>swgoh_comlink.models</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_player()</code></td>
+<td><code>PlayerProfile</code></td>
+</tr>
+<tr>
+<td><code>get_player_arena()</code></td>
+<td><code>PlayerArenaProfile</code></td>
+</tr>
+<tr>
+<td><code>get_guild()</code></td>
+<td><code>Guild</code></td>
+</tr>
+<tr>
+<td><code>get_guilds_by_name()</code>, <code>get_guilds_by_criteria()</code></td>
+<td><code>GuildSearchResults</code></td>
+</tr>
+<tr>
+<td><code>get_leaderboard()</code></td>
+<td><code>LeaderboardResponse</code></td>
+</tr>
+<tr>
+<td><code>get_guild_leaderboard()</code></td>
+<td><code>GuildLeaderboardResponse</code></td>
+</tr>
+<tr>
+<td><code>get_events()</code></td>
+<td><code>Events</code></td>
+</tr>
+<tr>
+<td><code>get_game_metadata()</code></td>
+<td><code>GameMetadata</code></td>
+</tr>
+<tr>
+<td><code>get_game_data()</code></td>
+<td><code>GameData</code></td>
+</tr>
+<tr>
+<td><code>get_segmented_content()</code></td>
+<td><code>SegmentedContentResponse</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every method in the table returns a dictionary described by its <code>wire</code> class, and takes its
+<code>models</code> class or a type of your own as <code>decode_as</code>. The older names of these methods, such
+as <code>get_arena()</code> and <code>get_metadata()</code>, behave the same way.</p>
+<p><code>get_localization()</code>, <code>get_enums()</code> and <code>get_unit_stats()</code> have no class but take
+<code>decode_as</code>; see <a href="#methods-without-a-generated-model">Methods without a generated model</a>.
+<code>get_name_spaces()</code>, <code>get_livez()</code>, <code>get_readyz()</code> and <code>get_latest_game_data_version()</code>
+have no typed form.</p>
+<h2 id="typed-dictionaries">Typed dictionaries<a class="headerlink" href="#typed-dictionaries" title="Permanent link">&para;</a></h2>
+<p>Each method in <a href="#which-methods-have-typed-responses">the table</a> is annotated as returning its
+<code>wire</code> class: <code>get_player()</code> returns a <code>wire.PlayerProfile</code>, <code>get_events()</code> a <code>wire.Events</code>,
+<code>get_game_data()</code> a <code>wire.GameData</code>. These are <code>TypedDict</code>s: at runtime the value is the same
+<code>dict</code> as before, and a type checker or editor now knows its keys and the type of each value.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">wire</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">seven_star_count</span><span class="p">(</span><span class="n">player</span><span class="p">:</span> <span class="n">wire</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">unit</span><span class="p">[</span><span class="s2">&quot;currentRarity&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="mi">7</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">player</span><span class="p">[</span><span class="s2">&quot;rosterUnit&quot;</span><span class="p">])</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">player</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">seven_star_count</span><span class="p">(</span><span class="n">player</span><span class="p">))</span>
+</code></pre></div>
+<p>Every other method in the table works the same way:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">wire</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">event_ids</span><span class="p">(</span><span class="n">events</span><span class="p">:</span> <span class="n">wire</span><span class="o">.</span><span class="n">Events</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="k">return</span> <span class="p">[</span><span class="n">event</span><span class="p">[</span><span class="s2">&quot;id&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">[</span><span class="s2">&quot;gameEvent&quot;</span><span class="p">]]</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">event_ids</span><span class="p">(</span><span class="n">comlink</span><span class="o">.</span><span class="n">get_events</span><span class="p">()))</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">arena</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player_arena</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">metadata</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_game_metadata</span><span class="p">()</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="nb">print</span><span class="p">(</span><span class="n">arena</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">metadata</span><span class="p">[</span><span class="s2">&quot;latestGamedataVersion&quot;</span><span class="p">])</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="k">for</span> <span class="n">profile</span> <span class="ow">in</span> <span class="n">arena</span><span class="p">[</span><span class="s2">&quot;pvpProfile&quot;</span><span class="p">]:</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">profile</span><span class="p">[</span><span class="s2">&quot;tab&quot;</span><span class="p">],</span> <span class="n">profile</span><span class="p">[</span><span class="s2">&quot;rank&quot;</span><span class="p">])</span>
+</code></pre></div>
+<p>The keys are the ones Comlink sends, for the Comlink version the types were generated from;
+<a href="#where-the-types-come-from">Where the types come from</a> says what an older one leaves out.
+Three things about the values are worth knowing:</p>
+<ul>
+<li><strong>A 64-bit integer is a <code>str</code>.</strong> Comlink sends values such as <code>allyCode</code>, <code>galacticPower</code>
+  and timestamps as JSON strings, so they are typed <code>str</code> and need <code>int()</code>.</li>
+<li><strong>An enum is an <code>int</code>.</strong> <code>currentRarity</code> is <code>7</code>, not <code>"SEVEN_STAR"</code>.</li>
+<li><strong>A nested object can be <code>None</code>.</strong> Comlink sends <code>null</code> for an object that is not set: a
+  ship's <code>relic</code>, for example. Lists are never <code>None</code>; an empty one is <code>[]</code>.</li>
+</ul>
+<p>Two kinds of call are not described by the types, and are annotated as a plain dictionary:</p>
+<ul>
+<li><strong><code>enums=True</code></strong>, on any method. Comlink then sends each enum's name instead of its number.</li>
+<li><strong><code>get_game_data(strip_empty=True)</code></strong>. It removes the collections that came back empty,
+  and <code>wire.GameData</code> declares every collection.</li>
+</ul>
+<h3 id="checking-a-dictionary-as-it-is-decoded">Checking a dictionary as it is decoded<a class="headerlink" href="#checking-a-dictionary-as-it-is-decoded" title="Permanent link">&para;</a></h3>
+<p>The typed dictionary a method returns is not checked: the annotation describes what Comlink
+sends. To have the response checked against it, pass the <code>wire</code> class as <code>decode_as</code>. This
+needs the <code>msgspec</code> extra:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">wire</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">events</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_events</span><span class="p">(</span><span class="n">decode_as</span><span class="o">=</span><span class="n">wire</span><span class="o">.</span><span class="n">Events</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">events</span><span class="p">[</span><span class="s2">&quot;gameEvent&quot;</span><span class="p">]))</span>
+</code></pre></div>
+<p>The value is still a plain <code>dict</code>, typed as before. The difference is what happens to a
+response that does not match:</p>
+<ul>
+<li>A key the class declares must be in the response. A missing one raises
+  <code>SwgohComlinkDecodeError</code>.</li>
+<li>A key the class does not declare is left out of the dictionary.</li>
+<li>A value of the wrong type raises <code>SwgohComlinkDecodeError</code>.</li>
+</ul>
+<p>A <a href="#decode_as-with-a-generated-model">generated model</a> is more forgiving: it uses a default
+for a key the response leaves out.</p>
+<h3 id="checking-your-code-with-a-type-checker">Checking your code with a type checker<a class="headerlink" href="#checking-your-code-with-a-type-checker" title="Permanent link">&para;</a></h3>
+<p>The package ships its annotations, so a type checker reads them from the installed package
+and checks code you have already written. The samples here use
+<a href="https://docs.astral.sh/ty/">ty</a>; mypy and pyright read the same annotations. From the root
+of your project:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>uv<span class="w"> </span>add<span class="w"> </span>--dev<span class="w"> </span>ty
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>uv<span class="w"> </span>run<span class="w"> </span>ty<span class="w"> </span>check
+</code></pre></div>
+<p>ty looks for <code>swgoh_comlink</code> in the project's virtual environment. If yours is somewhere
+else, pass its path with <code>--python</code>. The command exits with an error status when it reports
+an error, so it can run in CI. <code>--output-format concise</code> prints one line per report.</p>
+<p>Take this file, written before the responses were typed. It misspells <code>rosterUnit</code> three
+times and <code>currentTier</code> once, and reads into two objects that can be <code>None</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">unit_count</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">profile</span><span class="p">[</span><span class="s2">&quot;rosterUnits&quot;</span><span class="p">])</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">relic_tiers</span><span class="p">(</span><span class="n">profile</span><span class="p">):</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="k">return</span> <span class="p">[</span><span class="n">unit</span><span class="p">[</span><span class="s2">&quot;relic&quot;</span><span class="p">][</span><span class="s2">&quot;currentTeir&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">profile</span><span class="p">[</span><span class="s2">&quot;rosterUnit&quot;</span><span class="p">]]</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a>    <span class="n">guild</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_guild</span><span class="p">(</span><span class="n">guild_id</span><span class="o">=</span><span class="n">player</span><span class="p">[</span><span class="s2">&quot;guildId&quot;</span><span class="p">])</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="nb">print</span><span class="p">(</span><span class="n">player</span><span class="p">[</span><span class="s2">&quot;rosterUnits&quot;</span><span class="p">])</span>
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="nb">print</span><span class="p">(</span><span class="n">guild</span><span class="p">[</span><span class="s2">&quot;profile&quot;</span><span class="p">][</span><span class="s2">&quot;name&quot;</span><span class="p">])</span>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="nb">print</span><span class="p">(</span><span class="n">unit_count</span><span class="p">(</span><span class="n">player</span><span class="p">),</span> <span class="n">relic_tiers</span><span class="p">(</span><span class="n">player</span><span class="p">))</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;player.json&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+<a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a>    <span class="n">cached</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+<a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a><span class="nb">print</span><span class="p">(</span><span class="n">cached</span><span class="p">[</span><span class="s2">&quot;rosterUnits&quot;</span><span class="p">])</span>
+</code></pre></div>
+<p>With no changes, ty reports three things:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>report.py:19:14: error[invalid-typed-dict-key] Unknown key &quot;rosterUnits&quot; for TypedDict `PlayerProfile` - did you mean &quot;rosterUnit&quot;?
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>report.py:20:7: error[not-subscriptable] Cannot subscript object of type `None` with no `__getitem__` method
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>report.py:21:18: error[invalid-argument-type] Argument to function `unit_count` is incorrect: Expected `dict[str, Any]`, found `PlayerProfile`
+</code></pre></div>
+<p>The first two are mistakes in code that uses a response directly. The third is not a
+mistake at runtime: it marks a function whose annotation hides the response's type. The
+other mistakes are not reported, because the types do not reach them:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Checked?</th>
+<th>To have it checked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A value used directly from one of the <a href="#which-methods-have-typed-responses">eleven methods</a></td>
+<td>Yes</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td>The body of a function whose parameter has no annotation</td>
+<td>No</td>
+<td>Annotate the parameter with the <code>wire</code> class</td>
+</tr>
+<tr>
+<td>The body of a function whose parameter is annotated <code>dict[str, Any]</code></td>
+<td>No, and each call that passes a response is reported</td>
+<td>Annotate the parameter with the <code>wire</code> class</td>
+</tr>
+<tr>
+<td>A response read back from a file, a cache or a database, such as with <code>json.load()</code></td>
+<td>No</td>
+<td>Annotate the variable with the <code>wire</code> class</td>
+</tr>
+<tr>
+<td>The result of a call with <code>enums=True</code>, or of <code>get_game_data(strip_empty=True)</code></td>
+<td>No</td>
+<td>Nothing describes these. Check the code against a call without the argument</td>
+</tr>
+</tbody>
+</table>
+<p>So fix the first reports, then name the <code>wire</code> class in each place the response is handed
+on:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="gd">-from typing import Any</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="gd">-</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="gd">-from swgoh_comlink import SwgohComlink</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="gi">+from swgoh_comlink import SwgohComlink, wire</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="gd">-def unit_count(profile: dict[str, Any]) -&gt; int:</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="gi">+def unit_count(profile: wire.PlayerProfile) -&gt; int:</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="gd">-def relic_tiers(profile):</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="gi">+def relic_tiers(profile: wire.PlayerProfile) -&gt; list[int]:</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="gd">-print(player[&quot;rosterUnits&quot;])</span>
+<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a><span class="gd">-print(guild[&quot;profile&quot;][&quot;name&quot;])</span>
+<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="gi">+print(player[&quot;rosterUnit&quot;])</span>
+<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="gi">+if guild[&quot;profile&quot;] is not None:</span>
+<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="gi">+    print(guild[&quot;profile&quot;][&quot;name&quot;])</span>
+<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a>
+<a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a><span class="gd">-    cached = json.load(file)</span>
+<a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a><span class="gi">+    cached: wire.PlayerProfile = json.load(file)</span>
+</code></pre></div>
+<p>Each annotation turns the checking on for the code behind it, so the next run reports what
+was hidden:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>report.py:7:24: error[invalid-typed-dict-key] Unknown key &quot;rosterUnits&quot; for TypedDict `PlayerProfile` - did you mean &quot;rosterUnit&quot;?
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>report.py:11:13: error[not-subscriptable] Cannot subscript object of type `None` with no `__getitem__` method
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>report.py:11:27: error[invalid-typed-dict-key] Unknown key &quot;currentTeir&quot; for TypedDict `Relic` (subscripted object has type `Relic | None`)
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>report.py:25:14: error[invalid-typed-dict-key] Unknown key &quot;rosterUnits&quot; for TypedDict `PlayerProfile` - did you mean &quot;rosterUnit&quot;?
+</code></pre></div>
+<p>Repeat until a run reports nothing. An annotation on a value read from a file is a claim,
+not a check: the type checker takes your word that the file holds a player. To have the
+value itself checked, read it with <code>msgspec.json.decode(data, type=wire.PlayerProfile)</code>,
+which applies the rules in
+<a href="#checking-a-dictionary-as-it-is-decoded">Checking a dictionary as it is decoded</a>. Those
+rules require every declared key, so a file saved before Comlink added a key is refused.</p>
+<p>To see whether the types reach a value, ask for its type:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">reveal_type</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">reveal_type</span><span class="p">(</span><span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">))</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">reveal_type</span><span class="p">(</span><span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">enums</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>report.py:6:17: info[revealed-type] Revealed type: `PlayerProfile`
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>report.py:7:17: info[revealed-type] Revealed type: `dict[str, Any]`
+</code></pre></div>
+<p>A value shown as <code>dict[str, Any]</code>, <code>Any</code> or <code>Unknown</code> is not checked.</p>
+<h3 id="if-your-type-checker-now-reports-errors">If your type checker now reports errors<a class="headerlink" href="#if-your-type-checker-now-reports-errors" title="Permanent link">&para;</a></h3>
+<p>This section explains each kind of report. A <code>TypedDict</code> is not a <code>dict[str, Any]</code> to a type
+checker, so a function of yours that is annotated <code>dict</code> or <code>dict[str, Any]</code> no longer
+accepts what these methods return. One
+annotated <code>list[dict[str, Any]]</code> no longer accepts a list out of a response, such as
+<code>game_data["units"]</code>. Nothing is wrong at runtime. Annotate the function with the <code>wire</code> type,
+such as <code>list[wire.UnitDef]</code>. If it only reads the value, <code>collections.abc.Mapping[str, Any]</code>
+and <code>Sequence[Mapping[str, Any]]</code> accept both the typed and the plain form.</p>
+<p>The library's own functions accept the typed values as they are:</p>
+<table>
+<thead>
+<tr>
+<th>You pass</th>
+<th>To</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A player from <code>get_player()</code></td>
+<td><code>StatCalc.calc_player_stats()</code>, <code>StatCalcAsync.acalc_player_stats()</code>, <code>get_omicron_breakdown()</code></td>
+</tr>
+<tr>
+<td>A unit of <code>player["rosterUnit"]</code></td>
+<td><code>StatCalc.calc_char_stats()</code>, <code>calc_ship_stats()</code>, <code>calc_char_gp()</code>, <code>calc_ship_gp()</code> and the <code>acalc_</code> methods of <code>StatCalcAsync</code></td>
+</tr>
+<tr>
+<td>A guild from <code>get_guild()</code></td>
+<td><code>get_guild_activity()</code></td>
+</tr>
+<tr>
+<td>A collection of <code>get_game_data()</code>, such as <code>game_data["units"]</code> or <code>game_data["skill"]</code></td>
+<td>Every helper that reads game data: <code>get_playable_units()</code>, <code>get_unit_abilities()</code>, <code>get_omicron_breakdown()</code>, <code>get_mod_catalog()</code> and the others</td>
+</tr>
+<tr>
+<td>The metadata from <code>get_game_metadata()</code></td>
+<td><code>get_game_config()</code>, <code>get_game_config_int()</code></td>
+</tr>
+<tr>
+<td>The events from <code>get_events()</code></td>
+<td><code>get_event_schedule()</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>get_playable_units()</code> and <code>get_current_datacron_sets()</code> return some of the records they are
+given, so they return a list of the type they were given: <code>list[wire.UnitDef]</code> for
+<code>game_data["units"]</code>.</p>
+<p>The calculator adds <code>stats</code> and <code>gp</code> to each unit. Those keys are not part of Comlink's
+response, so a type checker rejects <code>unit["stats"]</code> on the unit you passed in. Read them from
+the value the calculator returns, which is a plain <code>dict[str, Any]</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">StatCalc</span><span class="p">,</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="n">calc</span> <span class="o">=</span> <span class="n">StatCalc</span><span class="p">()</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="n">calculated</span> <span class="o">=</span> <span class="n">calc</span><span class="o">.</span><span class="n">calc_player_stats</span><span class="p">(</span><span class="n">player</span><span class="p">)</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">calculated</span><span class="p">[</span><span class="s2">&quot;rosterUnit&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">&quot;gp&quot;</span><span class="p">])</span>
+</code></pre></div>
+<p>If you subclass <code>StatCalc</code> or <code>StatCalcAsync</code> and override one of the methods in the table, a
+type checker reports the override until its parameters are widened to match. See the
+<a href="../migration/#12-typed-responses">Migration Guide</a>.</p>
+<h2 id="decode_as-with-a-generated-model"><code>decode_as</code> with a generated model<a class="headerlink" href="#decode_as-with-a-generated-model" title="Permanent link">&para;</a></h2>
+<p><code>swgoh_comlink.models</code> has one class for every object in a response. Pass one as <code>decode_as</code>
+and the call returns an instance of it. The <a href="../api/models/">Models API</a> lists every class and
+its attributes.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">player</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">player</span><span class="o">.</span><span class="n">level</span><span class="p">)</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">player</span><span class="o">.</span><span class="n">roster_unit</span><span class="p">[:</span><span class="mi">3</span><span class="p">]:</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>    <span class="n">relic</span> <span class="o">=</span> <span class="n">unit</span><span class="o">.</span><span class="n">relic</span><span class="o">.</span><span class="n">current_tier</span> <span class="k">if</span> <span class="n">unit</span><span class="o">.</span><span class="n">relic</span> <span class="k">else</span> <span class="kc">None</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">unit</span><span class="o">.</span><span class="n">definition_id</span><span class="p">,</span> <span class="n">unit</span><span class="o">.</span><span class="n">current_rarity</span><span class="p">,</span> <span class="n">relic</span><span class="p">)</span>
+</code></pre></div>
+<p>Pass the class itself, not its name in quotes. The call's return type is the class you pass,
+so a type checker knows <code>player.roster_unit[0].definition_id</code> is a <code>str</code>.</p>
+<p>Every method in <a href="#which-methods-have-typed-responses">the table</a> works this way. Pass the
+class listed for the method, from <code>models</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="n">events</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_events</span><span class="p">(</span><span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">Events</span><span class="p">)</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>    <span class="n">arena</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player_arena</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerArenaProfile</span><span class="p">)</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>    <span class="n">metadata</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_game_metadata</span><span class="p">(</span><span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">GameMetadata</span><span class="p">)</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">events</span><span class="o">.</span><span class="n">game_event</span><span class="p">),</span> <span class="n">metadata</span><span class="o">.</span><span class="n">latest_gamedata_version</span><span class="p">)</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="k">for</span> <span class="n">profile</span> <span class="ow">in</span> <span class="n">arena</span><span class="o">.</span><span class="n">pvp_profile</span><span class="p">:</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">profile</span><span class="o">.</span><span class="n">tab</span><span class="p">,</span> <span class="n">profile</span><span class="o">.</span><span class="n">rank</span><span class="p">)</span>
+</code></pre></div>
+<p>Each class has the same name as its <code>TypedDict</code> in <code>wire</code>. The attributes are the response
+keys in snake_case: <code>rosterUnit</code> becomes <code>roster_unit</code>, <code>currentRarity</code> becomes
+<code>current_rarity</code>. The value types follow the same rules as the typed dictionaries above.</p>
+<p>Decoding is forgiving about what Comlink leaves out and adds:</p>
+<table>
+<thead>
+<tr>
+<th>The response has</th>
+<th>The model has</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A key the class declares</td>
+<td>Its value</td>
+</tr>
+<tr>
+<td><code>null</code> for an object</td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td>No such key</td>
+<td>A default: <code>""</code>, <code>0</code>, <code>False</code>, <code>[]</code>, or <code>None</code> for an object</td>
+</tr>
+<tr>
+<td>A key the class does not declare</td>
+<td>Nothing: the key is dropped</td>
+</tr>
+</tbody>
+</table>
+<p>A value of the wrong type is an error; see <a href="#errors">Errors</a>. So is an object that has keys,
+none of which the class declares: that is some other response, such as the one for a
+different method, and it would otherwise decode to a model that holds nothing. An empty
+object <code>{}</code> is not an error, and decodes to a model with every attribute at its default.</p>
+<p>Each response class in the <a href="../api/models/#responses">Models API</a> links to its attributes.</p>
+<p><code>get_guild()</code> returns the guild itself, as it does without <code>decode_as</code>, not the
+<code>{"guild": ...}</code> object Comlink wraps it in. A response whose <code>guild</code> is <code>null</code> raises
+<code>SwgohComlinkDecodeError</code>, where the call without <code>decode_as</code> returns <code>None</code>.</p>
+<p>The async client works the same way:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlinkAsync</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>    <span class="k">async</span> <span class="k">with</span> <span class="n">SwgohComlinkAsync</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>        <span class="n">player</span> <span class="o">=</span> <span class="k">await</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span>
+<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a>        <span class="c1"># Comlink sends member names and galactic power only with the recent activity info.</span>
+<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a>        <span class="n">guild</span> <span class="o">=</span> <span class="k">await</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_guild</span><span class="p">(</span>
+<a id="__codelineno-14-11" name="__codelineno-14-11" href="#__codelineno-14-11"></a>            <span class="n">player</span><span class="o">.</span><span class="n">guild_id</span><span class="p">,</span> <span class="n">include_recent_guild_activity_info</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">Guild</span>
+<a id="__codelineno-14-12" name="__codelineno-14-12" href="#__codelineno-14-12"></a>        <span class="p">)</span>
+<a id="__codelineno-14-13" name="__codelineno-14-13" href="#__codelineno-14-13"></a>
+<a id="__codelineno-14-14" name="__codelineno-14-14" href="#__codelineno-14-14"></a>    <span class="n">strongest</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">guild</span><span class="o">.</span><span class="n">member</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">member</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">galactic_power</span><span class="p">))</span>
+<a id="__codelineno-14-15" name="__codelineno-14-15" href="#__codelineno-14-15"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">strongest</span><span class="o">.</span><span class="n">player_name</span><span class="p">,</span> <span class="n">strongest</span><span class="o">.</span><span class="n">galactic_power</span><span class="p">)</span>
+<a id="__codelineno-14-16" name="__codelineno-14-16" href="#__codelineno-14-16"></a>
+<a id="__codelineno-14-17" name="__codelineno-14-17" href="#__codelineno-14-17"></a>
+<a id="__codelineno-14-18" name="__codelineno-14-18" href="#__codelineno-14-18"></a><span class="n">asyncio</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">main</span><span class="p">())</span>
+</code></pre></div>
+<h2 id="decode_as-with-your-own-type"><code>decode_as</code> with your own type<a class="headerlink" href="#decode_as-with-your-own-type" title="Permanent link">&para;</a></h2>
+<p>A generated model builds every object in the response. When you read a few fields, declare a
+type with just those. Everything else in the response is skipped without being built.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">msgspec</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="k">class</span><span class="w"> </span><span class="nc">RosterEntry</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">Struct</span><span class="p">,</span> <span class="n">rename</span><span class="o">=</span><span class="s2">&quot;camel&quot;</span><span class="p">):</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a>    <span class="n">definition_id</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>    <span class="n">current_level</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="k">class</span><span class="w"> </span><span class="nc">Roster</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">Struct</span><span class="p">,</span> <span class="n">rename</span><span class="o">=</span><span class="s2">&quot;camel&quot;</span><span class="p">):</span>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-15-13" name="__codelineno-15-13" href="#__codelineno-15-13"></a>    <span class="n">roster_unit</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">RosterEntry</span><span class="p">]</span>
+<a id="__codelineno-15-14" name="__codelineno-15-14" href="#__codelineno-15-14"></a>
+<a id="__codelineno-15-15" name="__codelineno-15-15" href="#__codelineno-15-15"></a>
+<a id="__codelineno-15-16" name="__codelineno-15-16" href="#__codelineno-15-16"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-15-17" name="__codelineno-15-17" href="#__codelineno-15-17"></a>    <span class="n">roster</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">Roster</span><span class="p">)</span>
+<a id="__codelineno-15-18" name="__codelineno-15-18" href="#__codelineno-15-18"></a>
+<a id="__codelineno-15-19" name="__codelineno-15-19" href="#__codelineno-15-19"></a><span class="nb">print</span><span class="p">(</span><span class="n">roster</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">roster</span><span class="o">.</span><span class="n">roster_unit</span><span class="p">))</span>
+</code></pre></div>
+<p><code>rename="camel"</code> maps your snake_case attributes to Comlink's camelCase keys. A field
+without a default is required: a response that lacks it is an error. Give a default to any
+field Comlink might leave out.</p>
+<p><code>decode_as</code> accepts any type msgspec can decode into, including a dataclass or a <code>TypedDict</code>
+whose field names are the response keys, and generic types such as <code>dict[str, str]</code> or
+<code>list[MyUnit]</code>.</p>
+<p>For <code>get_guild()</code>, declare the fields of the guild, as <code>models.Guild</code> does: <code>profile</code>,
+<code>member</code> and so on. If your type declares a <code>guild</code> field instead, it describes the whole
+<code>{"guild": ...}</code> object that Comlink sends, and that is what it is decoded from.</p>
+<p>This matters most for game data, which is by far the largest response:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">msgspec</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink.helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataItems</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="k">class</span><span class="w"> </span><span class="nc">UnitName</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">Struct</span><span class="p">,</span> <span class="n">rename</span><span class="o">=</span><span class="s2">&quot;camel&quot;</span><span class="p">):</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>    <span class="n">base_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a>    <span class="n">name_key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span>
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a>
+<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a>
+<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="k">class</span><span class="w"> </span><span class="nc">Units</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">Struct</span><span class="p">):</span>
+<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a>    <span class="n">units</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">UnitName</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a>
+<a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a>
+<a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-16-17" name="__codelineno-16-17" href="#__codelineno-16-17"></a>    <span class="n">game_data</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_game_data</span><span class="p">(</span><span class="n">items</span><span class="o">=</span><span class="n">DataItems</span><span class="o">.</span><span class="n">UNITS</span><span class="p">,</span> <span class="n">include_pve_units</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">Units</span><span class="p">)</span>
+<a id="__codelineno-16-18" name="__codelineno-16-18" href="#__codelineno-16-18"></a>
+<a id="__codelineno-16-19" name="__codelineno-16-19" href="#__codelineno-16-19"></a><span class="n">name_keys</span> <span class="o">=</span> <span class="p">{</span><span class="n">unit</span><span class="o">.</span><span class="n">base_id</span><span class="p">:</span> <span class="n">unit</span><span class="o">.</span><span class="n">name_key</span> <span class="k">for</span> <span class="n">unit</span> <span class="ow">in</span> <span class="n">game_data</span><span class="o">.</span><span class="n">units</span><span class="p">}</span>
+</code></pre></div>
+<h3 id="how-much-faster">How much faster<a class="headerlink" href="#how-much-faster" title="Permanent link">&para;</a></h3>
+<p>Time to decode one recorded response with msgspec 0.23, on one machine. Each figure is the
+middle one of repeated runs: 30 for the player profile and 5 for the game data. They leave
+out the network and vary with the machine, so read them as ratios:</p>
+<table>
+<thead>
+<tr>
+<th>Python</th>
+<th>Decoding into</th>
+<th>Player profile, 3.7 MB</th>
+<th>Full game data, 394 MB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.14</td>
+<td>A dictionary (the default)</td>
+<td>15 ms</td>
+<td>1.9 s</td>
+</tr>
+<tr>
+<td>3.14</td>
+<td>The generated model</td>
+<td>5 ms</td>
+<td>0.65 s</td>
+</tr>
+<tr>
+<td>3.14</td>
+<td>A type declaring two fields</td>
+<td>2 ms</td>
+<td>0.2 s</td>
+</tr>
+<tr>
+<td>3.11</td>
+<td>A dictionary (the default)</td>
+<td>15 ms</td>
+<td>7.3 s</td>
+</tr>
+<tr>
+<td>3.11</td>
+<td>The generated model</td>
+<td>7 ms</td>
+<td>3.0 s</td>
+</tr>
+<tr>
+<td>3.11</td>
+<td>A type declaring two fields</td>
+<td>2 ms</td>
+<td>0.2 s</td>
+</tr>
+</tbody>
+</table>
+<p>The Python version matters only for a large response decoded into many objects. Python 3.11
+runs its garbage collector many times while the objects of a full game data response are
+built, which is most of the 7.3 s and the 3.0 s; with the collector turned off the same two
+decodes took 1.3 s and 0.5 s. A type that declares a few fields builds few objects, so it
+takes the same time on both versions.</p>
+<p><code>decode_as</code> changes how the response is decoded, not what Comlink sends. To make the
+response itself smaller, see <a href="../game-data/">Fetching Game Data</a>.</p>
+<h2 id="methods-without-a-generated-model">Methods without a generated model<a class="headerlink" href="#methods-without-a-generated-model" title="Permanent link">&para;</a></h2>
+<p>Three methods take <code>decode_as</code> but have no class in <code>models</code>, so you name the shape:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="c1"># With unzip=True the response maps each file name to its text.</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>    <span class="n">files</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_localization</span><span class="p">(</span><span class="n">locale</span><span class="o">=</span><span class="s2">&quot;ENG_US&quot;</span><span class="p">,</span> <span class="n">unzip</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">])</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>    <span class="c1"># Each enum maps its member names to their numbers.</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    <span class="n">enums</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_enums</span><span class="p">(</span><span class="n">decode_as</span><span class="o">=</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]])</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">files</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">enums</span><span class="p">))</span>
+</code></pre></div>
+<p><code>get_unit_stats()</code> is the third: its response comes from the stats service, so pass a type
+of your own such as <code>list[MyUnit]</code>.</p>
+<p><code>get_name_spaces()</code>, <code>get_livez()</code>, <code>get_readyz()</code> and <code>get_latest_game_data_version()</code> do
+not take <code>decode_as</code>.</p>
+<h2 id="what-decode_as-changes-about-a-call">What <code>decode_as</code> changes about a call<a class="headerlink" href="#what-decode_as-changes-about-a-call" title="Permanent link">&para;</a></h2>
+<p>The request is the same with and without <code>decode_as</code>. Three methods do less afterwards:</p>
+<ul>
+<li><strong><code>get_game_data()</code></strong> raises <code>SwgohComlinkValueError</code> when <code>strip_empty=True</code> is also
+  passed. <code>strip_empty</code> edits the dictionary, and a decoded response is not one.</li>
+<li><strong><code>get_game_metadata()</code></strong> does not update the client's cached game and localization
+  versions from a decoded response. The next call that needs a version fetches the metadata
+  itself. See <a href="../game-data/#the-version-cache">the version cache</a>.</li>
+<li><strong><code>get_enums()</code></strong> fetches the enums on every call. A decoded response is neither read from
+  the enums cache nor stored in it.</li>
+</ul>
+<p>The generated models describe the default <code>enums=False</code>. Decoding an <code>enums=True</code> response
+into one fails on the first enum attribute, because it holds a name where the class expects
+a number. With <code>enums=True</code>, use the dictionary or a type of your own that declares those
+fields as <code>str</code>.</p>
+<h2 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Raised</th>
+<th>Request sent?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>msgspec is not installed</td>
+<td><code>ImportError</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>decode_as</code> is not a type msgspec can decode into, such as a class name in quotes</td>
+<td><code>SwgohComlinkTypeError</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>decode_as</code> and <code>strip_empty=True</code> together</td>
+<td><code>SwgohComlinkValueError</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>The response does not match the type</td>
+<td><code>SwgohComlinkDecodeError</code></td>
+<td>Yes, carried out</td>
+</tr>
+</tbody>
+</table>
+<p>An HTTP error status is raised as usual, before anything is decoded.</p>
+<p><code>SwgohComlinkDecodeError</code> names the type and where in the response the mismatch is. It does
+not include the response body:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">SwgohComlinkDecodeError</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>    <span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>        <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">enums</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>    <span class="k">except</span> <span class="n">SwgohComlinkDecodeError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">exc</span><span class="p">)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>The service response could not be decoded as PlayerProfile: Expected `int`, got `str` - at `$.rosterUnit[0].currentRarity`
+</code></pre></div>
+<p>A generated model given some other response, here a guild class for a player, says so:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>The service response could not be decoded as Guild: the response is an object that has none of the keys Guild declares. Check that this is the class for the method called
+</code></pre></div>
+<p>msgspec's own exception is kept as <code>exc.__cause__</code>. The other exceptions are covered in
+<a href="../errors/">Errors</a>.</p>
+<h2 id="inspecting-a-model">Inspecting a model<a class="headerlink" href="#inspecting-a-model" title="Permanent link">&para;</a></h2>
+<p>Printing a whole player or the game data fills the terminal: the text of one decoded player
+profile runs to megabytes. Go to the part you want first, then:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">msgspec</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">models</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="c1"># The attribute names of an instance, or the full declaration of a class</span>
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a><span class="n">player</span><span class="o">.</span><span class="n">__struct_fields__</span>
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a><span class="n">msgspec</span><span class="o">.</span><span class="n">structs</span><span class="o">.</span><span class="n">fields</span><span class="p">(</span><span class="n">models</span><span class="o">.</span><span class="n">Unit</span><span class="p">)</span>
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a>
+<a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a><span class="c1"># One object and everything under it, as plain dictionaries with Comlink&#39;s keys</span>
+<a id="__codelineno-21-10" name="__codelineno-21-10" href="#__codelineno-21-10"></a><span class="n">unit</span> <span class="o">=</span> <span class="n">player</span><span class="o">.</span><span class="n">roster_unit</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<a id="__codelineno-21-11" name="__codelineno-21-11" href="#__codelineno-21-11"></a><span class="n">msgspec</span><span class="o">.</span><span class="n">to_builtins</span><span class="p">(</span><span class="n">unit</span><span class="o">.</span><span class="n">relic</span><span class="p">)</span>
+<a id="__codelineno-21-12" name="__codelineno-21-12" href="#__codelineno-21-12"></a>
+<a id="__codelineno-21-13" name="__codelineno-21-13" href="#__codelineno-21-13"></a><span class="c1"># The same as indented JSON</span>
+<a id="__codelineno-21-14" name="__codelineno-21-14" href="#__codelineno-21-14"></a><span class="nb">print</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">json</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">json</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">unit</span><span class="o">.</span><span class="n">relic</span><span class="p">),</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">())</span>
+</code></pre></div>
+<p><code>msgspec.structs.asdict(unit)</code> goes one level deep and keeps the snake_case attribute names.
+With <a href="https://rich.readthedocs.io/">rich</a> installed, <code>from rich import pretty; pretty.install()</code>
+makes the REPL print models indented.</p>
+<p><code>msgspec.to_builtins(player)</code> turns a whole model into a dictionary with Comlink's keys.
+It is not always the dictionary Comlink sent: it has every key the class declares, with
+the default for each one the response left out, and none of the keys the class does not
+declare. Keep the dictionary from a call without <code>decode_as</code> when you need the response
+exactly as it arrived.</p>
+<h3 id="models-statcalc-and-the-helpers">Models, <code>StatCalc</code> and the helpers<a class="headerlink" href="#models-statcalc-and-the-helpers" title="Permanent link">&para;</a></h3>
+<p><code>StatCalc</code> and the helper functions read dictionaries, and the calculator writes <code>stats</code> and
+<code>gp</code> into the units it is given. A model cannot take either, so these functions refuse one.
+Given a model or a list of models, they raise <code>SwgohComlinkTypeError</code> before doing any work:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>calc_player_stats(): &#39;players&#39; is a msgspec model (PlayerProfile), and this function reads
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>dictionaries. Call the client method without decode_as, or convert the model first with
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>msgspec.to_builtins().
+</code></pre></div>
+<p>Do one of the two things it names:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">msgspec</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">swgoh_comlink</span><span class="w"> </span><span class="kn">import</span> <span class="n">StatCalc</span><span class="p">,</span> <span class="n">SwgohComlink</span><span class="p">,</span> <span class="n">models</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="n">calc</span> <span class="o">=</span> <span class="n">StatCalc</span><span class="p">()</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="k">with</span> <span class="n">SwgohComlink</span><span class="p">()</span> <span class="k">as</span> <span class="n">comlink</span><span class="p">:</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a>    <span class="c1"># The dictionary, which is already typed</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a>    <span class="n">player</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">)</span>
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a>    <span class="c1"># Or the model, converted for the calculator</span>
+<a id="__codelineno-23-11" name="__codelineno-23-11" href="#__codelineno-23-11"></a>    <span class="n">model</span> <span class="o">=</span> <span class="n">comlink</span><span class="o">.</span><span class="n">get_player</span><span class="p">(</span><span class="n">allycode</span><span class="o">=</span><span class="mi">245866537</span><span class="p">,</span> <span class="n">decode_as</span><span class="o">=</span><span class="n">models</span><span class="o">.</span><span class="n">PlayerProfile</span><span class="p">)</span>
+<a id="__codelineno-23-12" name="__codelineno-23-12" href="#__codelineno-23-12"></a>
+<a id="__codelineno-23-13" name="__codelineno-23-13" href="#__codelineno-23-13"></a><span class="n">calculated</span> <span class="o">=</span> <span class="n">calc</span><span class="o">.</span><span class="n">calc_player_stats</span><span class="p">(</span><span class="n">player</span><span class="p">)</span>
+<a id="__codelineno-23-14" name="__codelineno-23-14" href="#__codelineno-23-14"></a><span class="n">calculated</span> <span class="o">=</span> <span class="n">calc</span><span class="o">.</span><span class="n">calc_player_stats</span><span class="p">(</span><span class="n">msgspec</span><span class="o">.</span><span class="n">to_builtins</span><span class="p">(</span><span class="n">model</span><span class="p">))</span>
+</code></pre></div>
+<p>The check looks at each argument and, for a list or tuple, at its first item. A model
+placed deeper, such as inside a dictionary you built yourself, is not recognised and fails
+later with an <code>AttributeError</code>.</p>
+<h2 id="where-the-types-come-from">Where the types come from<a class="headerlink" href="#where-the-types-come-from" title="Permanent link">&para;</a></h2>
+<p><code>wire</code> and <code>models</code> are generated by <code>.github/scripts/gen_types.py</code> from the OpenAPI
+description that Comlink itself serves at <code>/openapi.json</code>, so the two always declare the same
+classes and keys. The copy they were generated from is
+<a href="https://github.com/swgoh-utils/comlink-python/blob/main/docs/ref/openapi.json"><code>docs/ref/openapi.json</code></a>,
+which gives its version as 0.41.1. The same run writes the <a href="../api/models/">Models API</a> page.
+A few consequences:</p>
+<ul>
+<li><strong>A key newer than the types is not in them.</strong> If Comlink starts sending a key the classes
+  do not declare, a model drops it and the typed dictionary does not list it. The dictionary
+  itself still holds the key.</li>
+<li><strong>The types say every key is present.</strong> Comlink's description marks nothing as required,
+  so the typed dictionaries treat every key as always there. A response from an older
+  Comlink can lack a newer key. Comlink 4.5.0, for example, does not send
+  <code>appliedOverchargePoints</code> in a player's <code>eraUnitStatus</code>, <code>eadpAchievementCode</code> in the
+  metadata's <code>eadpParameters</code>, or the <code>overchargeDefinition</code> collection of the game data.
+  Reading such a key passes a type checker and raises <code>KeyError</code>. Run a Comlink that serves
+  the same description, or read a key your Comlink may not send with <code>.get()</code>. A model
+  copes, because missing keys take defaults. Passing a <code>wire</code> class as <code>decode_as</code> does
+  not: it checks the response strictly and fails on a missing key. Prefer <code>models</code> for
+  <code>decode_as</code>.</li>
+<li><strong>The classes were checked against a running Comlink.</strong> For all ten methods, the response
+  of the Comlink that description came from was compared with its class key by key: the classes declared every key
+  Comlink sent, and Comlink sent every key they declare. The one gap is
+  <code>get_segmented_content()</code>, which returned no segments, so the classes inside
+  <code>SegmentedContentResponse</code> have not been seen with data. The integration tests repeat the
+  check when the Comlink under test serves that description, and skip it otherwise.
+  Decoding is strict, so if a class raises <code>SwgohComlinkDecodeError</code> on a normal
+  response from another Comlink version, the message names the key at fault; please report
+  it, and use the dictionary or a type of your own in the meantime.</li>
+<li><strong>Models are left out of garbage collection.</strong> Most generated classes are created with
+  msgspec's <code>gc=False</code>, which makes large responses cheaper to decode. A decoded response
+  never contains a reference cycle, so this is safe as long as you do not build one by
+  assigning a model into something it already contains.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": [], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"alias": true, "default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
