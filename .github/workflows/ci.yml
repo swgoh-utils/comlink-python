@@ -117,12 +117,55 @@ jobs:
             --cov-report=xml:coverage.xml \
             -v
 
+      - name: Write the coverage badge data
+        # https://shields.io/badges/endpoint-badge. Always green: the tests step fails below `fail_under`.
+        if: matrix.python-version == '3.12'
+        run: |
+          total="$(uv run --no-sync coverage report --format=total)"
+          jq -n --arg message "${total}%" \
+            '{schemaVersion: 1, label: "coverage", message: $message, color: "brightgreen"}' > coverage.json
+
       - name: Upload coverage artifact
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-report
-          path: coverage.xml
+          path: |
+            coverage.xml
+            coverage.json
+
+  # ── Coverage badge ─────────────────────────────────────────────────────
+  # README.md's coverage badge reads coverage.json from the `badges` branch, which holds
+  # only that file in a single commit that each run replaces.
+  coverage-badge:
+    name: Publish coverage badge
+    needs: test
+    if: >-
+      github.repository == 'swgoh-utils/comlink-python'
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Start an empty branch
+        run: git switch --orphan badges
+
+      - name: Download the coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: coverage-report
+
+      - name: Push the badge data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add coverage.json
+          git commit -m "chore: update the coverage badge for ${GITHUB_SHA}"
+          git push --force origin badges
 
   # The deprecated fallback onto the legacy httpx package (removed in v3).
   test-legacy-httpx:
