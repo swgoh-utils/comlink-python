@@ -34,21 +34,50 @@ Similarly, `StatCalcAsync` provides an async factory method for non-blocking gam
 Synchronous:
 
 ```python
-from swgoh_comlink import SwgohComlink, StatCalc
+from swgoh_comlink import SwgohComlink
 
-comlink = SwgohComlink(url="http://localhost:3000")
-calc = StatCalc()
+with SwgohComlink() as comlink:  # http://localhost:3000 unless you pass url=
+    player = comlink.get_player(allycode=245866537)
+    guild = comlink.get_guild(guild_id=player["guildId"], include_recent_guild_activity_info=True)
+
+print(player["name"], "plays with", [member["playerName"] for member in guild["member"]])
 ```
 
-Asynchronous:
+Asynchronous, with the same methods awaited:
 
 ```python
-from swgoh_comlink import SwgohComlinkAsync, StatCalcAsync
+import asyncio
 
-async with SwgohComlinkAsync(host="127.0.0.1", port=3000) as comlink:
-    calc = await StatCalcAsync.create()
-    player = await comlink.get_player(allycode=245866537)
+from swgoh_comlink import SwgohComlinkAsync
+
+
+async def main() -> None:
+    async with SwgohComlinkAsync() as comlink:
+        player, events = await asyncio.gather(
+            comlink.get_player(allycode=245866537),
+            comlink.get_events(),
+        )
+    print(player["name"], len(events["gameEvent"]), "game events")
+
+
+asyncio.run(main())
 ```
+
+Connecting to a Comlink elsewhere, with HMAC signing and retries:
+
+```python
+from swgoh_comlink import RetryPolicy, SwgohComlink
+
+comlink = SwgohComlink(
+    url="https://comlink.example.com",
+    access_key="public_key",        # or the COMLINK_ACCESS_KEY environment variable
+    secret_key="keep_this_secret",  # or the COMLINK_SECRET_KEY environment variable
+    retry=RetryPolicy(attempts=5, min_interval=0.4),
+)
+```
+
+A client holds a connection pool. Use it as a context manager, or call `close()` (`await aclose()` on the async
+client) when you are done. The [Configuration guide](configuration.md) lists every constructor argument.
 
 If Comlink runs on another machine, reach it over `https` or a private network you trust,
 such as a VPN or an SSH tunnel. HMAC signing (`access_key`/`secret_key`) proves who sent a
